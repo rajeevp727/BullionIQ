@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [feature/direct-trisend-auth-cosmos-free]
+    branches: [feature/cto-auth-hardening-oauth]
 
 jobs:
   build:
