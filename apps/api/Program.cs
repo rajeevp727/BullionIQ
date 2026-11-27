@@ -60,7 +60,7 @@ app.MapGet("/api/me/data", async (HttpContext context, IHttpClientFactory client
     if (user is null) return Results.Unauthorized();
     try
     {
-        var response = await dataContainer.ReadItemAsync<JsonObject>(user.Value.UserId, new PartitionKey(user.Value.UserId));
+        var response = await dataContainer.ReadItemAsync<JsonObject>(user.Value.UserId, new PartitionKey(UserDataPartition.ForUser(user.Value.UserId)));
         return Results.Ok(Sanitize(response.Resource));
     }
     catch (CosmosException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
