@@ -56,7 +56,7 @@ export function normalizeUserData(value = {}) {
   return {
     profile: {
       name: String(value.profile?.name || '').trim().slice(0, 100),
-      dob: /^\\d{4}-\\d{2}-\\d{2}$/.test(value.profile?.dob || '') ? value.profile.dob : ''
+      dob: /^\d{4}-\d{2}-\d{2}$/.test(value.profile?.dob || '') ? value.profile.dob : ''
     },
     targets: {
       gold: validTarget(targets.gold, 2),
@@ -73,7 +73,7 @@ function validTarget(value, fallback) {
 
 function isPurchase(p) {
   return p && typeof p.id === 'string' && ['gold', 'silver'].includes(p.metal) &&
-    /^\\d{4}-\\d{2}-\\d{2}$/.test(p.date || '') &&
+    /^\d{4}-\d{2}-\d{2}$/.test(p.date || '') &&
     Number.isFinite(Number(p.weightGrams)) && Number(p.weightGrams) > 0 &&
     Number.isFinite(Number(p.totalPaid)) && Number(p.totalPaid) >= 0;
 }
@@ -112,7 +112,7 @@ function accountStorageKey(userId) {
 
 export async function fetchUserData(apiUrl, accessToken, fetchImpl = fetch) {
   if (!apiUrl || !accessToken) throw new Error('Sign in and configure the BullionIQ data API to sync.');
-  const response = await fetchImpl(apiUrl.replace(/\\/$/, '') + '/api/me/data', {
+  const response = await fetchImpl(apiUrl.replace(/\/$/, '') + '/api/me/data', {
     headers: { Authorization: 'Bearer ' + accessToken }
   });
   if (!response.ok) throw new Error(response.status === 401 ? 'Your session expired. Please sign in again.' : 'Could not load your cloud data.');
@@ -121,7 +121,7 @@ export async function fetchUserData(apiUrl, accessToken, fetchImpl = fetch) {
 
 export async function saveUserData(apiUrl, accessToken, data, fetchImpl = fetch) {
   if (!apiUrl || !accessToken) throw new Error('Sign in and configure the BullionIQ data API to sync.');
-  const response = await fetchImpl(apiUrl.replace(/\\/$/, '') + '/api/me/data', {
+  const response = await fetchImpl(apiUrl.replace(/\/$/, '') + '/api/me/data', {
     method: 'PUT',
     headers: { Authorization: 'Bearer ' + accessToken, 'Content-Type': 'application/json' },
     body: JSON.stringify(normalizeUserData(data))
