@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { buildOAuthLoginUrl, exchangeAuthCode } from './auth-client.js';
 import { Activity, Bell, Coins, Gauge, History, LayoutDashboard, RefreshCw, Settings, ShieldCheck, TrendingUp, X, Mail, CalendarDays, UserRound, Chrome, Building2 } from 'lucide-react';
 
 const formatINR = value => value == null ? '—' : new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format(value);
@@ -28,8 +29,8 @@ function AuthPanel({ onClose, onAuthenticated }) {
   function startOAuth(provider) {
     if (!apiBase) return setNotice('TriSend API is not configured.');
     const redirectUri = window.location.origin + window.location.pathname;
-    const query = new URLSearchParams({ appId, role: 'BullionIQ', redirectUri });
-    window.location.assign(apiBase + '/auth/' + provider + '/login?' + query.toString());
+    try { window.location.assign(buildOAuthLoginUrl(apiBase, provider, appId, redirectUri)); }
+    catch (error) { setNotice(error.message); }
   }
   async function requestOtp(e) {
     e.preventDefault();
@@ -133,14 +134,7 @@ export default function App() {
     let cancelled = false;
     (async () => {
       try {
-        const response = await fetch(trisendBase + '/auth/exchange', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ code: authCode, replaceOldest: false })
-        });
-        const session = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(session.message || 'Unable to complete provider sign-in.');
-        if (!session.accessToken || !session.refreshToken) throw new Error('TriSend returned an incomplete session.');
+        const session = await exchangeAuthCode(trisendBase, authCode);
         if (!cancelled) await loadAuthSession(session);
       } catch {
         if (!cancelled) setPanel('auth');
