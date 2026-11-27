@@ -125,8 +125,13 @@ export default function App() {
     const next = { ...userData, ...patch };
     const local = saveLocalUserData(next); setUserData(local);
     if (authSession?.accessToken && dataApiUrl) {
-      const saved = await saveUserData(dataApiUrl, authSession.accessToken, local);
-      const normalized = saveLocalUserData(saved); setUserData(normalized); setSyncError('');
+      try {
+        const saved = await saveUserData(dataApiUrl, authSession.accessToken, local);
+        const normalized = saveLocalUserData(saved); setUserData(normalized); setSyncError('');
+      } catch (error) {
+        setSyncError(error.message + ' Local records are preserved on this device.');
+        throw error;
+      }
     }
     return local;
   }
