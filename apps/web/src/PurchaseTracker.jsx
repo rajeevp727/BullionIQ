@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, Download, Plus, Trash2 } from 'lucide-react';
 import { getMonthlyProgress, loadPurchases, savePurchases, toPurchaseCsv, validatePurchase } from './purchase-ledger.js';
 import { compareInvoiceToBenchmark } from './invoice-benchmark.js';
@@ -8,7 +8,10 @@ const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' 
 const currentMonth = () => today().slice(0, 7);
 
 export default function PurchaseTracker({ onClose, userData, onUserDataChange, syncError, isSignedIn, marketReport }) {
-  const [purchases, setPurchases] = useState(() => userData?.purchases?.length ? userData.purchases : loadPurchases());
+  const [purchases, setPurchases] = useState(() => Array.isArray(userData?.purchases) ? userData.purchases : loadPurchases());
+  useEffect(() => {
+    if (Array.isArray(userData?.purchases)) setPurchases(userData.purchases);
+  }, [userData?.purchases]);
   const [form, setForm] = useState({ date: today(), metal: 'gold', purity: '999', weightGrams: '', ratePerGram: '', gstPercent: '3', makingCharges: '0', jeweller: '', notes: '' });
   const [error, setError] = useState('');
   const [showForm, setShowForm] = useState(false);
