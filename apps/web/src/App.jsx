@@ -16,44 +16,42 @@ function MetalCard({ name, purity, unit, data, icon: Icon }) {
   </article>;
 }
 
-function AuthPanel({ onClose }) {
+function AuthPanel({ onClose, onAuthenticated }) {
   const [email, setEmail] = useState('');
   const [otp, setOtp] = useState('');
   const [stage, setStage] = useState('email');
-  const [notice, setNotice] = useState('Authentication is not connected yet. Configure the secure BullionIQ backend before enabling sign-in.');
+  const [notice, setNotice] = useState('Enter your email and we will send a one-time verification code.');
   const [busy, setBusy] = useState(false);
-  const apiConfigured = Boolean(import.meta.env.VITE_BULLIONIQ_AUTH_BFF_URL);
+  const apiBase = (import.meta.env.VITE_BULLIONIQ_AUTH_BFF_URL || '').replace(/\\/$/, '');
   async function requestOtp(e) {
     e.preventDefault();
-    if (!apiConfigured) return;
+    if (!apiBase) return setNotice('Authentication backend is not configured. Set VITE_BULLIONIQ_AUTH_BFF_URL.');
     setBusy(true); setNotice('');
     try {
-      const response = await fetch(`${import.meta.env.VITE_BULLIONIQ_AUTH_BFF_URL}/auth/email-otp/request`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include', body: JSON.stringify({ email }) });
-      if (!response.ok) throw new Error('OTP could not be requested. Please try again later.');
-      setStage('otp'); setNotice('If the address is eligible, an OTP has been sent.');
+      const response = await fetch(apiBase + '/auth/email-otp/request', { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include', body: JSON.stringify({ email }) });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(body.message || 'OTP could not be requested. Please try again.');
+      setStage('otp'); setNotice(body.message || 'If the address is eligible, a verification code has been sent.');
     } catch (error) { setNotice(error.message); } finally { setBusy(false); }
   }
   async function verifyOtp(e) {
-    e.preventDefault();
-    if (!apiConfigured) return;
+    e.preventDefault(); if (!apiBase) return;
     setBusy(true); setNotice('');
     try {
-      const response = await fetch(`${import.meta.env.VITE_BULLIONIQ_AUTH_BFF_URL}/auth/email-otp/verify`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include', body: JSON.stringify({ email, otp }) });
-      if (!response.ok) throw new Error('OTP verification failed. Check the code or request a new one.');
-      setNotice('Verification accepted by the configured backend. Refresh the page to load your account.');
+      const response = await fetch(apiBase + '/auth/email-otp/verify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include', body: JSON.stringify({ email, otp }) });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(body.message || 'OTP verification failed. Check the code or request a new one.');
+      await onAuthenticated(); onClose();
     } catch (error) { setNotice(error.message); } finally { setBusy(false); }
   }
   return <div className="modal-backdrop" role="presentation"><section className="modal auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-title">
     <button className="modal-close" onClick={onClose} aria-label="Close"><X size={18}/></button>
-    <div className="eyebrow">PRIVATE ACCOUNT</div><h2 id="auth-title">Sign in to BullionIQ</h2><p className="modal-copy">Use your preferred identity provider or verify your email with a one-time code.</p>
-    <button className="provider-button" disabled><Chrome size={17}/> Continue with Google <span>Not connected</span></button>
-    <button className="provider-button" disabled><Building2 size={17}/> Continue with Microsoft <span>Not connected</span></button>
-    <div className="auth-divider"><span>OR USE EMAIL</span></div>
-    {stage === 'email' ? <form onSubmit={requestOtp}><label htmlFor="auth-email">Email address</label><input id="auth-email" type="email" required value={email} onChange={e=>setEmail(e.target.value)} placeholder="you@example.com"/><button className="primary-button" disabled={!apiConfigured || busy}>{busy ? 'Sending…' : 'Send verification code'}</button></form> : <form onSubmit={verifyOtp}><label htmlFor="auth-otp">Verification code</label><input id="auth-otp" inputMode="numeric" autoComplete="one-time-code" maxLength={8} required value={otp} onChange={e=>setOtp(e.target.value)} placeholder="Enter the code"/><button className="primary-button" disabled={!apiConfigured || busy}>{busy ? 'Verifying…' : 'Verify and activate account'}</button><button type="button" className="text-button" onClick={()=>setStage('email')}>Use a different email</button></form>}
-    <p className="integration-note">{notice}</p><p className="privacy-note"><ShieldCheck size={14}/> OTP verification and sessions must be handled server-side. No credentials are stored in this browser.</p>
+    <div className="eyebrow">PRIVATE ACCOUNT</div><h2 id="auth-title">Sign in to BullionIQ</h2><p className="modal-copy">Verify your email with a one-time code. Your session is secured by HttpOnly cookies.</p>
+    <div className="auth-divider"><span>EMAIL VERIFICATION</span></div>
+    {stage === 'email' ? <form onSubmit={requestOtp}><label htmlFor="auth-email">Email address</label><input id="auth-email" type="email" required value={email} onChange={e=>setEmail(e.target.value)} placeholder="you@example.com"/><button className="primary-button" disabled={!apiBase || busy}>{busy ? 'Sending…' : 'Send verification code'}</button></form> : <form onSubmit={verifyOtp}><label htmlFor="auth-otp">Six-digit verification code</label><input id="auth-otp" inputMode="numeric" autoComplete="one-time-code" maxLength={6} pattern="[0-9]{6}" required value={otp} onChange={e=>setOtp(e.target.value.replace(/\\D/g,'').slice(0,6))} placeholder="123456"/><button className="primary-button" disabled={!apiBase || busy || otp.length!==6}>{busy ? 'Verifying…' : 'Verify and sign in'}</button><button type="button" className="text-button" onClick={()=>{setStage('email');setOtp('');setNotice('Enter your email to request a new code.')}}>Use a different email</button></form>}
+    <p className="integration-note">{notice}</p><p className="privacy-note"><ShieldCheck size={14}/> OTPs and session tokens are handled server-side. Nothing sensitive is stored in browser storage.</p>
   </section></div>;
 }
-
 function SettingsPanel({ onClose }) {
   const [profile, setProfile] = useState({ name: '', email: '', dob: '' });
   const [message, setMessage] = useState('Profile editing will be enabled after the authenticated profile API is configured.');
@@ -78,6 +76,17 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [panel, setPanel] = useState('');
+  const [authUser, setAuthUser] = useState(null);
+  const authBase = (import.meta.env.VITE_BULLIONIQ_AUTH_BFF_URL || '').replace(/\\/$/, '');
+  async function loadAuthSession() {
+    if (!authBase) return setAuthUser(null);
+    try { const response = await fetch(authBase + '/auth/me', { credentials: 'include' }); if (!response.ok) return setAuthUser(null); setAuthUser(await response.json()); }
+    catch { setAuthUser(null); }
+  }
+  async function signOut() {
+    if (authBase) await fetch(authBase + '/auth/logout', { method: 'POST', credentials: 'include' }).catch(() => {});
+    setAuthUser(null);
+  }
   async function loadData() {
     setLoading(true); setError('');
     try {
@@ -88,7 +97,7 @@ export default function App() {
     } catch (e) { setError(e.message); setReport(null); setObservations([]); }
     finally { setLoading(false); }
   }
-  useEffect(() => { loadData(); }, []);
+  useEffect(() => { loadData(); loadAuthSession(); }, []);
   const goldCount = observations.filter(x => x.metal === 'gold').length;
   const silverCount = observations.filter(x => x.metal === 'silver').length;
   const lastUpdated = report?.generatedAt ? new Date(report.generatedAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) : null;
@@ -97,7 +106,7 @@ export default function App() {
       <div className="brand"><div className="brand-mark"><Coins size={22}/></div><span>Bullion<span className="brand-accent">IQ</span></span></div>
       <div className="nav-label">WORKSPACE</div>
       <a className="nav-item active"><LayoutDashboard size={18}/> Overview</a><a className="nav-item"><TrendingUp size={18}/> Market analysis</a><a className="nav-item"><History size={18}/> Price history</a><a className="nav-item"><Activity size={18}/> Purchase tracker</a>
-      <div className="sidebar-bottom"><button className="nav-item nav-button" onClick={()=>setPanel('auth')}><Bell size={18}/> Sign in / account</button><button className="nav-item nav-button" onClick={()=>setPanel('settings')}><Settings size={18}/> Settings</button><div className="secure"><ShieldCheck size={16}/><span>Private workspace<br/><small>Your buying data stays yours</small></span></div></div>
+      <div className="sidebar-bottom"><button className="nav-item nav-button" onClick={()=>authUser ? signOut() : setPanel('auth')}><Bell size={18}/> {authUser ? 'Sign out' : 'Sign in / account'}</button><button className="nav-item nav-button" onClick={()=>setPanel('settings')}><Settings size={18}/> Settings</button><div className="secure"><ShieldCheck size={16}/><span>Private workspace<br/><small>Your buying data stays yours</small></span></div></div>
     </aside>
     <main className="main">
       <header className="header"><div><div className="eyebrow">PERSONAL MARKET INTELLIGENCE</div><h1>Good evening.</h1><p className="subheading">Your gold and silver buying dashboard</p></div><div className="header-actions"><button className="icon-button" onClick={()=>setPanel('settings')} aria-label="Open settings"><Settings size={17}/></button><button className="refresh" onClick={loadData} disabled={loading}><RefreshCw size={16}/> {loading ? 'Loading…' : 'Refresh'}</button></div></header>
@@ -111,7 +120,7 @@ export default function App() {
       <section className="bottom-grid"><article className="mini-panel"><div className="eyebrow">BUYING PLAN</div><h3>Your monthly targets</h3><div className="target-row"><span>Gold</span><strong>2 g / month</strong></div><div className="target-row"><span>Silver</span><strong>200 g / month</strong></div><p className="hint">Targets can be adjusted in Settings.</p></article><article className="mini-panel"><div className="eyebrow">SIGNAL RULES</div><h3>Independent decisions</h3><p className="rule"><span className="dot gold"></span> Gold gets its own BUY / WAIT assessment.</p><p className="rule"><span className="dot silver"></span> Silver gets its own BUY / WAIT assessment.</p><p className="hint">Stale or missing data always suppresses a BUY signal. Benchmark prices exclude GST and jeweller charges.</p></article></section>
       <footer>BullionIQ <span>·</span> IBJA benchmark via India API <span>·</span> India / INR</footer>
     </main>
-    {panel==='auth' && <AuthPanel onClose={()=>setPanel('')}/>}
+    {panel==='auth' && <AuthPanel onClose={()=>setPanel('')} onAuthenticated={loadAuthSession}/>}
     {panel==='settings' && <SettingsPanel onClose={()=>setPanel('')}/>}
   </div>;
 }
