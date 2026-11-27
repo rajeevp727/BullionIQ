@@ -1,5 +1,7 @@
 const STORAGE_KEY = 'bullioniq:user-data:v1';
 const PURCHASES_KEY = 'bullioniq:purchases:v1';
+const ACCOUNT_STORAGE_PREFIX = 'bullioniq:user-data:v1:account:';
+const LEGACY_MIGRATION_KEY = 'bullioniq:user-data:v1:legacy-migrated-to';
 
 export const DEFAULT_USER_DATA = Object.freeze({
   profile: { name: '', dob: '' },
@@ -17,12 +19,44 @@ export function loadLocalUserData(storage = globalThis.localStorage) {
   }
 }
 
+export function loadAccountUserData(userId, storage = globalThis.localStorage) {
+  if (!userId) return structuredClone(DEFAULT_USER_DATA);
+  try {
+    const raw = storage?.getItem(accountStorageKey(userId));
+    return raw ? normalizeUserData(JSON.parse(raw)) : structuredClone(DEFAULT_USER_DATA);
+  } catch {
+    return structuredClone(DEFAULT_USER_DATA);
+  }
+}
+
+// Migrate the old, unscoped browser ledger to the first account that signs in
+// after this update. The migration marker prevents those records being copied
+// into any subsequent account on the same browser.
+export function migrateLegacyUserDataOnce(userId, storage = globalThis.localStorage) {
+  if (!userId || !storage) return structuredClone(DEFAULT_USER_DATA);
+  try {
+    const migratedTo = storage.getItem(LEGACY_MIGRATION_KEY);
+    if (migratedTo) return loadAccountUserData(userId, storage);
+
+    const legacy = loadLocalUserData(storage);
+    const hasLegacyData = legacy.purchases.length > 0 ||
+      Boolean(legacy.profile.name || legacy.profile.dob) ||
+      legacy.targets.gold !== 2 || legacy.targets.silver !== 200;
+
+    storage.setItem(accountStorageKey(userId), JSON.stringify(legacy));
+    storage.setItem(LEGACY_MIGRATION_KEY, userId);
+    return hasLegacyData ? legacy : loadAccountUserData(userId, storage);
+  } catch {
+    return structuredClone(DEFAULT_USER_DATA);
+  }
+}
+
 export function normalizeUserData(value = {}) {
   const targets = value.targets || {};
   return {
     profile: {
       name: String(value.profile?.name || '').trim().slice(0, 100),
-      dob: /^\d{4}-\d{2}-\d{2}$/.test(value.profile?.dob || '') ? value.profile.dob : ''
+      dob: /^\\d{4}-\\d{2}-\\d{2}$/.test(value.profile?.dob || '') ? value.profile.dob : ''
     },
     targets: {
       gold: validTarget(targets.gold, 2),
@@ -39,7 +73,7 @@ function validTarget(value, fallback) {
 
 function isPurchase(p) {
   return p && typeof p.id === 'string' && ['gold', 'silver'].includes(p.metal) &&
-    /^\d{4}-\d{2}-\d{2}$/.test(p.date || '') &&
+    /^\\d{4}-\\d{2}-\\d{2}$/.test(p.date || '') &&
     Number.isFinite(Number(p.weightGrams)) && Number(p.weightGrams) > 0 &&
     Number.isFinite(Number(p.totalPaid)) && Number(p.totalPaid) >= 0;
 }
@@ -65,9 +99,20 @@ export function saveLocalUserData(data, storage = globalThis.localStorage) {
   return normalized;
 }
 
+export function saveAccountUserData(userId, data, storage = globalThis.localStorage) {
+  if (!userId || !storage) return normalizeUserData(data);
+  const normalized = normalizeUserData(data);
+  storage.setItem(accountStorageKey(userId), JSON.stringify(normalized));
+  return normalized;
+}
+
+function accountStorageKey(userId) {
+  return ACCOUNT_STORAGE_PREFIX + encodeURIComponent(String(userId));
+}
+
 export async function fetchUserData(apiUrl, accessToken, fetchImpl = fetch) {
   if (!apiUrl || !accessToken) throw new Error('Sign in and configure the BullionIQ data API to sync.');
-  const response = await fetchImpl(apiUrl.replace(/\/$/, '') + '/api/me/data', {
+  const response = await fetchImpl(apiUrl.replace(/\\/$/, '') + '/api/me/data', {
     headers: { Authorization: 'Bearer ' + accessToken }
   });
   if (!response.ok) throw new Error(response.status === 401 ? 'Your session expired. Please sign in again.' : 'Could not load your cloud data.');
@@ -76,7 +121,7 @@ export async function fetchUserData(apiUrl, accessToken, fetchImpl = fetch) {
 
 export async function saveUserData(apiUrl, accessToken, data, fetchImpl = fetch) {
   if (!apiUrl || !accessToken) throw new Error('Sign in and configure the BullionIQ data API to sync.');
-  const response = await fetchImpl(apiUrl.replace(/\/$/, '') + '/api/me/data', {
+  const response = await fetchImpl(apiUrl.replace(/\\/$/, '') + '/api/me/data', {
     method: 'PUT',
     headers: { Authorization: 'Bearer ' + accessToken, 'Content-Type': 'application/json' },
     body: JSON.stringify(normalizeUserData(data))
