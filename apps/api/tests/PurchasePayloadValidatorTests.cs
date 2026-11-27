@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using BullionIQ.Api;
+using Xunit;
 
 namespace BullionIQ.Api.Tests;
 
