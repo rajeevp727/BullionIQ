@@ -1,7 +1,8 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 
-const path = process.env.BULLION_DATA_FILE ?? 'data/observations.json';
+const path = process.env.BULLION_DATA_FILE ?? 'apps/web/public/data/observations.json';
+const reportPath = process.env.BULLION_REPORT_FILE ?? 'apps/web/public/data/report.json';
 
 export async function readObservations() {
   try {
@@ -21,4 +22,9 @@ export async function upsertObservations(incoming) {
   await mkdir(dirname(path), { recursive: true });
   await writeFile(path, JSON.stringify(rows, null, 2) + '\n', 'utf8');
   return rows;
+}
+
+export async function saveReport(report) {
+  await mkdir(dirname(reportPath), { recursive: true });
+  await writeFile(reportPath, JSON.stringify(report, null, 2) + '\n', 'utf8');
 }
