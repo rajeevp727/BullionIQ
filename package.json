@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "npm run dev --workspace @bullioniq/web",
     "build": "npm run build --workspace @bullioniq/web",
-    "test": "npm run test --workspace @bullioniq/worker",
+    "test": "npm run test --workspace @bullioniq/worker && npm run test --workspace @bullioniq/web",
     "collect": "npm run collect --workspace @bullioniq/worker"
   }
 }

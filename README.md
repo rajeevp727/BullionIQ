@@ -11,7 +11,7 @@ Personal gold and silver buying intelligence for India.
 - Idempotent observation storage in `data/observations.json`.
 - Daily GitHub Actions workflow at 09:00 IST, plus manual dispatch.
 - Automated tests for missing, stale and insufficient-history safeguards.
-- Email OTP authentication calls TriSend directly from the browser over HTTPS; no BullionIQ .NET BFF is required.
+- Email OTP and Google/Microsoft sign-in call TriSend directly from the browser over HTTPS; no BullionIQ .NET BFF is required.
 
 ## Direct TriSend authentication
 
@@ -20,11 +20,11 @@ Set these Vite variables in the frontend deployment:
 - `VITE_TRISEND_API_URL`: deployed TriSend API base URL, without a trailing slash.
 - `VITE_TRISEND_APP_ID`: `bullioniq`.
 
-TriSend must allow the exact BullionIQ frontend origin in `Cors:AllowedOrigins`, enable `bullioniq` in `Auth:EmailOtp:AllowedApps`, apply migration `004_email_otp.sql`, and have the email OTP pepper, Resend and PostgreSQL configuration deployed.
+TriSend must allow the exact BullionIQ frontend origin in `Cors:AllowedOrigins`, register the exact OAuth callback URL in `Auth:AllowedRedirectUris`, configure Google/Microsoft provider credentials and callbacks, enable `bullioniq` in `Auth:EmailOtp:AllowedApps`, apply migration `004_email_otp.sql`, and have the email OTP pepper, Resend and PostgreSQL configuration deployed.
 
-The browser calls `POST /auth/email-otp/request`, `POST /auth/email-otp/verify`, `POST /auth/exchange`, `GET /auth/me`, `POST /auth/refresh` and `POST /auth/logout` directly. Access and refresh tokens are held in React memory only, never localStorage/sessionStorage. Reloading the page ends the local session and requires another sign-in. This is less secure than a BFF with HttpOnly cookies; use only over HTTPS and protect the frontend against XSS. The TriSend API must enforce exact CORS origins and rate limits.
+The browser calls `POST /auth/email-otp/request`, `POST /auth/email-otp/verify`, `POST /auth/exchange`, `GET /auth/me`, `POST /auth/refresh` and `POST /auth/logout` directly. Google and Microsoft use TriSend's authorization-code + PKCE routes; BullionIQ exchanges the returned one-time auth code directly with TriSend. Access and refresh tokens are held in React memory only, never localStorage/sessionStorage. Reloading the page ends the local session and requires another sign-in. This is less secure than a BFF with HttpOnly cookies; use only over HTTPS and protect the frontend against XSS. The TriSend API must enforce exact CORS origins and rate limits.
 
-## Market-data basis
+See [CTO decisions and deployment checklist](docs/CTO-DECISIONS.md) for OAuth registration, browser security headers, the zero-billing data policy, and production readiness requirements.\n\n## Market-data basis
 
 The collector uses the India API bullion history endpoint, whose published source is IBJA. Gold 999 is quoted per 10 grams and silver 999 per kilogram; the worker normalises both to INR per gram. These benchmark rates exclude GST and making charges.
 

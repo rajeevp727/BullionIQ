@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { buildOAuthLoginUrl, exchangeAuthCode } from './auth-client.js';
 import { Activity, Bell, Coins, Gauge, History, LayoutDashboard, RefreshCw, Settings, ShieldCheck, TrendingUp, X, Mail, CalendarDays, UserRound, Chrome, Building2 } from 'lucide-react';
 
 const formatINR = value => value == null ? '—' : new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format(value);
@@ -16,15 +17,21 @@ function MetalCard({ name, purity, unit, data, icon: Icon }) {
   </article>;
 }
 
-function AuthPanel({ onClose, onAuthenticated }) {
+function AuthPanel({ onClose, onAuthenticated, initialNotice }) {
   const [email, setEmail] = useState('');
   const [otp, setOtp] = useState('');
   const [stage, setStage] = useState('email');
-  const [notice, setNotice] = useState('Enter your email and we will send a one-time verification code.');
+  const [notice, setNotice] = useState(initialNotice || 'Enter your email and we will send a one-time verification code.');
   const [busy, setBusy] = useState(false);
   const rawApiBase = import.meta.env.VITE_TRISEND_API_URL || '';
   const apiBase = rawApiBase.endsWith('/') ? rawApiBase.slice(0, -1) : rawApiBase;
   const appId = import.meta.env.VITE_TRISEND_APP_ID || 'bullioniq';
+  function startOAuth(provider) {
+    if (!apiBase) return setNotice('TriSend API is not configured.');
+    const redirectUri = window.location.origin + window.location.pathname;
+    try { window.location.assign(buildOAuthLoginUrl(apiBase, provider, appId, redirectUri)); }
+    catch (error) { setNotice(error.message); }
+  }
   async function requestOtp(e) {
     e.preventDefault();
     if (!apiBase) return setNotice('TriSend API is not configured. Set VITE_TRISEND_API_URL.');
@@ -57,7 +64,8 @@ function AuthPanel({ onClose, onAuthenticated }) {
     <div className="eyebrow">PRIVATE ACCOUNT</div><h2 id="auth-title">Sign in to BullionIQ</h2><p className="modal-copy">Verify your email with a one-time code through TriSend.</p>
     <div className="auth-divider"><span>EMAIL VERIFICATION</span></div>
     {stage === 'email' ? <form onSubmit={requestOtp}><label htmlFor="auth-email">Email address</label><input id="auth-email" type="email" required value={email} onChange={e=>setEmail(e.target.value)} placeholder="you@example.com"/><button className="primary-button" disabled={!apiBase || busy}>{busy ? 'Sending…' : 'Send verification code'}</button></form> : <form onSubmit={verifyOtp}><label htmlFor="auth-otp">Six-digit verification code</label><input id="auth-otp" inputMode="numeric" autoComplete="one-time-code" maxLength={6} pattern="[0-9]{6}" required value={otp} onChange={e=>setOtp(e.target.value.split('').filter(c => c >= '0' && c <= '9').join('').slice(0,6))} placeholder="123456"/><button className="primary-button" disabled={!apiBase || busy || otp.length!==6}>{busy ? 'Verifying…' : 'Verify and sign in'}</button><button type="button" className="text-button" onClick={()=>{setStage('email');setOtp('');setNotice('Enter your email to request a new code.')}}>Use a different email</button></form>}
-    <p className="integration-note">{notice}</p><p className="privacy-note"><ShieldCheck size={14}/> Direct browser authentication is enabled. Session tokens stay in memory only and are cleared when this page is reloaded.</p>
+    {stage === 'email' && <><div className="auth-divider"><span>OR CONTINUE WITH</span></div><div className="auth-provider-actions"><button type="button" className="text-button" disabled={!apiBase || busy} onClick={()=>startOAuth('google')}><Chrome size={16}/> Google</button><button type="button" className="text-button" disabled={!apiBase || busy} onClick={()=>startOAuth('microsoft')}><Building2 size={16}/> Microsoft</button></div></>}
+    <p className="integration-note">{notice}</p><p className="privacy-note"><ShieldCheck size={14}/> Email codes expire after 10 minutes. Direct browser authentication is enabled; session tokens stay in memory only and are cleared when this page is reloaded.</p>
   </section></div>;
 }
 function SettingsPanel({ onClose }) {
@@ -86,6 +94,7 @@ export default function App() {
   const [panel, setPanel] = useState('');
   const [authUser, setAuthUser] = useState(null);
   const [authSession, setAuthSession] = useState(null);
+  const [authNotice, setAuthNotice] = useState('');
   const rawTrisendBase = import.meta.env.VITE_TRISEND_API_URL || '';
   const trisendBase = rawTrisendBase.endsWith('/') ? rawTrisendBase.slice(0, -1) : rawTrisendBase;
   async function loadAuthSession(session) {
@@ -116,6 +125,24 @@ export default function App() {
     finally { setLoading(false); }
   }
   useEffect(() => { loadData(); }, []);
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const authCode = params.get('auth_code');
+    const authError = params.get('error') || params.get('auth_error');
+    if (!authCode && !authError) return;
+    window.history.replaceState({}, document.title, window.location.pathname + window.location.hash);
+    if (authError) { setAuthNotice('Provider sign-in was not completed. Please try again.'); setPanel('auth'); return; }
+    let cancelled = false;
+    (async () => {
+      try {
+        const session = await exchangeAuthCode(trisendBase, authCode);
+        if (!cancelled) await loadAuthSession(session);
+      } catch (error) {
+        if (!cancelled) { setAuthNotice(error.message || 'Provider sign-in failed. Please try again.'); setPanel('auth'); }
+      }
+    })();
+    return () => { cancelled = true; };
+  }, []);
   const goldCount = observations.filter(x => x.metal === 'gold').length;
   const silverCount = observations.filter(x => x.metal === 'silver').length;
   const lastUpdated = report?.generatedAt ? new Date(report.generatedAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) : null;
@@ -138,7 +165,7 @@ export default function App() {
       <section className="bottom-grid"><article className="mini-panel"><div className="eyebrow">BUYING PLAN</div><h3>Your monthly targets</h3><div className="target-row"><span>Gold</span><strong>2 g / month</strong></div><div className="target-row"><span>Silver</span><strong>200 g / month</strong></div><p className="hint">Targets can be adjusted in Settings.</p></article><article className="mini-panel"><div className="eyebrow">SIGNAL RULES</div><h3>Independent decisions</h3><p className="rule"><span className="dot gold"></span> Gold gets its own BUY / WAIT assessment.</p><p className="rule"><span className="dot silver"></span> Silver gets its own BUY / WAIT assessment.</p><p className="hint">Stale or missing data always suppresses a BUY signal. Benchmark prices exclude GST and jeweller charges.</p></article></section>
       <footer>BullionIQ <span>·</span> IBJA benchmark via India API <span>·</span> India / INR</footer>
     </main>
-    {panel==='auth' && <AuthPanel onClose={()=>setPanel('')} onAuthenticated={loadAuthSession}/>}
+    {panel==='auth' && <AuthPanel initialNotice={authNotice} onClose={()=>{setPanel('');setAuthNotice('');}} onAuthenticated={loadAuthSession}/>}
     {panel==='settings' && <SettingsPanel onClose={()=>setPanel('')}/>}
   </div>;
 }
