@@ -7,7 +7,7 @@ const inr = value => new Intl.NumberFormat('en-IN', { style: 'currency', currenc
 const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
 const currentMonth = () => today().slice(0, 7);
 
-export default function PurchaseTracker({ onClose, userData, onUserDataChange, syncError, isSignedIn, marketReport }) {
+export default function PurchaseTracker({ onClose, userData, onUserDataChange, syncError, isSignedIn, cloudSyncEnabled, marketReport }) {
   const [purchases, setPurchases] = useState(() => Array.isArray(userData?.purchases) ? userData.purchases : loadPurchases());
   useEffect(() => {
     if (Array.isArray(userData?.purchases)) setPurchases(userData.purchases);
@@ -24,14 +24,14 @@ export default function PurchaseTracker({ onClose, userData, onUserDataChange, s
     try {
       const record = validatePurchase(form);
       const next = [record, ...purchases].sort((a, b) => b.date.localeCompare(a.date));
-      savePurchases(next); setPurchases(next); onUserDataChange?.({ purchases: next })?.catch?.(e => setError(e.message + ' Your local copy is preserved.'));
+      if (!isSignedIn) savePurchases(next); setPurchases(next); onUserDataChange?.({ purchases: next })?.catch?.(e => setError(e.message + ' Your local copy is preserved.'));
       setForm({ date: today(), metal: 'gold', purity: '999', weightGrams: '', ratePerGram: '', gstPercent: '3', makingCharges: '0', jeweller: '', notes: '' });
       setError(''); setShowForm(false);
     } catch (e) { setError(e.message); }
   }
   function removePurchase(id) {
     const next = purchases.filter(p => p.id !== id);
-    try { savePurchases(next); setPurchases(next); setError(''); onUserDataChange?.({ purchases: next })?.catch?.(e => setError(e.message + ' Your local copy is preserved.')); }
+    try { if (!isSignedIn) savePurchases(next); setPurchases(next); setError(''); onUserDataChange?.({ purchases: next })?.catch?.(e => setError(e.message + ' Your local copy is preserved.')); }
     catch { setError('Could not update browser storage. Export your records before retrying.'); }
   }
   function exportCsv() {
@@ -43,7 +43,7 @@ export default function PurchaseTracker({ onClose, userData, onUserDataChange, s
 
   return <div className="purchase-overlay"><section className="purchase-page">
     <div className="purchase-heading"><div><div className="eyebrow">PERSONAL LEDGER</div><h2>Purchase tracker</h2><p>Record jeweller invoices and track monthly accumulation.</p></div><button className="text-button" onClick={onClose}><ArrowLeft size={15}/> Back to overview</button></div>
-    <div className="notice"><div><strong>{isSignedIn ? "Cloud sync enabled" : "Device storage mode"}</strong><p>{isSignedIn ? "Purchases are synced to your authenticated private account. Keep CSV backups as an extra precaution." : "Sign in and configure the BullionIQ data API to sync this ledger to Cosmos DB. Until then, records remain in this browser on this device."} {syncError}</p></div></div>
+    <div className="notice"><div><strong>{cloudSyncEnabled ? "Cloud sync enabled" : isSignedIn ? "Account-scoped device storage" : "Device storage mode"}</strong><p>{cloudSyncEnabled ? "Purchases are synced to your authenticated private account. Keep CSV backups as an extra precaution." : isSignedIn ? "Your records are stored separately for this signed-in account on this browser until cloud sync is configured." : "Sign in and configure the BullionIQ data API to sync this ledger to Cosmos DB. Until then, records remain in this browser on this device."} {syncError}</p></div></div>
     <div className="purchase-summary"><article><span>Total recorded spend</span><strong>{inr(totals.spend)}</strong></article><article><span>Total gold accumulated</span><strong>{totals.gold.toFixed(2)} g</strong></article><article><span>Total silver accumulated</span><strong>{totals.silver.toFixed(2)} g</strong></article></div>
     <div className="section-heading"><div><div className="eyebrow">MONTHLY TARGETS</div><h2>Accumulation progress</h2></div><span className="asof">{currentMonth()}</span></div>
     <div className="purchase-summary target-summary">{['gold','silver'].map(metal => <article key={metal}><span>{metal === 'gold' ? `Gold · target ${userData?.targets?.gold ?? 2}g` : `Silver · target ${userData?.targets?.silver ?? 200}g`}</span><strong>{monthly[metal].grams} / {monthly[metal].target} g</strong><div className="progress-track"><div style={{ width: Math.min(100, monthly[metal].percent) + '%' }}/></div><small>{monthly[metal].percent.toFixed(1)}% achieved</small></article>)}</div>
