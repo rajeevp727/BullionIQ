@@ -6,13 +6,13 @@ const inr = value => new Intl.NumberFormat('en-IN', { style: 'currency', currenc
 const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
 const currentMonth = () => today().slice(0, 7);
 
-export default function PurchaseTracker({ onClose }) {
-  const [purchases, setPurchases] = useState(() => loadPurchases());
+export default function PurchaseTracker({ onClose, userData, onUserDataChange, syncError, isSignedIn }) {
+  const [purchases, setPurchases] = useState(() => userData?.purchases?.length ? userData.purchases : loadPurchases());
   const [form, setForm] = useState({ date: today(), metal: 'gold', purity: '999', weightGrams: '', ratePerGram: '', gstPercent: '3', makingCharges: '0', jeweller: '', notes: '' });
   const [error, setError] = useState('');
   const [showForm, setShowForm] = useState(false);
   const totals = useMemo(() => purchases.reduce((a, p) => ({ spend: a.spend + p.totalPaid, gold: a.gold + (p.metal === 'gold' ? p.weightGrams : 0), silver: a.silver + (p.metal === 'silver' ? p.weightGrams : 0) }), { spend: 0, gold: 0, silver: 0 }), [purchases]);
-  const monthly = getMonthlyProgress(purchases, currentMonth());
+  const monthly = getMonthlyProgress(purchases, currentMonth(), userData?.targets || { gold: 2, silver: 200 });
   const update = (field, value) => setForm(previous => ({ ...previous, [field]: value }));
 
   function addPurchase(event) {
@@ -20,14 +20,14 @@ export default function PurchaseTracker({ onClose }) {
     try {
       const record = validatePurchase(form);
       const next = [record, ...purchases].sort((a, b) => b.date.localeCompare(a.date));
-      savePurchases(next); setPurchases(next);
+      savePurchases(next); setPurchases(next); onUserDataChange?.({ purchases: next })?.catch?.(e => setError(e.message + ' Your local copy is preserved.'));
       setForm({ date: today(), metal: 'gold', purity: '999', weightGrams: '', ratePerGram: '', gstPercent: '3', makingCharges: '0', jeweller: '', notes: '' });
       setError(''); setShowForm(false);
     } catch (e) { setError(e.message); }
   }
   function removePurchase(id) {
     const next = purchases.filter(p => p.id !== id);
-    try { savePurchases(next); setPurchases(next); setError(''); }
+    try { savePurchases(next); setPurchases(next); setError(''); onUserDataChange?.({ purchases: next })?.catch?.(e => setError(e.message + ' Your local copy is preserved.')); }
     catch { setError('Could not update browser storage. Export your records before retrying.'); }
   }
   function exportCsv() {
@@ -39,10 +39,10 @@ export default function PurchaseTracker({ onClose }) {
 
   return <div className="purchase-overlay"><section className="purchase-page">
     <div className="purchase-heading"><div><div className="eyebrow">PERSONAL LEDGER</div><h2>Purchase tracker</h2><p>Record jeweller invoices and track monthly accumulation.</p></div><button className="text-button" onClick={onClose}><ArrowLeft size={15}/> Back to overview</button></div>
-    <div className="notice"><div><strong>Private device storage</strong><p>Records are saved in this browser on this device. They are not synced to an account or Cosmos DB. Export a backup regularly; clearing browser data can erase this ledger.</p></div></div>
+    <div className="notice"><div><strong>{isSignedIn ? "Cloud sync enabled" : "Device storage mode"}</strong><p>{isSignedIn ? "Purchases are synced to your authenticated private account. Keep CSV backups as an extra precaution." : "Sign in and configure the BullionIQ data API to sync this ledger to Cosmos DB. Until then, records remain in this browser on this device."} {syncError}</p></div></div>
     <div className="purchase-summary"><article><span>Total recorded spend</span><strong>{inr(totals.spend)}</strong></article><article><span>Total gold accumulated</span><strong>{totals.gold.toFixed(2)} g</strong></article><article><span>Total silver accumulated</span><strong>{totals.silver.toFixed(2)} g</strong></article></div>
     <div className="section-heading"><div><div className="eyebrow">MONTHLY TARGETS</div><h2>Accumulation progress</h2></div><span className="asof">{currentMonth()}</span></div>
-    <div className="purchase-summary target-summary">{['gold','silver'].map(metal => <article key={metal}><span>{metal === 'gold' ? 'Gold · target 2g' : 'Silver · target 200g'}</span><strong>{monthly[metal].grams} / {monthly[metal].target} g</strong><div className="progress-track"><div style={{ width: Math.min(100, monthly[metal].percent) + '%' }}/></div><small>{monthly[metal].percent.toFixed(1)}% achieved</small></article>)}</div>
+    <div className="purchase-summary target-summary">{['gold','silver'].map(metal => <article key={metal}><span>{metal === 'gold' ? `Gold · target ${userData?.targets?.gold ?? 2}g` : `Silver · target ${userData?.targets?.silver ?? 200}g`}</span><strong>{monthly[metal].grams} / {monthly[metal].target} g</strong><div className="progress-track"><div style={{ width: Math.min(100, monthly[metal].percent) + '%' }}/></div><small>{monthly[metal].percent.toFixed(1)}% achieved</small></article>)}</div>
     <div className="section-heading purchase-list-heading"><div><div className="eyebrow">INVOICE HISTORY</div><h2>Recorded purchases ({purchases.length})</h2></div><div className="purchase-actions"><button className="refresh" onClick={exportCsv} disabled={!purchases.length}><Download size={15}/> Export CSV</button><button className="refresh" onClick={()=>setShowForm(v=>!v)}><Plus size={15}/> Add purchase</button></div></div>
     {showForm && <form className="purchase-form" onSubmit={addPurchase}>
       <label>Date<input type="date" required value={form.date} onChange={e=>update('date',e.target.value)}/></label>

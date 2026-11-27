@@ -19,6 +19,7 @@ Set these Vite variables in the frontend deployment:
 
 - `VITE_TRISEND_API_URL`: deployed TriSend API base URL, without a trailing slash.
 - `VITE_TRISEND_APP_ID`: `bullioniq`.
+- `VITE_BULLIONIQ_DATA_API_URL`: deployed BullionIQ .NET data API base URL.
 
 TriSend must allow the exact BullionIQ frontend origin in `Cors:AllowedOrigins`, register the exact OAuth callback URL in `Auth:AllowedRedirectUris`, configure Google/Microsoft provider credentials and callbacks, enable `bullioniq` in `Auth:EmailOtp:AllowedApps`, apply migration `004_email_otp.sql`, and have the email OTP pepper, Resend and PostgreSQL configuration deployed.
 
@@ -57,10 +58,15 @@ BUY is intentionally conservative. Each metal is scored independently using rece
 
 These are transparent heuristic signals, not guaranteed predictions or personalised financial advice. The benchmark excludes tax and dealer/making premiums; compare the jeweller's final invoice price before purchase.
 
+## User data persistence
+
+The authenticated data API is in `apps/api` (.NET 10). It validates each bearer token by calling TriSend `GET /auth/me`, derives the user ID from that response, and reads/writes one user-partitioned Cosmos DB document containing profile preferences, monthly gold/silver targets and purchase records. The React client migrates the existing browser purchase ledger into the account on first successful sign-in and retains a local backup. Cosmos credentials are server-only. See [Cosmos setup](docs/COSMOS-SETUP.md).
+
+The code is not a live cloud sync until the API is deployed, Cosmos DB resources are provisioned, TriSend is reachable, and `VITE_BULLIONIQ_DATA_API_URL` is configured. No Azure resource is provisioned by the repository change.
+
 ## Not yet enabled
 
 - Official IBJA commercial API credentials.
 - Retail/jeweller quote capture, GST and making-charge comparison.
-- Email notifications (no email is sent by this initial implementation).
-- Authenticated profile and purchase-data persistence.
-- Cosmos DB integration and production deployment.
+- Email notifications (no email is sent by this implementation).
+- Production deployment and live end-to-end cloud sync verification.
