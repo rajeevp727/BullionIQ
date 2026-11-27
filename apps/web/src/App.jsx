@@ -22,13 +22,14 @@ function AuthPanel({ onClose, onAuthenticated }) {
   const [stage, setStage] = useState('email');
   const [notice, setNotice] = useState('Enter your email and we will send a one-time verification code.');
   const [busy, setBusy] = useState(false);
-  const apiBase = (import.meta.env.VITE_BULLIONIQ_AUTH_BFF_URL || '').replace(/\/$/, '');
+  const apiBase = (import.meta.env.VITE_TRISEND_API_URL || '').replace(/\\/$/, '');
+  const appId = import.meta.env.VITE_TRISEND_APP_ID || 'bullioniq';
   async function requestOtp(e) {
     e.preventDefault();
-    if (!apiBase) return setNotice('Authentication backend is not configured. Set VITE_BULLIONIQ_AUTH_BFF_URL.');
+    if (!apiBase) return setNotice('TriSend API is not configured. Set VITE_TRISEND_API_URL.');
     setBusy(true); setNotice('');
     try {
-      const response = await fetch(apiBase + '/auth/email-otp/request', { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include', body: JSON.stringify({ email }) });
+      const response = await fetch(apiBase + '/auth/email-otp/request', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, appId }) });
       const body = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(body.message || 'OTP could not be requested. Please try again.');
       setStage('otp'); setNotice(body.message || 'If the address is eligible, a verification code has been sent.');
@@ -38,18 +39,24 @@ function AuthPanel({ onClose, onAuthenticated }) {
     e.preventDefault(); if (!apiBase) return;
     setBusy(true); setNotice('');
     try {
-      const response = await fetch(apiBase + '/auth/email-otp/verify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include', body: JSON.stringify({ email, otp }) });
-      const body = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(body.message || 'OTP verification failed. Check the code or request a new one.');
-      await onAuthenticated(); onClose();
+      const verifyResponse = await fetch(apiBase + '/auth/email-otp/verify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, appId, otp }) });
+      const verifyBody = await verifyResponse.json().catch(() => ({}));
+      if (!verifyResponse.ok) throw new Error(verifyBody.message || 'OTP verification failed. Check the code or request a new one.');
+      if (!verifyBody.authCode) throw new Error('TriSend did not return an authentication code.');
+      const exchangeResponse = await fetch(apiBase + '/auth/exchange', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: verifyBody.authCode, replaceOldest: false }) });
+      const session = await exchangeResponse.json().catch(() => ({}));
+      if (!exchangeResponse.ok) throw new Error(session.message || 'Could not establish your session.');
+      if (!session.accessToken || !session.refreshToken) throw new Error('TriSend returned an incomplete session.');
+      await onAuthenticated(session);
+      onClose();
     } catch (error) { setNotice(error.message); } finally { setBusy(false); }
   }
   return <div className="modal-backdrop" role="presentation"><section className="modal auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-title">
     <button className="modal-close" onClick={onClose} aria-label="Close"><X size={18}/></button>
-    <div className="eyebrow">PRIVATE ACCOUNT</div><h2 id="auth-title">Sign in to BullionIQ</h2><p className="modal-copy">Verify your email with a one-time code. Your session is secured by HttpOnly cookies.</p>
+    <div className="eyebrow">PRIVATE ACCOUNT</div><h2 id="auth-title">Sign in to BullionIQ</h2><p className="modal-copy">Verify your email with a one-time code through TriSend.</p>
     <div className="auth-divider"><span>EMAIL VERIFICATION</span></div>
     {stage === 'email' ? <form onSubmit={requestOtp}><label htmlFor="auth-email">Email address</label><input id="auth-email" type="email" required value={email} onChange={e=>setEmail(e.target.value)} placeholder="you@example.com"/><button className="primary-button" disabled={!apiBase || busy}>{busy ? 'Sending…' : 'Send verification code'}</button></form> : <form onSubmit={verifyOtp}><label htmlFor="auth-otp">Six-digit verification code</label><input id="auth-otp" inputMode="numeric" autoComplete="one-time-code" maxLength={6} pattern="[0-9]{6}" required value={otp} onChange={e=>setOtp(e.target.value.split('').filter(c => c >= '0' && c <= '9').join('').slice(0,6))} placeholder="123456"/><button className="primary-button" disabled={!apiBase || busy || otp.length!==6}>{busy ? 'Verifying…' : 'Verify and sign in'}</button><button type="button" className="text-button" onClick={()=>{setStage('email');setOtp('');setNotice('Enter your email to request a new code.')}}>Use a different email</button></form>}
-    <p className="integration-note">{notice}</p><p className="privacy-note"><ShieldCheck size={14}/> OTPs and session tokens are handled server-side. Nothing sensitive is stored in browser storage.</p>
+    <p className="integration-note">{notice}</p><p className="privacy-note"><ShieldCheck size={14}/> Direct browser authentication is enabled. Session tokens stay in memory only and are cleared when this page is reloaded.</p>
   </section></div>;
 }
 function SettingsPanel({ onClose }) {
@@ -77,16 +84,24 @@ export default function App() {
   const [error, setError] = useState('');
   const [panel, setPanel] = useState('');
   const [authUser, setAuthUser] = useState(null);
-  const rawAuthBase = import.meta.env.VITE_BULLIONIQ_AUTH_BFF_URL || '';
-  const authBase = rawAuthBase.endsWith('/') ? rawAuthBase.slice(0, -1) : rawAuthBase;
-  async function loadAuthSession() {
-    if (!authBase) return setAuthUser(null);
-    try { let response = await fetch(authBase + '/auth/me', { credentials: 'include' }); if (response.status === 401) { const refreshed = await fetch(authBase + '/auth/refresh', { method: 'POST', credentials: 'include' }); if (refreshed.ok) response = await fetch(authBase + '/auth/me', { credentials: 'include' }); } if (!response.ok) return setAuthUser(null); setAuthUser(await response.json()); }
-    catch { setAuthUser(null); }
+  const [authSession, setAuthSession] = useState(null);
+  const trisendBase = (import.meta.env.VITE_TRISEND_API_URL || '').replace(/\\/$/, '');
+  async function loadAuthSession(session) {
+    if (!trisendBase || !session?.accessToken) { setAuthUser(null); return; }
+    try {
+      let activeSession = session;
+      let response = await fetch(trisendBase + '/auth/me', { headers: { Authorization: 'Bearer ' + activeSession.accessToken } });
+      if (response.status === 401 && activeSession.refreshToken) {
+        const refreshed = await fetch(trisendBase + '/auth/refresh', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ refreshToken: activeSession.refreshToken }) });
+        if (refreshed.ok) { activeSession = await refreshed.json(); setAuthSession(activeSession); response = await fetch(trisendBase + '/auth/me', { headers: { Authorization: 'Bearer ' + activeSession.accessToken } }); }
+      }
+      if (!response.ok) { setAuthUser(null); setAuthSession(null); return; }
+      setAuthSession(activeSession); setAuthUser(await response.json());
+    } catch { setAuthUser(null); setAuthSession(null); }
   }
   async function signOut() {
-    if (authBase) await fetch(authBase + '/auth/logout', { method: 'POST', credentials: 'include' }).catch(() => {});
-    setAuthUser(null);
+    if (trisendBase && authSession?.accessToken) await fetch(trisendBase + '/auth/logout', { method: 'POST', headers: { Authorization: 'Bearer ' + authSession.accessToken } }).catch(() => {});
+    setAuthUser(null); setAuthSession(null);
   }
   async function loadData() {
     setLoading(true); setError('');
@@ -98,7 +113,7 @@ export default function App() {
     } catch (e) { setError(e.message); setReport(null); setObservations([]); }
     finally { setLoading(false); }
   }
-  useEffect(() => { loadData(); loadAuthSession(); }, []);
+  useEffect(() => { loadData(); }, []);
   const goldCount = observations.filter(x => x.metal === 'gold').length;
   const silverCount = observations.filter(x => x.metal === 'silver').length;
   const lastUpdated = report?.generatedAt ? new Date(report.generatedAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) : null;
