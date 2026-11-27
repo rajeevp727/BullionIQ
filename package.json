@@ -2,11 +2,16 @@
   "name": "bullioniq",
   "private": true,
   "version": "0.2.0",
-  "workspaces": ["apps/*"],
+  "workspaces": [
+    "apps/*"
+  ],
   "scripts": {
     "dev": "npm run dev --workspace @bullioniq/web",
     "build": "npm run build --workspace @bullioniq/web",
     "test": "npm run test --workspace @bullioniq/worker && npm run test --workspace @bullioniq/web",
     "collect": "npm run collect --workspace @bullioniq/worker"
+  },
+  "overrides": {
+    "@babel/traverse": "7.28.5"
   }
 }

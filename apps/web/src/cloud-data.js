@@ -1,5 +1,7 @@
 const STORAGE_KEY = 'bullioniq:user-data:v1';
 const PURCHASES_KEY = 'bullioniq:purchases:v1';
+const ACCOUNT_STORAGE_PREFIX = 'bullioniq:user-data:v1:account:';
+const LEGACY_MIGRATION_KEY = 'bullioniq:user-data:v1:legacy-migrated-to';
 
 export const DEFAULT_USER_DATA = Object.freeze({
   profile: { name: '', dob: '' },
@@ -12,6 +14,38 @@ export function loadLocalUserData(storage = globalThis.localStorage) {
     const raw = JSON.parse(storage?.getItem(STORAGE_KEY) || '{}');
     const purchases = JSON.parse(storage?.getItem(PURCHASES_KEY) || '[]');
     return normalizeUserData({ ...raw, purchases: Array.isArray(raw.purchases) ? raw.purchases : purchases });
+  } catch {
+    return structuredClone(DEFAULT_USER_DATA);
+  }
+}
+
+export function loadAccountUserData(userId, storage = globalThis.localStorage) {
+  if (!userId) return structuredClone(DEFAULT_USER_DATA);
+  try {
+    const raw = storage?.getItem(accountStorageKey(userId));
+    return raw ? normalizeUserData(JSON.parse(raw)) : structuredClone(DEFAULT_USER_DATA);
+  } catch {
+    return structuredClone(DEFAULT_USER_DATA);
+  }
+}
+
+// Migrate the old, unscoped browser ledger to the first account that signs in
+// after this update. The migration marker prevents those records being copied
+// into any subsequent account on the same browser.
+export function migrateLegacyUserDataOnce(userId, storage = globalThis.localStorage) {
+  if (!userId || !storage) return structuredClone(DEFAULT_USER_DATA);
+  try {
+    const migratedTo = storage.getItem(LEGACY_MIGRATION_KEY);
+    if (migratedTo) return loadAccountUserData(userId, storage);
+
+    const legacy = loadLocalUserData(storage);
+    const hasLegacyData = legacy.purchases.length > 0 ||
+      Boolean(legacy.profile.name || legacy.profile.dob) ||
+      legacy.targets.gold !== 2 || legacy.targets.silver !== 200;
+
+    storage.setItem(accountStorageKey(userId), JSON.stringify(legacy));
+    storage.setItem(LEGACY_MIGRATION_KEY, userId);
+    return hasLegacyData ? legacy : loadAccountUserData(userId, storage);
   } catch {
     return structuredClone(DEFAULT_USER_DATA);
   }
@@ -63,6 +97,17 @@ export function saveLocalUserData(data, storage = globalThis.localStorage) {
   storage?.setItem(STORAGE_KEY, JSON.stringify(normalized));
   storage?.setItem(PURCHASES_KEY, JSON.stringify(normalized.purchases));
   return normalized;
+}
+
+export function saveAccountUserData(userId, data, storage = globalThis.localStorage) {
+  if (!userId || !storage) return normalizeUserData(data);
+  const normalized = normalizeUserData(data);
+  storage.setItem(accountStorageKey(userId), JSON.stringify(normalized));
+  return normalized;
+}
+
+function accountStorageKey(userId) {
+  return ACCOUNT_STORAGE_PREFIX + encodeURIComponent(String(userId));
 }
 
 export async function fetchUserData(apiUrl, accessToken, fetchImpl = fetch) {

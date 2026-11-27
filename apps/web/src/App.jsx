@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { buildOAuthLoginUrl, exchangeAuthCode } from './auth-client.js';
 import PurchaseTracker from './PurchaseTracker.jsx';
-import { DEFAULT_USER_DATA, fetchUserData, loadLocalUserData, mergeUserData, saveLocalUserData, saveUserData } from './cloud-data.js';
+import { DEFAULT_USER_DATA, fetchUserData, loadLocalUserData, mergeUserData, migrateLegacyUserDataOnce, saveAccountUserData, saveLocalUserData, saveUserData } from './cloud-data.js';
 import { Activity, Bell, Coins, Gauge, History, LayoutDashboard, RefreshCw, Settings, ShieldCheck, TrendingUp, X, Mail, CalendarDays, UserRound, Chrome, Building2 } from 'lucide-react';
 
 const formatINR = value => value == null ? '—' : new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format(value);
@@ -113,23 +113,34 @@ export default function App() {
   const [syncError, setSyncError] = useState('');
   const dataApiUrl = (import.meta.env.VITE_BULLIONIQ_DATA_API_URL || '').replace(/\/$/, '');
   async function syncUserData(session) {
-    if (!dataApiUrl || !session?.accessToken) return;
+    if (!session?.accessToken || !session?.user?.id) return;
+    const userId = String(session.user.id);
+    // Never merge the old, unscoped browser ledger into every account. Migrate
+    // it once to the first account, then keep each account in its own local key.
+    const accountLocal = migrateLegacyUserDataOnce(userId);
+    setUserData(accountLocal);
+    if (!dataApiUrl) {
+      setSyncError('Cloud sync API is not configured. This account remains on this device.');
+      return;
+    }
     try {
       const remote = await fetchUserData(dataApiUrl, session.accessToken);
-      const merged = mergeUserData(remote, loadLocalUserData());
+      const merged = mergeUserData(remote, accountLocal);
       const saved = await saveUserData(dataApiUrl, session.accessToken, merged);
-      setUserData(saveLocalUserData(saved)); setSyncError('');
-    } catch (error) { setSyncError(error.message + ' Local records are preserved on this device.'); }
+      setUserData(saveAccountUserData(userId, saved)); setSyncError('');
+    } catch (error) { setSyncError(error.message + ' This account\'s local records are preserved on this device.'); }
   }
   async function updateUserData(patch) {
     const next = { ...userData, ...patch };
-    const local = saveLocalUserData(next); setUserData(local);
-    if (authSession?.accessToken && dataApiUrl) {
+    const userId = authSession?.user?.id ? String(authSession.user.id) : null;
+    const local = userId ? saveAccountUserData(userId, next) : saveLocalUserData(next);
+    setUserData(local);
+    if (authSession?.accessToken && dataApiUrl && userId) {
       try {
         const saved = await saveUserData(dataApiUrl, authSession.accessToken, local);
-        const normalized = saveLocalUserData(saved); setUserData(normalized); setSyncError('');
+        const normalized = saveAccountUserData(userId, saved); setUserData(normalized); setSyncError('');
       } catch (error) {
-        setSyncError(error.message + ' Local records are preserved on this device.');
+        setSyncError(error.message + ' This account\'s local records are preserved on this device.');
         throw error;
       }
     }
@@ -153,7 +164,7 @@ export default function App() {
   }
   async function signOut() {
     if (trisendBase && authSession?.accessToken) await fetch(trisendBase + '/auth/logout', { method: 'POST', headers: { Authorization: 'Bearer ' + authSession.accessToken } }).catch(() => {});
-    setAuthUser(null); setAuthSession(null);
+    setAuthUser(null); setAuthSession(null); setUserData(DEFAULT_USER_DATA); setSyncError('');
   }
   async function loadData() {
     setLoading(true); setError('');
@@ -208,6 +219,6 @@ export default function App() {
     </main>
     {panel==='auth' && <AuthPanel initialNotice={authNotice} onClose={()=>{setPanel('');setAuthNotice('');}} onAuthenticated={loadAuthSession}/>}
     {panel==='settings' && <SettingsPanel onClose={()=>setPanel('')} userData={userData} syncError={syncError || (!dataApiUrl ? 'Cloud sync API is not configured yet. Preferences are saved locally until it is deployed.' : '')} onSave={patch=>updateUserData(patch)}/>}
-    {panel==='purchases' && <PurchaseTracker onClose={()=>setPanel('')} userData={userData} onUserDataChange={updateUserData} syncError={syncError} isSignedIn={Boolean(authSession?.accessToken && dataApiUrl)} marketReport={report}/>}
+    {panel==='purchases' && <PurchaseTracker onClose={()=>setPanel('')} userData={userData} onUserDataChange={updateUserData} syncError={syncError} isSignedIn={Boolean(authSession?.accessToken)} cloudSyncEnabled={Boolean(authSession?.accessToken && dataApiUrl)} marketReport={report}/>}
   </div>;
 }
