@@ -53,3 +53,8 @@ These are transparent heuristic signals, not guaranteed predictions or personali
 - Retail/jeweller quote capture, GST and making-charge comparison.
 - Email notifications (no email is sent by this initial implementation).
 - Production database, authentication and hosted deployment.
+
+
+## Personal MVP scope
+
+See [docs/PERSONAL-MVP-REQUIREMENTS.md](docs/PERSONAL-MVP-REQUIREMENTS.md) for the agreed personal gold-and-silver scope, web/Android PWA, TriSend-backed Google and Microsoft OAuth, email OTP signup/activation, editable profile and notification requirements. TriSend currently has Google/Microsoft OAuth but does not yet expose email OTP endpoints; OTP must be implemented server-side in TriSend before enabling that flow.
