@@ -39,7 +39,7 @@ const string accessCookie = "__Host-bullioniq_at";
 const string refreshCookie = "__Host-bullioniq_rt";
 var cookieOptions = new CookieOptions { HttpOnly = true, Secure = true, SameSite = SameSiteMode.None, Path = "/", IsEssential = true };
 
-app.MapPost("/auth/email-otp/request", async (OtpRequest input, IHttpClientFactory factory, IConfiguration config, CancellationToken ct) =>
+app.MapPost("/auth/email-otp/request", async Task<IResult> (OtpRequest input, IHttpClientFactory factory, IConfiguration config, CancellationToken ct) =>
 {
     if (string.IsNullOrWhiteSpace(input.Email) || input.Email.Length > 254)
         return Results.BadRequest(new { code = "invalid_email", message = "Enter a valid email address." });
@@ -49,7 +49,7 @@ app.MapPost("/auth/email-otp/request", async (OtpRequest input, IHttpClientFacto
     return Results.Content(body, "application/json", statusCode: (int)response.StatusCode);
 });
 
-app.MapPost("/auth/email-otp/verify", async (OtpVerify input, HttpContext context, IHttpClientFactory factory, IConfiguration config, CancellationToken ct) =>
+app.MapPost("/auth/email-otp/verify", async Task<IResult> (OtpVerify input, HttpContext context, IHttpClientFactory factory, IConfiguration config, CancellationToken ct) =>
 {
     if (string.IsNullOrWhiteSpace(input.Email) || input.Email.Length > 254 || input.Otp is null || input.Otp.Length != 6 || !input.Otp.All(char.IsDigit))
         return Results.BadRequest(new { code = "invalid_otp", message = "Enter the six-digit verification code." });
@@ -81,7 +81,7 @@ app.MapPost("/auth/email-otp/verify", async (OtpVerify input, HttpContext contex
     return Results.Ok(new { user = root.TryGetProperty("user", out var user) ? user : default, expiresInSeconds = 900 });
 });
 
-app.MapGet("/auth/me", async (HttpContext context, IHttpClientFactory factory, CancellationToken ct) =>
+app.MapGet("/auth/me", async Task<IResult> (HttpContext context, IHttpClientFactory factory, CancellationToken ct) =>
 {
     if (!context.Request.Cookies.TryGetValue(accessCookie, out var token)) return Results.Unauthorized();
     var client = factory.CreateClient("trisend");
@@ -91,7 +91,7 @@ app.MapGet("/auth/me", async (HttpContext context, IHttpClientFactory factory, C
     return Results.Content(await response.Content.ReadAsStringAsync(ct), "application/json", statusCode: (int)response.StatusCode);
 });
 
-app.MapPost("/auth/refresh", async (HttpContext context, IHttpClientFactory factory, CancellationToken ct) =>
+app.MapPost("/auth/refresh", async Task<IResult> (HttpContext context, IHttpClientFactory factory, CancellationToken ct) =>
 {
     if (!context.Request.Cookies.TryGetValue(refreshCookie, out var refreshToken)) return Results.Unauthorized();
     var client = factory.CreateClient("trisend");
@@ -106,7 +106,7 @@ app.MapPost("/auth/refresh", async (HttpContext context, IHttpClientFactory fact
     return Results.Ok(new { user = root.TryGetProperty("user", out var user) ? user : default, expiresInSeconds = 900 });
 });
 
-app.MapPost("/auth/logout", async (HttpContext context, IHttpClientFactory factory, CancellationToken ct) =>
+app.MapPost("/auth/logout", async Task<IResult> (HttpContext context, IHttpClientFactory factory, CancellationToken ct) =>
 {
     if (context.Request.Cookies.TryGetValue(accessCookie, out var token))
     {
