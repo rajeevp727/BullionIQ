@@ -2,45 +2,50 @@
 
 ## Authentication
 
-- BullionIQ calls TriSend directly over HTTPS. No BullionIQ .NET BFF is introduced.
-- Email OTP remains valid for 10 minutes. TriSend enforces one active code, five verification attempts, and at most three requests per email/app in a 15-minute window.
-- Google and Microsoft OAuth use TriSend's existing authorization-code + PKCE flow. The browser callback receives a short-lived one-time auth code and exchanges it directly with TriSend.
-- Access and refresh tokens remain memory-only. A page reload intentionally requires sign-in again; do not move tokens into localStorage or sessionStorage.
-- Provider OAuth callback URL must be registered exactly in TriSend `Auth:AllowedRedirectUris`. TriSend `Auth:PublicBaseUrl`, provider client IDs/secrets, and the OAuth callback URLs registered with Google and Microsoft must be configured server-side.
-- TriSend `Cors:AllowedOrigins` must contain the exact deployed BullionIQ origin. CORS is not authentication; TriSend must still validate bearer tokens, app IDs, roles, PKCE state, and one-time codes.
+- BullionIQ calls TriSend directly over HTTPS. No BullionIQ .NET authentication BFF is used.
+- Email OTP expires after 10 minutes; TriSend enforces five verification attempts and at most three requests per email/app in a 15-minute window.
+- Google and Microsoft OAuth use TriSend authorization-code + PKCE. The browser exchanges the one-time code directly with TriSend.
+- Access and refresh tokens remain memory-only. Reloading the page intentionally requires sign-in again.
+- TriSend must register the exact BullionIQ callback URL and exact frontend CORS origin. CORS is not authentication.
+- The .NET data API validates each bearer token by calling TriSend `GET /auth/me`; it derives the user ID server-side and never accepts a client-selected partition key.
 
-## Browser security
+## Persistence
 
-- HTTPS only in deployed environments.
-- Keep API URL and app ID as public Vite configuration; never put credentials, OTP pepper, provider client secrets, database keys, or signing keys in Vite variables.
-- Keep tokens out of persistent browser storage.
-- Configure production response headers at the hosting layer: a restrictive Content-Security-Policy (with the deployed TriSend API in `connect-src`), `Strict-Transport-Security`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, and a restrictive `Permissions-Policy`. Hosting provider is not yet confirmed, so no provider-specific header file is assumed.
+- Market benchmark history remains in the GitHub Actions JSON pipeline.
+- User profile, monthly targets and purchase ledger are stored in one Cosmos document per authenticated user, partitioned by `/userId`.
+- Cosmos credentials are server-side only.
+- The API attaches to an existing database/container; it deliberately does not provision resources or throughput at startup.
+- No cloud resource is provisioned by this repository. Verify free-tier eligibility, throughput and all supporting service costs before deployment.
+- Before production, evaluate managed identity, secret storage, CSP/security headers, backup/restore and request limits.
 
-## Persistence and ₹0 cost policy
+## Product scope
 
-- Keep the current GitHub JSON market-history store and scheduled GitHub Actions collector for now.
-- Do not expose a Cosmos DB account key or any privileged credential to React.
-- Do not provision Cosmos DB until free-tier eligibility, shared provisioned throughput, regional configuration, and every supporting Azure resource have been cost-checked. Cosmos DB free tier is not a guarantee that hosting, networking, secrets, monitoring, email, or other Azure services are free.
-- A secure Cosmos integration needs a trusted data-access boundary or a properly scoped identity-token model. A new always-on API/BFF would violate the current no-BFF direction and could create recurring charges. Therefore profile, purchase, target, and alert persistence remain explicitly disabled rather than implemented insecurely.
-- When persistence is introduced, use a single-user partition strategy and a small number of containers; avoid one container per feature. Apply request cancellation and bounded database command timeouts in the trusted data layer.
+BullionIQ is a personal gold/silver buying-intelligence and accumulation tool, not a trading platform or financial adviser. It must not invent market prices or issue BUY when benchmark data is missing, stale or insufficient.
 
-## Product priorities
+MVP capabilities:
+1. Source-attributed IBJA benchmark history, normalized to INR per gram.
+2. Independent gold and silver BUY/WAIT signals with stale/missing-data safeguards.
+3. Personal purchase ledger with GST, making charges, landed rate and monthly accumulation targets.
+4. Email OTP and Google/Microsoft sign-in through TriSend.
+5. Per-user Cosmos persistence for profile, targets and purchases when the API and Cosmos resources are configured.
+6. Invoice-to-benchmark comparison using the latest dashboard benchmark, adjusted for recorded purity. The comparison must show the benchmark date and clearly distinguish a benchmark from a retail quote or assay.
 
-1. Authentication works reliably and safely.
-2. Market data remains source-attributed, timestamped, idempotent, and fail-closed to WAIT on missing/stale data.
-3. Add purchase tracking and actual jeweller invoice price (GST + making charges) before expanding analytics.
-4. Add notifications only after the signal quality and user-configurable thresholds are validated.
-5. Avoid subscriptions, payments, trading execution, AI forecasting, and infrastructure that breaks the zero-billing objective.
+Out of scope: subscriptions, payments, trading execution, AI price forecasting, multi-country support, and automatic purchase recommendations beyond the transparent BUY/WAIT heuristic.
 
-## Deployment checklist
+## Deployment and acceptance checklist
 
-- [ ] Configure `VITE_TRISEND_API_URL` and `VITE_TRISEND_APP_ID=bullioniq`.
-- [ ] Add the exact BullionIQ site origin to TriSend `Cors:AllowedOrigins`.
-- [ ] Add the exact BullionIQ callback URL to TriSend `Auth:AllowedRedirectUris`.
-- [ ] Configure Google and Microsoft OAuth client IDs/secrets and matching provider callback URLs in their consoles.
-- [ ] Enable `bullioniq` in TriSend `Auth:EmailOtp:AllowedApps`.
-- [ ] Apply TriSend migration `004_email_otp.sql` and verify PostgreSQL, Resend, and OTP hash pepper configuration.
-- [ ] Verify email OTP end-to-end (request, expiry at 10 minutes, wrong attempts, resend throttling, single use).
-- [ ] Verify Google and Microsoft sign-in end-to-end on the deployed domain.
-- [ ] Configure and verify production security headers.
-- [ ] Confirm no Azure resource is provisioned or billed without explicit cost approval.
+- [ ] Configure `VITE_TRISEND_API_URL`, `VITE_TRISEND_APP_ID=bullioniq`, and `VITE_BULLIONIQ_DATA_API_URL`.
+- [ ] Configure exact BullionIQ CORS origin and OAuth redirect URI in TriSend.
+- [ ] Configure Google/Microsoft provider credentials and callbacks in their consoles.
+- [ ] Enable BullionIQ in TriSend email OTP configuration; apply the required database migration and verify email delivery.
+- [ ] Provision Cosmos database/container explicitly with partition key `/userId` after cost review.
+- [ ] Deploy the API with server-side secrets and exact CORS allow-list.
+- [ ] Verify OTP expiry, wrong-code limits, resend throttling and single-use codes.
+- [ ] Verify Google and Microsoft PKCE sign-in on the deployed origin.
+- [ ] Verify two different accounts cannot read or overwrite each other's Cosmos document.
+- [ ] Verify purchase create/update/delete, migration from local storage, logout/login and a second browser/device.
+- [ ] Verify invoice comparison for 999, 916/22K, 750/18K and missing/stale benchmark data.
+- [ ] Verify stale/missing price feeds always suppress BUY.
+- [ ] Configure CSP, HSTS, nosniff, Referrer-Policy and Permissions-Policy.
+- [ ] Verify CSV export/restore and document a backup/restore procedure.
+- [ ] Confirm no paid resource is provisioned or billed without explicit cost approval.
