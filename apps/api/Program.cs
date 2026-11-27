@@ -34,10 +34,9 @@ app.UseHttpsRedirection();
 app.UseCors("frontend");
 
 var cosmos = app.Services.GetRequiredService<CosmosClient>();
-var database = await cosmos.CreateDatabaseIfNotExistsAsync(databaseId);
-var container = await database.Database.CreateContainerIfNotExistsAsync(
-    new ContainerProperties(containerId, "/userId"), throughput: 400);
-var dataContainer = container.Container;
+var dataContainer = cosmos.GetContainer(databaseId, containerId);
+// Deliberately do not create Cosmos resources at startup: provisioning must be an explicit, cost-reviewed operation.
+await dataContainer.ReadContainerAsync();
 
 app.MapGet("/health", () => Results.Ok(new { status = "healthy" }));
 
