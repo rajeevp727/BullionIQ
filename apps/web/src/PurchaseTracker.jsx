@@ -27,7 +27,7 @@ export default function PurchaseTracker({ onClose, userData, onUserDataChange, s
   }
   function removePurchase(id) {
     const next = purchases.filter(p => p.id !== id);
-    try { savePurchases(next); setPurchases(next); onUserDataChange?.({ purchases: next })?.catch?.(e => setError(e.message + ' Your local copy is preserved.')); setError(''); }
+    try { savePurchases(next); setPurchases(next); setError(''); onUserDataChange?.({ purchases: next })?.catch?.(e => setError(e.message + ' Your local copy is preserved.')); }
     catch { setError('Could not update browser storage. Export your records before retrying.'); }
   }
   function exportCsv() {
