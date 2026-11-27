@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { buildOAuthLoginUrl, exchangeAuthCode } from './auth-client.js';
 import PurchaseTracker from './PurchaseTracker.jsx';
+import { DEFAULT_USER_DATA, fetchUserData, loadLocalUserData, mergeUserData, saveLocalUserData, saveUserData } from './cloud-data.js';
 import { Activity, Bell, Coins, Gauge, History, LayoutDashboard, RefreshCw, Settings, ShieldCheck, TrendingUp, X, Mail, CalendarDays, UserRound, Chrome, Building2 } from 'lucide-react';
 
 const formatINR = value => value == null ? '—' : new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format(value);
@@ -69,23 +70,35 @@ function AuthPanel({ onClose, onAuthenticated, initialNotice }) {
     <p className="integration-note">{notice}</p><p className="privacy-note"><ShieldCheck size={14}/> Email codes expire after 10 minutes. Direct browser authentication is enabled; session tokens stay in memory only and are cleared when this page is reloaded.</p>
   </section></div>;
 }
-function SettingsPanel({ onClose }) {
-  const [profile, setProfile] = useState({ name: '', email: '', dob: '' });
-  const [message, setMessage] = useState('Profile editing will be enabled after the authenticated profile API is configured.');
-  const configured = Boolean(import.meta.env.VITE_BULLIONIQ_PROFILE_API_URL);
+function SettingsPanel({ onClose, userData, onSave, syncError }) {
+  const [profile, setProfile] = useState(userData.profile);
+  const [targets, setTargets] = useState(userData.targets);
+  const [message, setMessage] = useState('');
+  const [busy, setBusy] = useState(false);
+  async function submit(event) {
+    event.preventDefault(); setBusy(true); setMessage('');
+    try {
+      await onSave({ profile, targets });
+      setMessage('Preferences saved.');
+    } catch (error) { setMessage(error.message); }
+    finally { setBusy(false); }
+  }
   return <div className="modal-backdrop"><section className="modal" role="dialog" aria-modal="true" aria-labelledby="settings-title">
     <button className="modal-close" onClick={onClose} aria-label="Close"><X size={18}/></button>
-    <div className="eyebrow">ACCOUNT PREFERENCES</div><h2 id="settings-title">Settings</h2><p className="modal-copy">Your personal details and accumulation preferences.</p>
-    <div className="settings-fields">
-      <label><span><UserRound size={14}/> Full name</span><input value={profile.name} onChange={e=>setProfile({...profile,name:e.target.value})} placeholder="Your name"/></label>
-      <label><span><Mail size={14}/> Email address</span><input type="email" value={profile.email} onChange={e=>setProfile({...profile,email:e.target.value})} placeholder="you@example.com"/></label>
-      <label><span><CalendarDays size={14}/> Date of birth (optional)</span><input type="date" value={profile.dob} onChange={e=>setProfile({...profile,dob:e.target.value})}/></label>
-    </div>
-    <p className="integration-note">{message}</p><button className="primary-button" disabled={!configured} onClick={()=>setMessage('Profile API is configured but save handling must be completed by the secure backend.')}>Save profile</button>
-    <p className="privacy-note"><ShieldCheck size={14}/> Email changes require re-verification. Date of birth is optional.</p>
+    <div className="eyebrow">ACCOUNT PREFERENCES</div><h2 id="settings-title">Settings</h2><p className="modal-copy">Your personal details and monthly accumulation goals.</p>
+    <form onSubmit={submit}>
+      <div className="settings-fields">
+        <label><span><UserRound size={14}/> Full name</span><input maxLength={100} value={profile.name} onChange={e=>setProfile({...profile,name:e.target.value})} placeholder="Your name"/></label>
+        <label><span><CalendarDays size={14}/> Date of birth (optional)</span><input type="date" value={profile.dob || ''} onChange={e=>setProfile({...profile,dob:e.target.value})}/></label>
+        <label><span>Gold target (grams / month)</span><input type="number" min="0" max="100000" step="0.1" required value={targets.gold} onChange={e=>setTargets({...targets,gold:e.target.value})}/></label>
+        <label><span>Silver target (grams / month)</span><input type="number" min="0" max="100000" step="0.1" required value={targets.silver} onChange={e=>setTargets({...targets,silver:e.target.value})}/></label>
+      </div>
+      <p className="integration-note">{message || syncError || 'Sign in to sync these preferences and purchases to your private Cosmos DB account. Without sign-in, they remain on this device.'}</p>
+      <button className="primary-button" disabled={busy}>{busy ? 'Saving…' : 'Save preferences'}</button>
+    </form>
+    <p className="privacy-note"><ShieldCheck size={14}/> Email address is managed by your verified sign-in provider.</p>
   </section></div>;
 }
-
 export default function App() {
   const [period, setPeriod] = useState('30D');
   const [report, setReport] = useState(null);
@@ -96,6 +109,27 @@ export default function App() {
   const [authUser, setAuthUser] = useState(null);
   const [authSession, setAuthSession] = useState(null);
   const [authNotice, setAuthNotice] = useState('');
+  const [userData, setUserData] = useState(() => loadLocalUserData());
+  const [syncError, setSyncError] = useState('');
+  const dataApiUrl = (import.meta.env.VITE_BULLIONIQ_DATA_API_URL || '').replace(/\\/$/, '');
+  async function syncUserData(session) {
+    if (!dataApiUrl || !session?.accessToken) return;
+    try {
+      const remote = await fetchUserData(dataApiUrl, session.accessToken);
+      const merged = mergeUserData(remote, loadLocalUserData());
+      const saved = await saveUserData(dataApiUrl, session.accessToken, merged);
+      setUserData(saveLocalUserData(saved)); setSyncError('');
+    } catch (error) { setSyncError(error.message + ' Local records are preserved on this device.'); }
+  }
+  async function updateUserData(patch) {
+    const next = { ...userData, ...patch };
+    const local = saveLocalUserData(next); setUserData(local);
+    if (authSession?.accessToken && dataApiUrl) {
+      const saved = await saveUserData(dataApiUrl, authSession.accessToken, local);
+      const normalized = saveLocalUserData(saved); setUserData(normalized); setSyncError('');
+    }
+    return local;
+  }
   const rawTrisendBase = import.meta.env.VITE_TRISEND_API_URL || '';
   const trisendBase = rawTrisendBase.endsWith('/') ? rawTrisendBase.slice(0, -1) : rawTrisendBase;
   async function loadAuthSession(session) {
@@ -109,6 +143,7 @@ export default function App() {
       }
       if (!response.ok) { setAuthUser(null); setAuthSession(null); return; }
       setAuthSession(activeSession); setAuthUser(await response.json());
+      await syncUserData(activeSession);
     } catch { setAuthUser(null); setAuthSession(null); }
   }
   async function signOut() {
@@ -163,11 +198,11 @@ export default function App() {
         <div className="history-stats"><div><span>Gold observations</span><strong>{goldCount}</strong></div><div><span>Silver observations</span><strong>{silverCount}</strong></div><div><span>Gold 30-day avg.</span><strong>{formatINR(report?.gold?.average30d)}</strong></div><div><span>Silver 30-day avg.</span><strong>{formatINR(report?.silver?.average30d)}</strong></div></div>
         <div className="empty-chart"><div className="chart-symbol"><TrendingUp size={25}/></div><strong>{observations.length?'Historical observations are being collected':'Waiting for the first verified price history'}</strong><p>Daily benchmark observations are intended to build the trend analysis from 2 October 2026 onward. The selected range is {period}.</p></div>
       </section>
-      <section className="bottom-grid"><article className="mini-panel"><div className="eyebrow">BUYING PLAN</div><h3>Your monthly targets</h3><div className="target-row"><span>Gold</span><strong>2 g / month</strong></div><div className="target-row"><span>Silver</span><strong>200 g / month</strong></div><p className="hint">Targets can be adjusted in Settings.</p></article><article className="mini-panel"><div className="eyebrow">SIGNAL RULES</div><h3>Independent decisions</h3><p className="rule"><span className="dot gold"></span> Gold gets its own BUY / WAIT assessment.</p><p className="rule"><span className="dot silver"></span> Silver gets its own BUY / WAIT assessment.</p><p className="hint">Stale or missing data always suppresses a BUY signal. Benchmark prices exclude GST and jeweller charges.</p></article></section>
+      <section className="bottom-grid"><article className="mini-panel"><div className="eyebrow">BUYING PLAN</div><h3>Your monthly targets</h3><div className="target-row"><span>Gold</span><strong>{userData.targets.gold} g / month</strong></div><div className="target-row"><span>Silver</span><strong>{userData.targets.silver} g / month</strong></div><p className="hint">Targets can be adjusted in Settings.</p></article><article className="mini-panel"><div className="eyebrow">SIGNAL RULES</div><h3>Independent decisions</h3><p className="rule"><span className="dot gold"></span> Gold gets its own BUY / WAIT assessment.</p><p className="rule"><span className="dot silver"></span> Silver gets its own BUY / WAIT assessment.</p><p className="hint">Stale or missing data always suppresses a BUY signal. Benchmark prices exclude GST and jeweller charges.</p></article></section>
       <footer>BullionIQ <span>·</span> IBJA benchmark via India API <span>·</span> India / INR</footer>
     </main>
     {panel==='auth' && <AuthPanel initialNotice={authNotice} onClose={()=>{setPanel('');setAuthNotice('');}} onAuthenticated={loadAuthSession}/>}
-    {panel==='settings' && <SettingsPanel onClose={()=>setPanel('')}/>}
-    {panel==='purchases' && <PurchaseTracker onClose={()=>setPanel('')}/>}
+    {panel==='settings' && <SettingsPanel onClose={()=>setPanel('')} userData={userData} syncError={syncError} onSave={patch=>updateUserData(patch)}/ >}
+    {panel==='purchases' && <PurchaseTracker onClose={()=>setPanel('')} userData={userData} onUserDataChange={updateUserData} syncError={syncError} isSignedIn={Boolean(authSession?.accessToken && dataApiUrl)}/>}
   </div>;
 }
