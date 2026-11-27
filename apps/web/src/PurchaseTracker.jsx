@@ -1,0 +1,63 @@
+import { useMemo, useState } from 'react';
+import { ArrowLeft, Download, Plus, Trash2 } from 'lucide-react';
+import { getMonthlyProgress, loadPurchases, savePurchases, toPurchaseCsv, validatePurchase } from './purchase-ledger.js';
+
+const inr = value => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format(value || 0);
+const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+const currentMonth = () => today().slice(0, 7);
+
+export default function PurchaseTracker({ onClose }) {
+  const [purchases, setPurchases] = useState(() => loadPurchases());
+  const [form, setForm] = useState({ date: today(), metal: 'gold', purity: '999', weightGrams: '', ratePerGram: '', gstPercent: '3', makingCharges: '0', jeweller: '', notes: '' });
+  const [error, setError] = useState('');
+  const [showForm, setShowForm] = useState(false);
+  const totals = useMemo(() => purchases.reduce((a, p) => ({ spend: a.spend + p.totalPaid, gold: a.gold + (p.metal === 'gold' ? p.weightGrams : 0), silver: a.silver + (p.metal === 'silver' ? p.weightGrams : 0) }), { spend: 0, gold: 0, silver: 0 }), [purchases]);
+  const monthly = getMonthlyProgress(purchases, currentMonth());
+  const update = (field, value) => setForm(previous => ({ ...previous, [field]: value }));
+
+  function addPurchase(event) {
+    event.preventDefault();
+    try {
+      const record = validatePurchase(form);
+      const next = [record, ...purchases].sort((a, b) => b.date.localeCompare(a.date));
+      savePurchases(next); setPurchases(next);
+      setForm({ date: today(), metal: 'gold', purity: '999', weightGrams: '', ratePerGram: '', gstPercent: '3', makingCharges: '0', jeweller: '', notes: '' });
+      setError(''); setShowForm(false);
+    } catch (e) { setError(e.message); }
+  }
+  function removePurchase(id) {
+    const next = purchases.filter(p => p.id !== id);
+    try { savePurchases(next); setPurchases(next); setError(''); }
+    catch { setError('Could not update browser storage. Export your records before retrying.'); }
+  }
+  function exportCsv() {
+    const blob = new Blob([toPurchaseCsv(purchases)], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a'); anchor.href = url; anchor.download = 'bullioniq-purchases.csv'; anchor.click();
+    URL.revokeObjectURL(url);
+  }
+
+  return <div className="purchase-overlay"><section className="purchase-page">
+    <div className="purchase-heading"><div><div className="eyebrow">PERSONAL LEDGER</div><h2>Purchase tracker</h2><p>Record jeweller invoices and track monthly accumulation.</p></div><button className="text-button" onClick={onClose}><ArrowLeft size={15}/> Back to overview</button></div>
+    <div className="notice"><div><strong>Private device storage</strong><p>Records are saved in this browser on this device. They are not synced to an account or Cosmos DB. Export a backup regularly; clearing browser data can erase this ledger.</p></div></div>
+    <div className="purchase-summary"><article><span>Total recorded spend</span><strong>{inr(totals.spend)}</strong></article><article><span>Total gold accumulated</span><strong>{totals.gold.toFixed(2)} g</strong></article><article><span>Total silver accumulated</span><strong>{totals.silver.toFixed(2)} g</strong></article></div>
+    <div className="section-heading"><div><div className="eyebrow">MONTHLY TARGETS</div><h2>Accumulation progress</h2></div><span className="asof">{currentMonth()}</span></div>
+    <div className="purchase-summary target-summary">{['gold','silver'].map(metal => <article key={metal}><span>{metal === 'gold' ? 'Gold · target 2g' : 'Silver · target 200g'}</span><strong>{monthly[metal].grams} / {monthly[metal].target} g</strong><div className="progress-track"><div style={{ width: Math.min(100, monthly[metal].percent) + '%' }}/></div><small>{monthly[metal].percent.toFixed(1)}% achieved</small></article>)}</div>
+    <div className="section-heading purchase-list-heading"><div><div className="eyebrow">INVOICE HISTORY</div><h2>Recorded purchases ({purchases.length})</h2></div><div className="purchase-actions"><button className="refresh" onClick={exportCsv} disabled={!purchases.length}><Download size={15}/> Export CSV</button><button className="refresh" onClick={()=>setShowForm(v=>!v)}><Plus size={15}/> Add purchase</button></div></div>
+    {showForm && <form className="purchase-form" onSubmit={addPurchase}>
+      <label>Date<input type="date" required value={form.date} onChange={e=>update('date',e.target.value)}/></label>
+      <label>Metal<select value={form.metal} onChange={e=>update('metal',e.target.value)}><option value="gold">Gold</option><option value="silver">Silver</option></select></label>
+      <label>Purity<input required value={form.purity} onChange={e=>update('purity',e.target.value)} placeholder="999 / 916"/></label>
+      <label>Weight (grams)<input type="number" min="0.001" step="0.001" required value={form.weightGrams} onChange={e=>update('weightGrams',e.target.value)}/></label>
+      <label>Rate per gram (₹)<input type="number" min="0.01" step="0.01" required value={form.ratePerGram} onChange={e=>update('ratePerGram',e.target.value)}/></label>
+      <label>GST (%)<input type="number" min="0" max="100" step="0.01" value={form.gstPercent} onChange={e=>update('gstPercent',e.target.value)}/></label>
+      <label>Making charges (₹)<input type="number" min="0" step="0.01" value={form.makingCharges} onChange={e=>update('makingCharges',e.target.value)}/></label>
+      <label>Jeweller (optional)<input maxLength="100" value={form.jeweller} onChange={e=>update('jeweller',e.target.value)}/></label>
+      <label className="wide-field">Notes (optional)<textarea maxLength="500" value={form.notes} onChange={e=>update('notes',e.target.value)}/></label>
+      <div className="purchase-form-actions"><button type="button" className="text-button" onClick={()=>{setShowForm(false);setError('')}}>Cancel</button><button className="primary-button">Save purchase</button></div>
+    </form>}
+    {error && <p className="integration-note" role="alert">{error}</p>}
+    {!purchases.length ? <div className="empty-chart"><strong>No purchases recorded yet</strong><p>Add your first gold or silver purchase to see landed cost and monthly progress.</p></div> : <div className="purchase-table-wrap"><table className="purchase-table"><thead><tr><th>Date / jeweller</th><th>Metal</th><th>Weight</th><th>Invoice total</th><th>Landed / g</th><th></th></tr></thead><tbody>{purchases.map(p=><tr key={p.id}><td>{p.date}<small>{p.jeweller || '—'}</small></td><td>{p.metal} · {p.purity}</td><td>{p.weightGrams} g</td><td>{inr(p.totalPaid)}<small>GST {inr(p.gstAmount)} · Making {inr(p.makingCharges)}</small></td><td>{inr(p.landedRatePerGram)}</td><td><button className="delete-purchase" aria-label={'Delete purchase on '+p.date} onClick={()=>removePurchase(p.id)}><Trash2 size={15}/></button></td></tr>)}</tbody></table></div>}
+    <p className="hint">Calculation: (weight × rate + making charges) + GST. Confirm the tax basis and final amounts against your jeweller invoice. This ledger is for record-keeping, not investment advice.</p>
+  </section></div>;
+}
