@@ -77,7 +77,8 @@ export default function App() {
   const [error, setError] = useState('');
   const [panel, setPanel] = useState('');
   const [authUser, setAuthUser] = useState(null);
-  const authBase = (import.meta.env.VITE_BULLIONIQ_AUTH_BFF_URL || '').replace(/\\/$/, '');
+  const rawAuthBase = import.meta.env.VITE_BULLIONIQ_AUTH_BFF_URL || '';
+  const authBase = rawAuthBase.endsWith('/') ? rawAuthBase.slice(0, -1) : rawAuthBase;
   async function loadAuthSession() {
     if (!authBase) return setAuthUser(null);
     try { let response = await fetch(authBase + '/auth/me', { credentials: 'include' }); if (response.status === 401) { const refreshed = await fetch(authBase + '/auth/refresh', { method: 'POST', credentials: 'include' }); if (refreshed.ok) response = await fetch(authBase + '/auth/me', { credentials: 'include' }); } if (!response.ok) return setAuthUser(null); setAuthUser(await response.json()); }
