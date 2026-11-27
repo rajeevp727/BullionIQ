@@ -12,7 +12,7 @@ test('Google OAuth URL includes the BullionIQ app, role and exact callback URI',
 });
 
 test('Microsoft OAuth URL is supported and unknown providers are rejected', () => {
-  assert.match(buildOAuthLoginUrl('https://auth.example.com', 'microsoft', 'bullioniq', 'https://bullion.example.com/'), /auth\\/microsoft\\/login/);
+  assert.ok(buildOAuthLoginUrl('https://auth.example.com', 'microsoft', 'bullioniq', 'https://bullion.example.com/').includes('/auth/microsoft/login?'));
   assert.throws(() => buildOAuthLoginUrl('https://auth.example.com', 'facebook', 'bullioniq', 'https://bullion.example.com/'), /Unsupported/);
 });
 
