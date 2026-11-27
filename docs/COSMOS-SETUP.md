@@ -10,6 +10,7 @@ The API reads an existing database named `BullionIQ` and container named `UserDa
 
 - The browser sends its in-memory TriSend bearer token to this API.
 - The API calls TriSend `GET /auth/me` for every data request and derives the user ID from the verified response. The caller cannot supply a user ID or partition key.
+- The API also requires the verified identity to carry `appId=bullioniq` and `role=BullionIQ`; a valid token for another TriSend application is rejected.
 - Cosmos credentials exist only in the API process, never in Vite configuration.
 - Configure exact frontend origins in `Cors:AllowedOrigins`; use HTTPS outside local development.
 - The API fails closed if TriSend cannot validate the token or return a stable user identifier.
