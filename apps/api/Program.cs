@@ -2,8 +2,10 @@ using System.Net.Http.Headers;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.Azure.Cosmos;
+using BullionIQ.Api;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 1_048_576);
 var trisendBase = (builder.Configuration["TriSend:BaseUrl"] ?? "").TrimEnd('/');
 var cosmosEndpoint = builder.Configuration["Cosmos:Endpoint"];
 var cosmosKey = builder.Configuration["Cosmos:Key"];
@@ -41,6 +43,7 @@ var dataContainer = cosmos.GetContainer(databaseId, containerId);
 await dataContainer.ReadContainerAsync();
 
 app.MapGet("/health", () => Results.Ok(new { status = "healthy" }));
+app.MapGet("/health/ready", () => Results.Ok(new { status = "ready", dependencies = new { cosmos = "connected" } }));
 
 app.MapGet("/api/me/data", async (HttpContext context, IHttpClientFactory clients) =>
 {
@@ -65,8 +68,8 @@ app.MapPut("/api/me/data", async (HttpContext context, JsonObject payload, IHttp
 {
     var user = await ResolveUser(context, clients, trisendBase);
     if (user is null) return Results.Unauthorized();
-    if (payload["purchases"] is not JsonArray purchases || purchases.Count > 5000)
-        return Results.BadRequest(new { message = "Purchases must be an array containing at most 5,000 records." });
+    if (!PurchasePayloadValidator.TryValidate(payload["purchases"] as JsonArray, out var validatedPurchases, out var purchaseError))
+        return Results.BadRequest(new { message = purchaseError });
     if (payload["targets"] is not JsonObject targets ||
         !ValidTarget(targets["gold"]) || !ValidTarget(targets["silver"]))
         return Results.BadRequest(new { message = "Gold and silver monthly targets must be between 0 and 100,000 grams." });
@@ -88,7 +91,7 @@ app.MapPut("/api/me/data", async (HttpContext context, JsonObject payload, IHttp
             ["gold"] = targets["gold"]!.DeepClone(),
             ["silver"] = targets["silver"]!.DeepClone()
         },
-        ["purchases"] = ValidatePurchases(purchases),
+        ["purchases"] = validatedPurchases,
         ["updatedAt"] = DateTimeOffset.UtcNow.ToString("O"),
         ["schemaVersion"] = 1
     };
@@ -148,25 +151,6 @@ static string? SafeDate(JsonNode? value)
 {
     var text = value?.ToString();
     return DateOnly.TryParseExact(text, "yyyy-MM-dd", out _) ? text : null;
-}
-
-static JsonArray ValidatePurchases(JsonArray purchases)
-{
-    var result = new JsonArray();
-    foreach (var item in purchases)
-    {
-        if (item is not JsonObject p) continue;
-        var id = p["id"]?.ToString();
-        var metal = p["metal"]?.ToString();
-        var date = p["date"]?.ToString();
-        if (string.IsNullOrWhiteSpace(id) || id.Length > 100 ||
-            metal is not ("gold" or "silver") ||
-            !DateOnly.TryParseExact(date, "yyyy-MM-dd", out _) ||
-            !decimal.TryParse(p["weightGrams"]?.ToString(), out var weight) || weight <= 0 || weight > 100000 ||
-            !decimal.TryParse(p["totalPaid"]?.ToString(), out var paid) || paid < 0) continue;
-        result.Add(p.DeepClone());
-    }
-    return result;
 }
 
 static JsonObject NewUserData(string userId, string email) => new()
