@@ -1,4 +1,3 @@
-using System.Net.Http.Headers;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.Azure.Cosmos;
@@ -35,6 +34,16 @@ builder.Services.AddSingleton(_ => new CosmosClient(cosmosEndpoint, cosmosKey, n
 
 var app = builder.Build();
 app.UseHttpsRedirection();
+app.Use(async (context, next) =>
+{
+    context.Response.Headers["X-Content-Type-Options"] = "nosniff";
+    context.Response.Headers["Referrer-Policy"] = "no-referrer";
+    context.Response.Headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()";
+    context.Response.Headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'";
+    if (context.Request.IsHttps)
+        context.Response.Headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains";
+    await next();
+});
 app.UseCors("frontend");
 
 var cosmos = app.Services.GetRequiredService<CosmosClient>();
@@ -47,7 +56,7 @@ app.MapGet("/health/ready", () => Results.Ok(new { status = "ready", dependencie
 
 app.MapGet("/api/me/data", async (HttpContext context, IHttpClientFactory clients) =>
 {
-    var user = await ResolveUser(context, clients, trisendBase);
+    var user = await BullionIqIdentityResolver.ResolveAsync(context, clients, trisendBase);
     if (user is null) return Results.Unauthorized();
     try
     {
@@ -66,7 +75,7 @@ app.MapGet("/api/me/data", async (HttpContext context, IHttpClientFactory client
 
 app.MapPut("/api/me/data", async (HttpContext context, JsonObject payload, IHttpClientFactory clients) =>
 {
-    var user = await ResolveUser(context, clients, trisendBase);
+    var user = await BullionIqIdentityResolver.ResolveAsync(context, clients, trisendBase);
     if (user is null) return Results.Unauthorized();
     if (!PurchasePayloadValidator.TryValidate(payload["purchases"] as JsonArray, out var validatedPurchases, out var purchaseError))
         return Results.BadRequest(new { message = purchaseError });
@@ -107,39 +116,6 @@ app.MapPut("/api/me/data", async (HttpContext context, JsonObject payload, IHttp
 });
 
 app.Run();
-
-static async Task<(string UserId, string Email)?> ResolveUser(HttpContext context, IHttpClientFactory clients, string trisendBase)
-{
-    var authorization = context.Request.Headers.Authorization.ToString();
-    if (!AuthenticationHeaderValue.TryParse(authorization, out var header) ||
-        !string.Equals(header.Scheme, "Bearer", StringComparison.OrdinalIgnoreCase) ||
-        string.IsNullOrWhiteSpace(header.Parameter)) return null;
-
-    try
-    {
-        using var request = new HttpRequestMessage(HttpMethod.Get, trisendBase + "/auth/me");
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", header.Parameter);
-        using var response = await clients.CreateClient("trisend").SendAsync(request, context.RequestAborted);
-        if (!response.IsSuccessStatusCode) return null;
-        var json = JsonNode.Parse(await response.Content.ReadAsStringAsync(context.RequestAborted)) as JsonObject;
-        var identity = json?["user"] as JsonObject ?? json;
-        var id = identity?["userId"]?.ToString() ?? identity?["id"]?.ToString() ?? identity?["sub"]?.ToString();
-        var email = identity?["email"]?.ToString() ?? "";
-        var appId = identity?["appId"]?.ToString() ?? identity?["app"]?.ToString();
-        var role = identity?["role"]?.ToString();
-
-        // A valid TriSend token is not sufficient by itself: it must belong to this
-        // application and carry the BullionIQ role. This prevents tokens issued to
-        // another TriSend application from reading or overwriting BullionIQ data.
-        if (!string.Equals(appId, "bullioniq", StringComparison.Ordinal) ||
-            !string.Equals(role, "BullionIQ", StringComparison.Ordinal))
-            return null;
-
-        return string.IsNullOrWhiteSpace(id) ? null : (id, email);
-    }
-    catch (HttpRequestException) { return null; }
-    catch (TaskCanceledException) { return null; }
-}
 
 static bool ValidTarget(JsonNode? value) =>
     decimal.TryParse(value?.ToString(), out var target) && target >= 0 && target <= 100000;
