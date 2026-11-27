@@ -11,16 +11,28 @@ Personal gold and silver buying intelligence for India.
 - Idempotent observation storage in `data/observations.json`.
 - Daily GitHub Actions workflow at 09:00 IST, plus manual dispatch.
 - Automated tests for missing, stale and insufficient-history safeguards.
+- Email OTP authentication calls TriSend directly from the browser over HTTPS; no BullionIQ .NET BFF is required.
+
+## Direct TriSend authentication
+
+Set these Vite variables in the frontend deployment:
+
+- `VITE_TRISEND_API_URL`: deployed TriSend API base URL, without a trailing slash.
+- `VITE_TRISEND_APP_ID`: `bullioniq`.
+
+TriSend must allow the exact BullionIQ frontend origin in `Cors:AllowedOrigins`, enable `bullioniq` in `Auth:EmailOtp:AllowedApps`, apply migration `004_email_otp.sql`, and have the email OTP pepper, Resend and PostgreSQL configuration deployed.
+
+The browser calls `POST /auth/email-otp/request`, `POST /auth/email-otp/verify`, `POST /auth/exchange`, `GET /auth/me`, `POST /auth/refresh` and `POST /auth/logout` directly. Access and refresh tokens are held in React memory only, never localStorage/sessionStorage. Reloading the page ends the local session and requires another sign-in. This is less secure than a BFF with HttpOnly cookies; use only over HTTPS and protect the frontend against XSS. The TriSend API must enforce exact CORS origins and rate limits.
 
 ## Market-data basis
 
-The collector uses the India API bullion history endpoint, whose published source is IBJA. Gold 999 is quoted per 10 grams and silver 999 per kilogram; the worker normalises both to INR per gram. These benchmark rates exclude GST and making charges. The API documentation and IBJA source are linked below.
+The collector uses the India API bullion history endpoint, whose published source is IBJA. Gold 999 is quoted per 10 grams and silver 999 per kilogram; the worker normalises both to INR per gram. These benchmark rates exclude GST and making charges.
 
 - API documentation: https://api.dharun.dev/docs/bullion
 - Source benchmark: https://ibjarates.com/
 - API OpenAPI document: https://api.dharun.dev/openapi.json
 
-The provider adapter validates the response envelope and rejects empty/unusable history. The API's response row shape should be verified against a live run before relying on automated collection. If the provider changes its payload, the run fails rather than manufacturing prices.
+The provider adapter validates the response envelope and rejects empty/unusable history. If the provider changes its payload, the run fails rather than manufacturing prices.
 
 ## Run locally
 
@@ -33,28 +45,22 @@ npm run collect
 npm run dev
 ```
 
-Set `ANALYSIS_START_DATE=2026-10-02` to choose the first day to import. Default is 2 October 2026. `BULLION_API_KEY` is optional; it can be supplied as a GitHub Actions secret named `BULLION_API_KEY`.
+Set `ANALYSIS_START_DATE=2026-10-02` to choose the first day to import. Default is 2 October 2026.
 
-## Data persistence and scheduled execution
+## Data persistence and cost
 
-The initial collector persists immutable-by-date observations through an idempotent JSON store at `data/observations.json`. The workflow commits updated observations to `feature/market-data-analysis`. This avoids requiring a paid database for the first iteration, but Git history is not a substitute for a production database if the project later grows to multiple users or higher-frequency pricing.
-
-GitHub scheduled workflows run only when the workflow file exists on the repository's default branch. Therefore the daily schedule will become active only after this branch is reviewed and merged into `main`. Until then, do not assume automatic collection is running. The workflow itself checks out and writes to this feature branch; it does not write to `main`.
+The market collector currently persists observations in the repository JSON store and commits through GitHub Actions. This avoids a continuously running database or API host. Do not put a Cosmos DB account key in browser code: Cosmos DB requires a trusted server-side access layer or a narrowly scoped identity/token design. Azure Cosmos DB free tier may cover limited provisioned throughput and storage when eligible, but it is not a blanket guarantee of zero billing; serverless consumption can incur charges. Cosmos DB is intentionally not wired into the browser-only auth change until a secure, genuinely no-cost data-access design is selected.
 
 ## Signal policy
 
 BUY is intentionally conservative. Each metal is scored independently using recent daily changes, 7/30-observation averages and the distance from the 30-observation high. BUY is suppressed when the latest observation is more than four calendar days old or fewer than ten observations are available. All other cases default to WAIT.
 
-These are transparent heuristic signals, not guaranteed predictions or personalised financial advice. The benchmark excludes tax and dealer/making premiums; a real purchase decision should compare the jeweller's final invoice price as well.
+These are transparent heuristic signals, not guaranteed predictions or personalised financial advice. The benchmark excludes tax and dealer/making premiums; compare the jeweller's final invoice price before purchase.
 
 ## Not yet enabled
 
 - Official IBJA commercial API credentials.
 - Retail/jeweller quote capture, GST and making-charge comparison.
 - Email notifications (no email is sent by this initial implementation).
-- Production database, authentication and hosted deployment.
-
-
-## Personal MVP scope
-
-See [docs/PERSONAL-MVP-REQUIREMENTS.md](docs/PERSONAL-MVP-REQUIREMENTS.md) for the agreed personal gold-and-silver scope, web/Android PWA, TriSend-backed Google and Microsoft OAuth, email OTP signup/activation, editable profile and notification requirements. TriSend currently has Google/Microsoft OAuth but does not yet expose email OTP endpoints; OTP must be implemented server-side in TriSend before enabling that flow.
+- Authenticated profile and purchase-data persistence.
+- Cosmos DB integration and production deployment.
