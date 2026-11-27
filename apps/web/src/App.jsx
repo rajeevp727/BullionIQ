@@ -22,7 +22,8 @@ function AuthPanel({ onClose, onAuthenticated }) {
   const [stage, setStage] = useState('email');
   const [notice, setNotice] = useState('Enter your email and we will send a one-time verification code.');
   const [busy, setBusy] = useState(false);
-  const rawApiBase = import.meta.env.VITE_TRISEND_API_URL || '';\n  const apiBase = rawApiBase.endsWith('/') ? rawApiBase.slice(0, -1) : rawApiBase;
+  const rawApiBase = import.meta.env.VITE_TRISEND_API_URL || '';
+  const apiBase = rawApiBase.endsWith('/') ? rawApiBase.slice(0, -1) : rawApiBase;
   const appId = import.meta.env.VITE_TRISEND_APP_ID || 'bullioniq';
   async function requestOtp(e) {
     e.preventDefault();
@@ -85,7 +86,8 @@ export default function App() {
   const [panel, setPanel] = useState('');
   const [authUser, setAuthUser] = useState(null);
   const [authSession, setAuthSession] = useState(null);
-  const rawTrisendBase = import.meta.env.VITE_TRISEND_API_URL || '';\n  const trisendBase = rawTrisendBase.endsWith('/') ? rawTrisendBase.slice(0, -1) : rawTrisendBase;
+  const rawTrisendBase = import.meta.env.VITE_TRISEND_API_URL || '';
+  const trisendBase = rawTrisendBase.endsWith('/') ? rawTrisendBase.slice(0, -1) : rawTrisendBase;
   async function loadAuthSession(session) {
     if (!trisendBase || !session?.accessToken) { setAuthUser(null); return; }
     try {
