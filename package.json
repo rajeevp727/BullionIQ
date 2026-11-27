@@ -1,0 +1,10 @@
+{
+  "name": "bullioniq",
+  "private": true,
+  "version": "0.1.0",
+  "workspaces": ["apps/*"],
+  "scripts": {
+    "dev": "npm run dev --workspace @bullioniq/web",
+    "build": "npm run build --workspace @bullioniq/web"
+  }
+}
