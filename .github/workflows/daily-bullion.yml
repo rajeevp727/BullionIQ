@@ -3,6 +3,10 @@ name: BullionIQ daily market analysis
 on:
   pull_request:
     branches: [main]
+  push:
+    branches: [main]
+    paths-ignore:
+      - 'apps/web/public/data/**'
   workflow_dispatch:
   schedule:
     - cron: '30 3 * * *' # 09:00 Asia/Kolkata
@@ -32,10 +36,10 @@ jobs:
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout feature branch
+      - name: Checkout triggering branch
         uses: actions/checkout@v4
         with:
-          ref: feature/market-data-analysis
+          ref: ${{ github.ref_name }}
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
@@ -48,11 +52,13 @@ jobs:
       - name: Collect history and analyse
         run: npm run collect
       - name: Persist observations and report
+        env:
+          TARGET_BRANCH: ${{ github.ref_name }}
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add apps/web/public/data/observations.json apps/web/public/data/report.json
           if ! git diff --cached --quiet; then
             git commit -m "data: update daily bullion observations"
-            git push origin HEAD:feature/market-data-analysis
+            git push origin "HEAD:${TARGET_BRANCH}"
           fi
