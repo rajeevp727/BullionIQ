@@ -1,4 +1,5 @@
 name: BullionIQ daily market analysis
+
 on:
   pull_request:
     branches: [main]
@@ -9,48 +10,58 @@ on:
   workflow_dispatch:
   schedule:
     - cron: '30 3 * * *' # 09:00 Asia/Kolkata
+
 permissions:
   contents: write
+
 concurrency:
-  group: bullioniq-market-collection-\${{ github.ref }}
+  group: bullioniq-market-collection-${{ github.ref }}
   cancel-in-progress: false
+
 jobs:
   validate:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
         with:
-          node-version: 20
-          package-manager-cache: false
-      - run: npm install
-      - run: npm test
-      - run: npm run build
+          node-version: 22
+      - name: Install
+        run: npm install
+      - name: Worker and web tests
+        run: npm test
+      - name: Web build
+        run: npm run build
       - name: Validate operational scripts
         run: |
           node --check scripts/deployment-smoke.mjs
           node --check scripts/restore-market-data.mjs
           node --check scripts/two-account-crud-acceptance.mjs
+
   collect-and-analyse:
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout triggering branch
+        uses: actions/checkout@v4
         with:
-          ref: \${{ github.ref_name }}
-      - uses: actions/setup-node@v4
+          ref: ${{ github.ref_name }}
+      - name: Setup Node
+        uses: actions/setup-node@v4
         with:
-          node-version: 20
-          package-manager-cache: false
-      - run: npm install
-      - name: Worker tests
+          node-version: 22
+      - name: Install
+        run: npm install
+      - name: Run analysis tests
         run: npm test
       - name: Collect history and analyse
         run: npm run collect
       - name: Archive market data backup before git persistence
         uses: actions/upload-artifact@v4
         with:
-          name: bullioniq-market-data-\${{ github.run_id }}
+          name: bullioniq-market-data-${{ github.run_id }}
           path: |
             apps/web/public/data/observations.json
             apps/web/public/data/report.json
@@ -58,12 +69,12 @@ jobs:
           if-no-files-found: error
       - name: Persist observations and report
         env:
-          TARGET_BRANCH: \${{ github.ref_name }}
+          TARGET_BRANCH: ${{ github.ref_name }}
         run: |
           git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git config user.email '41898282+rajeevp727@users.noreply.github.com'
           git add apps/web/public/data/observations.json apps/web/public/data/report.json
           if ! git diff --cached --quiet; then
             git commit -m "data: update daily bullion observations"
-            git push origin "HEAD:\${TARGET_BRANCH}"
+            git push origin "HEAD:${TARGET_BRANCH}"
           fi
