@@ -17,11 +17,11 @@ function MetalCard({ name, purity, unit, data, icon: Icon }) {
   </article>;
 }
 
-function AuthPanel({ onClose, onAuthenticated }) {
+function AuthPanel({ onClose, onAuthenticated, initialNotice }) {
   const [email, setEmail] = useState('');
   const [otp, setOtp] = useState('');
   const [stage, setStage] = useState('email');
-  const [notice, setNotice] = useState('Enter your email and we will send a one-time verification code.');
+  const [notice, setNotice] = useState(initialNotice || 'Enter your email and we will send a one-time verification code.');
   const [busy, setBusy] = useState(false);
   const rawApiBase = import.meta.env.VITE_TRISEND_API_URL || '';
   const apiBase = rawApiBase.endsWith('/') ? rawApiBase.slice(0, -1) : rawApiBase;
@@ -94,6 +94,7 @@ export default function App() {
   const [panel, setPanel] = useState('');
   const [authUser, setAuthUser] = useState(null);
   const [authSession, setAuthSession] = useState(null);
+  const [authNotice, setAuthNotice] = useState('');
   const rawTrisendBase = import.meta.env.VITE_TRISEND_API_URL || '';
   const trisendBase = rawTrisendBase.endsWith('/') ? rawTrisendBase.slice(0, -1) : rawTrisendBase;
   async function loadAuthSession(session) {
@@ -130,14 +131,14 @@ export default function App() {
     const authError = params.get('error') || params.get('auth_error');
     if (!authCode && !authError) return;
     window.history.replaceState({}, document.title, window.location.pathname + window.location.hash);
-    if (authError) { setPanel('auth'); return; }
+    if (authError) { setAuthNotice('Provider sign-in was not completed. Please try again.'); setPanel('auth'); return; }
     let cancelled = false;
     (async () => {
       try {
         const session = await exchangeAuthCode(trisendBase, authCode);
         if (!cancelled) await loadAuthSession(session);
-      } catch {
-        if (!cancelled) setPanel('auth');
+      } catch (error) {
+        if (!cancelled) { setAuthNotice(error.message || 'Provider sign-in failed. Please try again.'); setPanel('auth'); }
       }
     })();
     return () => { cancelled = true; };
@@ -164,7 +165,7 @@ export default function App() {
       <section className="bottom-grid"><article className="mini-panel"><div className="eyebrow">BUYING PLAN</div><h3>Your monthly targets</h3><div className="target-row"><span>Gold</span><strong>2 g / month</strong></div><div className="target-row"><span>Silver</span><strong>200 g / month</strong></div><p className="hint">Targets can be adjusted in Settings.</p></article><article className="mini-panel"><div className="eyebrow">SIGNAL RULES</div><h3>Independent decisions</h3><p className="rule"><span className="dot gold"></span> Gold gets its own BUY / WAIT assessment.</p><p className="rule"><span className="dot silver"></span> Silver gets its own BUY / WAIT assessment.</p><p className="hint">Stale or missing data always suppresses a BUY signal. Benchmark prices exclude GST and jeweller charges.</p></article></section>
       <footer>BullionIQ <span>·</span> IBJA benchmark via India API <span>·</span> India / INR</footer>
     </main>
-    {panel==='auth' && <AuthPanel onClose={()=>setPanel('')} onAuthenticated={loadAuthSession}/>}
+    {panel==='auth' && <AuthPanel initialNotice={authNotice} onClose={()=>{setPanel('');setAuthNotice('');}} onAuthenticated={loadAuthSession}/ >}
     {panel==='settings' && <SettingsPanel onClose={()=>setPanel('')}/>}
   </div>;
 }
