@@ -50,7 +50,7 @@ Set `ANALYSIS_START_DATE=2026-10-02` to choose the first day to import. Default 
 
 ## Data persistence and cost
 
-The market collector currently persists observations in the repository JSON store and commits through GitHub Actions. This avoids a continuously running database or API host. Do not put a Cosmos DB account key in browser code: Cosmos DB requires a trusted server-side access layer or a narrowly scoped identity/token design. Azure Cosmos DB free tier may cover limited provisioned throughput and storage when eligible, but it is not a blanket guarantee of zero billing; serverless consumption can incur charges. Cosmos DB is intentionally not wired into the browser-only auth change until a secure, genuinely no-cost data-access design is selected.
+The market collector persists observations in the repository JSON store and commits through GitHub Actions. User data persistence is implemented in the .NET 10 API with server-side Cosmos credentials and per-user partitioning. This is not a live cloud sync until the API is deployed, an existing Cosmos database/container is provisioned, TriSend is reachable, and the frontend API URL is configured. Do not put a Cosmos DB account key in browser code. Azure Cosmos DB free tier may cover limited provisioned throughput and storage when eligible, but it is not a blanket guarantee of zero billing; serverless consumption can incur charges. No cloud resources are provisioned by this repository.
 
 ## Signal policy
 

@@ -48,6 +48,8 @@ Out of scope: subscriptions, payments, trading execution, AI price forecasting, 
 - [ ] Verify the API rejects an entire invalid purchase payload (including duplicate IDs) without silently dropping records, enforces the 1 MiB request-body limit, and passes the API validator unit tests.
 - [ ] Verify invoice comparison for 999, 916/22K, 750/18K and missing/stale benchmark data.
 - [ ] Verify stale/missing price feeds always suppress BUY.
-- [ ] Configure CSP, HSTS, nosniff, Referrer-Policy and Permissions-Policy.
+- [ ] Verify API security headers (CSP, HSTS over HTTPS, nosniff, Referrer-Policy and Permissions-Policy) on the deployed origin.
+- [ ] Run automated TriSend identity tests for missing/non-Bearer tokens, invalid JSON, wrong appId/role, missing user ID, upstream 401/5xx, and valid BullionIQ identity.
+- [ ] Verify API auth and Cosmos read/write isolation end-to-end using two independent accounts.
 - [ ] Verify CSV export/restore and document a backup/restore procedure.
 - [ ] Confirm no paid resource is provisioned or billed without explicit cost approval.
