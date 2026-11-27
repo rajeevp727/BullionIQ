@@ -1,4 +1,5 @@
 using System.Net.Http.Headers;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.Azure.Cosmos;
 
@@ -26,7 +27,8 @@ builder.Services.AddSingleton(_ => new CosmosClient(cosmosEndpoint, cosmosKey, n
 {
     RequestTimeout = TimeSpan.FromSeconds(8),
     MaxRetryAttemptsOnRateLimitedRequests = 3,
-    MaxRetryWaitTimeOnRateLimitedRequests = TimeSpan.FromSeconds(5)
+    MaxRetryWaitTimeOnRateLimitedRequests = TimeSpan.FromSeconds(5),
+    Serializer = new SystemTextJsonCosmosSerializer()
 }));
 
 var app = builder.Build();
@@ -170,4 +172,26 @@ static JsonObject Sanitize(JsonObject source)
     var copy = (JsonObject)source.DeepClone();
     copy.Remove("_rid"); copy.Remove("_self"); copy.Remove("_etag"); copy.Remove("_attachments"); copy.Remove("_ts");
     return copy;
+}
+
+sealed class SystemTextJsonCosmosSerializer : CosmosSerializer
+{
+    private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web);
+
+    public override T FromStream<T>(Stream stream)
+    {
+        using (stream)
+        {
+            if (typeof(Stream).IsAssignableFrom(typeof(T))) return (T)(object)stream;
+            return JsonSerializer.Deserialize<T>(stream, Options)!;
+        }
+    }
+
+    public override Stream ToStream<T>(T input)
+    {
+        var stream = new MemoryStream();
+        JsonSerializer.Serialize(stream, input, Options);
+        stream.Position = 0;
+        return stream;
+    }
 }
