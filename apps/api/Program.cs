@@ -117,8 +117,9 @@ static async Task<(string UserId, string Email)?> ResolveUser(HttpContext contex
         using var response = await clients.CreateClient("trisend").SendAsync(request, context.RequestAborted);
         if (!response.IsSuccessStatusCode) return null;
         var json = JsonNode.Parse(await response.Content.ReadAsStringAsync(context.RequestAborted)) as JsonObject;
-        var id = json?["userId"]?.GetValue<string>() ?? json?["id"]?.GetValue<string>() ?? json?["sub"]?.GetValue<string>();
-        var email = json?["email"]?.GetValue<string>() ?? "";
+        var identity = json?["user"] as JsonObject ?? json;
+        var id = identity?["userId"]?.ToString() ?? identity?["id"]?.ToString() ?? identity?["sub"]?.ToString();
+        var email = identity?["email"]?.ToString() ?? "";
         return string.IsNullOrWhiteSpace(id) ? null : (id, email);
     }
     catch (HttpRequestException) { return null; }
