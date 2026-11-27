@@ -20,14 +20,14 @@ export default function PurchaseTracker({ onClose, userData, onUserDataChange, s
     try {
       const record = validatePurchase(form);
       const next = [record, ...purchases].sort((a, b) => b.date.localeCompare(a.date));
-      savePurchases(next); setPurchases(next); onUserDataChange?.({ purchases: next });
+      savePurchases(next); setPurchases(next); onUserDataChange?.({ purchases: next })?.catch?.(e => setError(e.message + ' Your local copy is preserved.'));
       setForm({ date: today(), metal: 'gold', purity: '999', weightGrams: '', ratePerGram: '', gstPercent: '3', makingCharges: '0', jeweller: '', notes: '' });
       setError(''); setShowForm(false);
     } catch (e) { setError(e.message); }
   }
   function removePurchase(id) {
     const next = purchases.filter(p => p.id !== id);
-    try { savePurchases(next); setPurchases(next); onUserDataChange?.({ purchases: next }); setError(''); }
+    try { savePurchases(next); setPurchases(next); onUserDataChange?.({ purchases: next })?.catch?.(e => setError(e.message + ' Your local copy is preserved.')); setError(''); }
     catch { setError('Could not update browser storage. Export your records before retrying.'); }
   }
   function exportCsv() {
