@@ -30,3 +30,4 @@ jobs:
           dotnet-version: 10.0.x
       - run: dotnet restore apps/api/BullionIQ.Api.csproj
       - run: dotnet build apps/api/BullionIQ.Api.csproj --no-restore --configuration Release
+      - run: dotnet test apps/api/tests/BullionIQ.Api.Tests.csproj --configuration Release
