@@ -122,6 +122,16 @@ static async Task<(string UserId, string Email)?> ResolveUser(HttpContext contex
         var identity = json?["user"] as JsonObject ?? json;
         var id = identity?["userId"]?.ToString() ?? identity?["id"]?.ToString() ?? identity?["sub"]?.ToString();
         var email = identity?["email"]?.ToString() ?? "";
+        var appId = identity?["appId"]?.ToString() ?? identity?["app"]?.ToString();
+        var role = identity?["role"]?.ToString();
+
+        // A valid TriSend token is not sufficient by itself: it must belong to this
+        // application and carry the BullionIQ role. This prevents tokens issued to
+        // another TriSend application from reading or overwriting BullionIQ data.
+        if (!string.Equals(appId, "bullioniq", StringComparison.Ordinal) ||
+            !string.Equals(role, "BullionIQ", StringComparison.Ordinal))
+            return null;
+
         return string.IsNullOrWhiteSpace(id) ? null : (id, email);
     }
     catch (HttpRequestException) { return null; }
