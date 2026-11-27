@@ -111,7 +111,7 @@ export default function App() {
   const [authNotice, setAuthNotice] = useState('');
   const [userData, setUserData] = useState(() => loadLocalUserData());
   const [syncError, setSyncError] = useState('');
-  const dataApiUrl = (import.meta.env.VITE_BULLIONIQ_DATA_API_URL || '').replace(/\\/$/, '');
+  const dataApiUrl = (import.meta.env.VITE_BULLIONIQ_DATA_API_URL || '').replace(/\/$/, '');
   async function syncUserData(session) {
     if (!dataApiUrl || !session?.accessToken) return;
     try {
