@@ -106,7 +106,7 @@ app.MapPut("/api/me/data", async (HttpContext context, JsonObject payload, IHttp
     };
     try
     {
-        await dataContainer.UpsertItemAsync(document, new PartitionKey(user.Value.UserId));
+        await dataContainer.UpsertItemAsync(document, new PartitionKey(UserDataPartition.ForUser(user.Value.UserId)));
         return Results.Ok(Sanitize(document));
     }
     catch (CosmosException)
