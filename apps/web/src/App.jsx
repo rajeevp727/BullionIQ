@@ -25,6 +25,12 @@ function AuthPanel({ onClose, onAuthenticated }) {
   const rawApiBase = import.meta.env.VITE_TRISEND_API_URL || '';
   const apiBase = rawApiBase.endsWith('/') ? rawApiBase.slice(0, -1) : rawApiBase;
   const appId = import.meta.env.VITE_TRISEND_APP_ID || 'bullioniq';
+  function startOAuth(provider) {
+    if (!apiBase) return setNotice('TriSend API is not configured.');
+    const redirectUri = window.location.origin + window.location.pathname;
+    const query = new URLSearchParams({ appId, role: 'BullionIQ', redirectUri });
+    window.location.assign(apiBase + '/auth/' + provider + '/login?' + query.toString());
+  }
   async function requestOtp(e) {
     e.preventDefault();
     if (!apiBase) return setNotice('TriSend API is not configured. Set VITE_TRISEND_API_URL.');
@@ -57,7 +63,8 @@ function AuthPanel({ onClose, onAuthenticated }) {
     <div className="eyebrow">PRIVATE ACCOUNT</div><h2 id="auth-title">Sign in to BullionIQ</h2><p className="modal-copy">Verify your email with a one-time code through TriSend.</p>
     <div className="auth-divider"><span>EMAIL VERIFICATION</span></div>
     {stage === 'email' ? <form onSubmit={requestOtp}><label htmlFor="auth-email">Email address</label><input id="auth-email" type="email" required value={email} onChange={e=>setEmail(e.target.value)} placeholder="you@example.com"/><button className="primary-button" disabled={!apiBase || busy}>{busy ? 'Sending…' : 'Send verification code'}</button></form> : <form onSubmit={verifyOtp}><label htmlFor="auth-otp">Six-digit verification code</label><input id="auth-otp" inputMode="numeric" autoComplete="one-time-code" maxLength={6} pattern="[0-9]{6}" required value={otp} onChange={e=>setOtp(e.target.value.split('').filter(c => c >= '0' && c <= '9').join('').slice(0,6))} placeholder="123456"/><button className="primary-button" disabled={!apiBase || busy || otp.length!==6}>{busy ? 'Verifying…' : 'Verify and sign in'}</button><button type="button" className="text-button" onClick={()=>{setStage('email');setOtp('');setNotice('Enter your email to request a new code.')}}>Use a different email</button></form>}
-    <p className="integration-note">{notice}</p><p className="privacy-note"><ShieldCheck size={14}/> Direct browser authentication is enabled. Session tokens stay in memory only and are cleared when this page is reloaded.</p>
+    {stage === 'email' && <><div className="auth-divider"><span>OR CONTINUE WITH</span></div><div className="auth-provider-actions"><button type="button" className="text-button" disabled={!apiBase || busy} onClick={()=>startOAuth('google')}><Chrome size={16}/> Google</button><button type="button" className="text-button" disabled={!apiBase || busy} onClick={()=>startOAuth('microsoft')}><Building2 size={16}/> Microsoft</button></div></>}
+    <p className="integration-note">{notice}</p><p className="privacy-note"><ShieldCheck size={14}/> Email codes expire after 10 minutes. Direct browser authentication is enabled; session tokens stay in memory only and are cleared when this page is reloaded.</p>
   </section></div>;
 }
 function SettingsPanel({ onClose }) {
@@ -116,6 +123,31 @@ export default function App() {
     finally { setLoading(false); }
   }
   useEffect(() => { loadData(); }, []);
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const authCode = params.get('auth_code');
+    const authError = params.get('error') || params.get('auth_error');
+    if (!authCode && !authError) return;
+    window.history.replaceState({}, document.title, window.location.pathname + window.location.hash);
+    if (authError) { setPanel('auth'); return; }
+    let cancelled = false;
+    (async () => {
+      try {
+        const response = await fetch(trisendBase + '/auth/exchange', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ code: authCode, replaceOldest: false })
+        });
+        const session = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(session.message || 'Unable to complete provider sign-in.');
+        if (!session.accessToken || !session.refreshToken) throw new Error('TriSend returned an incomplete session.');
+        if (!cancelled) await loadAuthSession(session);
+      } catch {
+        if (!cancelled) setPanel('auth');
+      }
+    })();
+    return () => { cancelled = true; };
+  }, []);
   const goldCount = observations.filter(x => x.metal === 'gold').length;
   const silverCount = observations.filter(x => x.metal === 'silver').length;
   const lastUpdated = report?.generatedAt ? new Date(report.generatedAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) : null;
