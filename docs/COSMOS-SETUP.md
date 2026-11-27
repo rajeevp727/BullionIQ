@@ -41,4 +41,7 @@ The API currently uses a Cosmos account key from server-side configuration. Stor
 
 - `GET /api/me/data`: returns the caller's profile, targets and purchases.
 - `PUT /api/me/data`: validates and replaces the caller's user-data document.
-- `GET /health`: liveness endpoint. The API currently checks Cosmos container availability during startup, so a missing/unreachable container prevents the process from becoming healthy.
+- `GET /health`: liveness endpoint.
+- `GET /health/ready`: readiness endpoint; reports ready only after the API has successfully connected to the configured Cosmos container during startup.
+
+The automated unit tests verify that the API's partition-key policy accepts only a non-empty verified user ID and keeps different users in different logical partitions. They do not replace emulator-backed or deployed two-account CRUD/isolation testing.
