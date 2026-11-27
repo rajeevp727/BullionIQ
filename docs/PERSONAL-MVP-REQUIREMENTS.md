@@ -9,52 +9,38 @@
 - Historical observation start: 2 October 2026.
 
 ## Authentication and account activation
-BullionIQ supports three sign-in methods, all delegated to TriSend:
-1. Google OAuth.
-2. Microsoft OAuth.
-3. Email OTP (passwordless).
 
-### Google and Microsoft
-- Use TriSend OAuth routes: GET /auth/{provider}/login and GET /auth/{provider}/callback.
-- Provider values are google and microsoft.
-- Use the TriSend state and PKCE protections; register the BullionIQ redirect URI with TriSend.
-- Exchange the short-lived TriSend auth code through POST /auth/exchange.
-- Do not implement a second independent OAuth flow in BullionIQ.
+Email OTP authentication is delegated to TriSend using direct HTTPS requests from the React browser client.
+
+- `POST /auth/email-otp/request` with `{ email, appId }`.
+- `POST /auth/email-otp/verify` with `{ email, appId, otp }`; returns a short-lived auth code.
+- Exchange that code using `POST /auth/exchange`.
+- Use the resulting bearer access token for `GET /auth/me`, `POST /auth/refresh` and `POST /auth/logout`.
+- OTP generation, hashing, expiry, one-time use and rate limiting remain server-side in TriSend.
+- Configure the exact BullionIQ frontend origin in TriSend `Cors:AllowedOrigins`.
+- Configure `bullioniq` in TriSend `Auth:EmailOtp:AllowedApps`; apply the email OTP database migration and required server secrets.
+- Browser access/refresh tokens are memory-only and are not persisted in localStorage or sessionStorage. A page reload requires sign-in again.
+- This direct-browser approach exposes tokens to JavaScript and is less secure than a BFF with HttpOnly cookies. HTTPS, strict CORS and frontend XSS protections are mandatory.
+- Do not put TriSend tenant API keys, provider secrets or database credentials in the frontend bundle.
+
+## Google and Microsoft
+- TriSend OAuth routes remain the provider authority: GET `/auth/{provider}/login` and GET `/auth/{provider}/callback`.
+- Provider values are `google` and `microsoft`.
+- Use TriSend state and PKCE protections; register the BullionIQ redirect URI with TriSend.
 - OAuth provider client secrets remain in TriSend server configuration.
-
-### Email OTP signup / activation
-- User enters an email address and requests an OTP.
-- TriSend sends a one-time code to that address.
-- BullionIQ displays a dedicated OTP entry screen.
-- Account activation and session creation occur only after TriSend verifies the OTP.
-- OTP must be single-use, short-lived, cryptographically random, rate-limited, attempt-limited, and stored hashed server-side.
-- Resend requests must be rate-limited and invalidate or supersede prior codes.
-- Do not create an active account, issue a session, or enable alert delivery before successful verification.
-- Do not implement OTP generation or verification in React/browser code.
-- Existing TriSend POST /auth/register email/password route is not the signup flow for BullionIQ.
-
-### TriSend capability status
-- TriSend main currently implements Google and Microsoft OAuth routes and callback handling, including state/PKCE.
-- TriSend currently documents password-based POST /auth/register and POST /auth/login.
-- The current TriSend AuthController does not expose email OTP send/verify endpoints. This must be implemented in TriSend before the email OTP flow can be enabled. Do not fake OTP verification or fall back silently to passwords.
-- TriSend's current auth role allow-list is JobSeeker, Employer, Driver, Rider. A BullionIQ-specific least-privilege role or role-less app registration must be agreed and implemented in TriSend before production onboarding.
-- The deployed TriSend auth base URL, BullionIQ appId, role, and registered redirect URI must be configured explicitly; do not guess production values.
+- Browser token exchange must follow the same memory-only session policy.
 
 ## Profile and settings
 - Visible settings icon in the dashboard header and Settings navigation.
 - Editable full name, email address and date of birth.
 - Email changes require verification before becoming the account's notification destination.
 - DOB is optional private profile data and must not be used for marketing or age-based targeting.
-- Profile fields must be stored server-side against the authenticated TriSend user identity. Browser-local draft data is not an authoritative account profile.
+- Profile fields must be stored server-side against the authenticated TriSend user identity.
 
 ## Email notifications
-- TriSend messaging endpoint: POST /v1/messages with channel=email, recipient, subject, body and idempotencyKey.
-- TriSend sends email via Resend and persists delivery state.
-- BullionIQ sends all account and alert emails through a trusted server-side integration.
+- TriSend messaging endpoint: `POST /v1/messages` with channel=email, recipient, subject, body and idempotencyKey.
 - TriSend tenant API key is a backend secret; never expose it in React/browser code or commit it.
-- The verified account email is the default notification destination.
 - Email alerts are opt-in: BUY signal per metal, threshold price reached, stale market feed and monthly accumulation reminder.
-- Use idempotency to prevent duplicate alerts and record delivery outcomes.
 
 ## Market intelligence
 - Display only validated provider observations; no fabricated fallback prices.
@@ -64,17 +50,14 @@ BullionIQ supports three sign-in methods, all delegated to TriSend:
 - Show source, observation date, freshness and signal reasons.
 - Historical charts use stored observations only and show an empty state when fewer than two points exist.
 
-## Purchase planning
-- Default target 2 g gold/month and 200 g silver/month.
-- Purchase ledger, invoice capture and jeweller comparison are subsequent phases.
-
-## Platform
-- Responsive web app and installable Android PWA.
-- PWA installability is not equivalent to a native APK or Play Store release.
+## Data and cost constraints
+- Target ongoing hosting and database cost: ₹0.
+- Do not expose Cosmos DB master keys or privileged credentials in browser code.
+- Cosmos DB integration must use a trusted access layer and a confirmed free-tier configuration before any deployment; free-tier eligibility does not guarantee that every associated Azure resource is free.
+- Until then, retain the repository JSON + scheduled GitHub Actions persistence path.
 
 ## Security and acceptance criteria
-- No OTPs, passwords, access tokens, refresh tokens, OAuth client secrets or TriSend API keys in localStorage or client bundles.
-- Production web sessions use a same-origin backend/BFF and HttpOnly, Secure, SameSite cookies.
+- No OTPs, passwords, access tokens, refresh tokens, OAuth client secrets or TriSend API keys in browser persistent storage or client bundles.
 - Email signup cannot activate an account before server-side OTP verification.
 - Google/Microsoft OAuth uses TriSend state/PKCE and registered redirect URIs.
 - All profile edits are authenticated and persisted server-side; email changes are verified.
