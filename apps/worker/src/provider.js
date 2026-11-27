@@ -12,23 +12,30 @@ async function getJson(url) {
   return payload;
 }
 
-const number = (...values) => {
-  for (const value of values) {
-    const parsed = typeof value === 'string' ? Number(value.replaceAll(',', '')) : Number(value);
-    if (Number.isFinite(parsed) && parsed > 0) return parsed;
-  }
-  return null;
+const asNumber = value => {
+  const parsed = typeof value === 'string' ? Number(value.replaceAll(',', '')) : Number(value);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
 };
 
-function pickRate(row, candidates) {
-  for (const key of candidates) {
+function firstNumber(row, keys) {
+  for (const key of keys) {
     const value = row?.[key];
-    if (value !== undefined && value !== null) {
-      const parsed = number(value?.price, value?.rate, value?.value, value);
-      if (parsed) return parsed;
-    }
+    const parsed = asNumber(value?.price ?? value?.rate ?? value?.value ?? value);
+    if (parsed) return parsed;
   }
   return null;
+}
+
+function pricePerGram(row, metal) {
+  const direct = firstNumber(row, ['priceInrPerGram', 'price_inr_per_gram', 'pricePerGram', 'price_per_gram', 'perGram']);
+  if (direct) return direct;
+
+  if (metal === 'gold') {
+    const per10g = firstNumber(row, ['pricePer10g', 'price_per_10g', 'gold999', 'gold_999', 'ratePer10g', 'rate_per_10g']);
+    return per10g ? per10g / 10 : null;
+  }
+  const perKg = firstNumber(row, ['pricePerKg', 'price_per_kg', 'silver999', 'silver_999', 'ratePerKg', 'rate_per_kg']);
+  return perKg ? perKg / 1000 : null;
 }
 
 function normaliseHistory(payload, metal) {
@@ -36,17 +43,14 @@ function normaliseHistory(payload, metal) {
   if (!Array.isArray(rows)) throw new Error(`Unexpected ${metal} history shape from provider`);
   return rows.map(row => {
     const date = row.date ?? row.rate_date ?? row.observed_on;
-    const raw = metal === 'gold'
-      ? pickRate(row, ['pricePer10g', 'price_per_10g', 'gold999', 'gold_999', 'rate', 'price', 'value'])
-      : pickRate(row, ['pricePerKg', 'price_per_kg', 'silver999', 'silver_999', 'rate', 'price', 'value']);
-    if (!date || !raw) return null;
-    const unitPrice = metal === 'gold' ? raw / 10 : raw / 1000;
+    const price = pricePerGram(row, metal);
+    if (!date || !price) return null;
     return {
-      id: `${metal}-${date}-ibja-999`,
+      id: `${metal}-${String(date).slice(0, 10)}-ibja-999`,
       date: String(date).slice(0, 10),
       metal,
       purity: 999,
-      priceInrPerGram: Number(unitPrice.toFixed(4)),
+      priceInrPerGram: Number(price.toFixed(4)),
       source: 'IBJA via India API',
       sourceUrl: 'https://ibjarates.com/',
       sourceUnit: metal === 'gold' ? 'INR/10g' : 'INR/kg',
@@ -69,7 +73,7 @@ export async function fetchHistory({ startDate, endDate }) {
     url.searchParams.set('days', String(days));
     const payload = await getJson(url);
     const rows = normaliseHistory(payload, metal).filter(x => x.date >= startDate && x.date <= endDate);
-    if (rows.length === 0) throw new Error(`Provider returned no usable ${metal} 999 history rows`);
+    if (rows.length === 0) throw new Error(`Provider returned no usable ${metal} 999 history rows; inspect the upstream payload before enabling collection`);
     output.push(...rows);
   }
   return output;
