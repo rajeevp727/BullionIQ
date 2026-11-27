@@ -80,7 +80,7 @@ export default function App() {
   const authBase = (import.meta.env.VITE_BULLIONIQ_AUTH_BFF_URL || '').replace(/\\/$/, '');
   async function loadAuthSession() {
     if (!authBase) return setAuthUser(null);
-    try { const response = await fetch(authBase + '/auth/me', { credentials: 'include' }); if (!response.ok) return setAuthUser(null); setAuthUser(await response.json()); }
+    try { let response = await fetch(authBase + '/auth/me', { credentials: 'include' }); if (response.status === 401) { const refreshed = await fetch(authBase + '/auth/refresh', { method: 'POST', credentials: 'include' }); if (refreshed.ok) response = await fetch(authBase + '/auth/me', { credentials: 'include' }); } if (!response.ok) return setAuthUser(null); setAuthUser(await response.json()); }
     catch { setAuthUser(null); }
   }
   async function signOut() {
