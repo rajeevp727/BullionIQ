@@ -20,6 +20,10 @@ jobs:
       - run: npm install
       - run: npm test
       - run: npm run build
+      - name: Validate deployment and restore scripts
+        run: |
+          node --check scripts/deployment-smoke.mjs
+          node --check scripts/restore-market-data.mjs
 
   data-api:
     runs-on: ubuntu-latest

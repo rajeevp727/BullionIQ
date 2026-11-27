@@ -33,7 +33,7 @@ MVP capabilities:
 
 Out of scope: subscriptions, payments, trading execution, AI price forecasting, multi-country support, and automatic purchase recommendations beyond the transparent BUY/WAIT heuristic.
 
-## Deployment and acceptance checklist
+## MVP hardening implementation\n\nSee [MVP operations and acceptance](MVP-OPERATIONS-ACCEPTANCE.md) for API deployment smoke checks, two-account Cosmos acceptance, TriSend OTP/OAuth end-to-end steps, market collection retries/monitoring, market-data backup/restore, and production deployment/security verification.\n\n## Deployment and acceptance checklist
 
 - [ ] Configure `VITE_TRISEND_API_URL`, `VITE_TRISEND_APP_ID=bullioniq`, and `VITE_BULLIONIQ_DATA_API_URL`.
 - [ ] Configure exact BullionIQ CORS origin and OAuth redirect URI in TriSend.
