@@ -1,12 +1,13 @@
 import { useMemo, useState } from 'react';
 import { ArrowLeft, Download, Plus, Trash2 } from 'lucide-react';
 import { getMonthlyProgress, loadPurchases, savePurchases, toPurchaseCsv, validatePurchase } from './purchase-ledger.js';
+import { compareInvoiceToBenchmark } from './invoice-benchmark.js';
 
 const inr = value => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format(value || 0);
 const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
 const currentMonth = () => today().slice(0, 7);
 
-export default function PurchaseTracker({ onClose, userData, onUserDataChange, syncError, isSignedIn }) {
+export default function PurchaseTracker({ onClose, userData, onUserDataChange, syncError, isSignedIn, marketReport }) {
   const [purchases, setPurchases] = useState(() => userData?.purchases?.length ? userData.purchases : loadPurchases());
   const [form, setForm] = useState({ date: today(), metal: 'gold', purity: '999', weightGrams: '', ratePerGram: '', gstPercent: '3', makingCharges: '0', jeweller: '', notes: '' });
   const [error, setError] = useState('');
@@ -57,7 +58,7 @@ export default function PurchaseTracker({ onClose, userData, onUserDataChange, s
       <div className="purchase-form-actions"><button type="button" className="text-button" onClick={()=>{setShowForm(false);setError('')}}>Cancel</button><button className="primary-button">Save purchase</button></div>
     </form>}
     {error && <p className="integration-note" role="alert">{error}</p>}
-    {!purchases.length ? <div className="empty-chart"><strong>No purchases recorded yet</strong><p>Add your first gold or silver purchase to see landed cost and monthly progress.</p></div> : <div className="purchase-table-wrap"><table className="purchase-table"><thead><tr><th>Date / jeweller</th><th>Metal</th><th>Weight</th><th>Invoice total</th><th>Landed / g</th><th></th></tr></thead><tbody>{purchases.map(p=><tr key={p.id}><td>{p.date}<small>{p.jeweller || '—'}</small></td><td>{p.metal} · {p.purity}</td><td>{p.weightGrams} g</td><td>{inr(p.totalPaid)}<small>GST {inr(p.gstAmount)} · Making {inr(p.makingCharges)}</small></td><td>{inr(p.landedRatePerGram)}</td><td><button className="delete-purchase" aria-label={'Delete purchase on '+p.date} onClick={()=>removePurchase(p.id)}><Trash2 size={15}/></button></td></tr>)}</tbody></table></div>}
+    {!purchases.length ? <div className="empty-chart"><strong>No purchases recorded yet</strong><p>Add your first gold or silver purchase to see landed cost and monthly progress.</p></div> : <div className="purchase-table-wrap"><table className="purchase-table"><thead><tr><th>Date / jeweller</th><th>Metal</th><th>Weight</th><th>Invoice total</th><th>Landed / g</th><th>Vs IBJA benchmark</th><th></th></tr></thead><tbody>{purchases.map(p=>{ const benchmarkData = marketReport?.[p.metal]; const reference = benchmarkData?.status === 'OK' ? benchmarkData.priceInrPerGram : null; let comparison = null; try { comparison = compareInvoiceToBenchmark({ metal: p.metal, purity: p.purity, benchmarkRatePerGram: reference, landedRatePerGram: p.landedRatePerGram }); } catch { comparison = null; } return <tr key={p.id}><td>{p.date}<small>{p.jeweller || '—'}</small></td><td>{p.metal} · {p.purity}</td><td>{p.weightGrams} g</td><td>{inr(p.totalPaid)}<small>GST {inr(p.gstAmount)} · Making {inr(p.makingCharges)}</small></td><td>{inr(p.landedRatePerGram)}</td><td>{comparison ? <><strong>{comparison.assessment}</strong><small>{inr(Math.abs(comparison.differencePerGram))}/g {comparison.differencePerGram >= 0 ? 'above' : 'below'} · {comparison.premiumPercent.toFixed(2)}% · purity-adjusted</small><small>IBJA {benchmarkData.asOf || marketReport.asOfDate}</small></> : <span className="muted">No verified benchmark</span>}</td><td><button className="delete-purchase" aria-label={'Delete purchase on '+p.date} onClick={()=>removePurchase(p.id)}><Trash2 size={15}/></button></td></tr>; })}</tbody></table></div>}
     <p className="hint">Calculation: (weight × rate + making charges) + GST. Confirm the tax basis and final amounts against your jeweller invoice. This ledger is for record-keeping, not investment advice.</p>
   </section></div>;
 }
