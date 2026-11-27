@@ -22,7 +22,7 @@ function AuthPanel({ onClose, onAuthenticated }) {
   const [stage, setStage] = useState('email');
   const [notice, setNotice] = useState('Enter your email and we will send a one-time verification code.');
   const [busy, setBusy] = useState(false);
-  const apiBase = (import.meta.env.VITE_BULLIONIQ_AUTH_BFF_URL || '').replace(/\\/$/, '');
+  const apiBase = (import.meta.env.VITE_BULLIONIQ_AUTH_BFF_URL || '').replace(/\/$/, '');
   async function requestOtp(e) {
     e.preventDefault();
     if (!apiBase) return setNotice('Authentication backend is not configured. Set VITE_BULLIONIQ_AUTH_BFF_URL.');
@@ -48,7 +48,7 @@ function AuthPanel({ onClose, onAuthenticated }) {
     <button className="modal-close" onClick={onClose} aria-label="Close"><X size={18}/></button>
     <div className="eyebrow">PRIVATE ACCOUNT</div><h2 id="auth-title">Sign in to BullionIQ</h2><p className="modal-copy">Verify your email with a one-time code. Your session is secured by HttpOnly cookies.</p>
     <div className="auth-divider"><span>EMAIL VERIFICATION</span></div>
-    {stage === 'email' ? <form onSubmit={requestOtp}><label htmlFor="auth-email">Email address</label><input id="auth-email" type="email" required value={email} onChange={e=>setEmail(e.target.value)} placeholder="you@example.com"/><button className="primary-button" disabled={!apiBase || busy}>{busy ? 'Sending…' : 'Send verification code'}</button></form> : <form onSubmit={verifyOtp}><label htmlFor="auth-otp">Six-digit verification code</label><input id="auth-otp" inputMode="numeric" autoComplete="one-time-code" maxLength={6} pattern="[0-9]{6}" required value={otp} onChange={e=>setOtp(e.target.value.replace(/\\D/g,'').slice(0,6))} placeholder="123456"/><button className="primary-button" disabled={!apiBase || busy || otp.length!==6}>{busy ? 'Verifying…' : 'Verify and sign in'}</button><button type="button" className="text-button" onClick={()=>{setStage('email');setOtp('');setNotice('Enter your email to request a new code.')}}>Use a different email</button></form>}
+    {stage === 'email' ? <form onSubmit={requestOtp}><label htmlFor="auth-email">Email address</label><input id="auth-email" type="email" required value={email} onChange={e=>setEmail(e.target.value)} placeholder="you@example.com"/><button className="primary-button" disabled={!apiBase || busy}>{busy ? 'Sending…' : 'Send verification code'}</button></form> : <form onSubmit={verifyOtp}><label htmlFor="auth-otp">Six-digit verification code</label><input id="auth-otp" inputMode="numeric" autoComplete="one-time-code" maxLength={6} pattern="[0-9]{6}" required value={otp} onChange={e=>setOtp(e.target.value.split('').filter(c => c >= '0' && c <= '9').join('').slice(0,6))} placeholder="123456"/><button className="primary-button" disabled={!apiBase || busy || otp.length!==6}>{busy ? 'Verifying…' : 'Verify and sign in'}</button><button type="button" className="text-button" onClick={()=>{setStage('email');setOtp('');setNotice('Enter your email to request a new code.')}}>Use a different email</button></form>}
     <p className="integration-note">{notice}</p><p className="privacy-note"><ShieldCheck size={14}/> OTPs and session tokens are handled server-side. Nothing sensitive is stored in browser storage.</p>
   </section></div>;
 }
