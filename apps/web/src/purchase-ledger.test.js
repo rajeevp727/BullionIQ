@@ -1,0 +1,30 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { calculatePurchase, validatePurchase, getMonthlyProgress, loadPurchases, savePurchases, toPurchaseCsv } from './purchase-ledger.js';
+
+test('calculates invoice components and landed rate', () => {
+  assert.deepEqual(calculatePurchase({ metal: 'gold', weightGrams: 2, ratePerGram: 7000, gstPercent: 3, makingCharges: 500 }), { metalValue: 14000, gstAmount: 435, makingCharges: 500, totalPaid: 14935, landedRatePerGram: 7467.5 });
+});
+test('rejects invalid metal, weight and rate', () => {
+  assert.throws(() => calculatePurchase({ metal: 'platinum', weightGrams: 1, ratePerGram: 1 }), /Metal/);
+  assert.throws(() => calculatePurchase({ metal: 'gold', weightGrams: 0, ratePerGram: 1 }), /Weight/);
+  assert.throws(() => calculatePurchase({ metal: 'silver', weightGrams: 1, ratePerGram: -1 }), /Rate/);
+});
+test('validates and normalizes records', () => {
+  const item = validatePurchase({ date: '2026-11-28', metal: 'silver', purity: '999', weightGrams: 100, ratePerGram: 180 });
+  assert.equal(item.totalPaid, 18540);
+});
+test('monthly progress separates metal and month', () => {
+  const rows = [{ metal: 'gold', date: '2026-11-03', weightGrams: 1.25 }, { metal: 'gold', date: '2026-10-03', weightGrams: 4 }, { metal: 'silver', date: '2026-11-04', weightGrams: 100 }];
+  assert.deepEqual(getMonthlyProgress(rows, '2026-11'), { gold: { grams: 1.25, target: 2, percent: 62.5 }, silver: { grams: 100, target: 200, percent: 50 } });
+});
+test('storage handles malformed data and round trips records', () => {
+  let value = '{bad json';
+  const storage = { getItem: () => value, setItem: (_key, next) => { value = next; } };
+  assert.deepEqual(loadPurchases(storage), []);
+  savePurchases([validatePurchase({ date: '2026-11-28', metal: 'gold', purity: '999', weightGrams: 1, ratePerGram: 7000 })], storage);
+  assert.equal(loadPurchases(storage).length, 1);
+});
+test('CSV escapes quoted user content', () => {
+  assert.match(toPurchaseCsv([{ jeweller: 'A "B" Jewellers' }]), /"A ""B"" Jewellers"/);
+});

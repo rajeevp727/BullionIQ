@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { buildOAuthLoginUrl, exchangeAuthCode } from './auth-client.js';
+import PurchaseTracker from './PurchaseTracker.jsx';
 import { Activity, Bell, Coins, Gauge, History, LayoutDashboard, RefreshCw, Settings, ShieldCheck, TrendingUp, X, Mail, CalendarDays, UserRound, Chrome, Building2 } from 'lucide-react';
 
 const formatINR = value => value == null ? '—' : new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format(value);
@@ -150,7 +151,7 @@ export default function App() {
     <aside className="sidebar">
       <div className="brand"><div className="brand-mark"><Coins size={22}/></div><span>Bullion<span className="brand-accent">IQ</span></span></div>
       <div className="nav-label">WORKSPACE</div>
-      <a className="nav-item active"><LayoutDashboard size={18}/> Overview</a><a className="nav-item"><TrendingUp size={18}/> Market analysis</a><a className="nav-item"><History size={18}/> Price history</a><a className="nav-item"><Activity size={18}/> Purchase tracker</a>
+      <a className="nav-item active"><LayoutDashboard size={18}/> Overview</a><a className="nav-item"><TrendingUp size={18}/> Market analysis</a><a className="nav-item"><History size={18}/> Price history</a><button className="nav-item nav-button" onClick={()=>setPanel("purchases")}><Activity size={18}/> Purchase tracker</button>
       <div className="sidebar-bottom"><button className="nav-item nav-button" onClick={()=>authUser ? signOut() : setPanel('auth')}><Bell size={18}/> {authUser ? 'Sign out' : 'Sign in / account'}</button><button className="nav-item nav-button" onClick={()=>setPanel('settings')}><Settings size={18}/> Settings</button><div className="secure"><ShieldCheck size={16}/><span>Private workspace<br/><small>Your buying data stays yours</small></span></div></div>
     </aside>
     <main className="main">
@@ -167,5 +168,6 @@ export default function App() {
     </main>
     {panel==='auth' && <AuthPanel initialNotice={authNotice} onClose={()=>{setPanel('');setAuthNotice('');}} onAuthenticated={loadAuthSession}/>}
     {panel==='settings' && <SettingsPanel onClose={()=>setPanel('')}/>}
+    {panel==='purchases' && <PurchaseTracker onClose={()=>setPanel('')}/>}
   </div>;
 }
