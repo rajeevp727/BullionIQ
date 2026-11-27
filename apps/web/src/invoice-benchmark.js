@@ -2,7 +2,7 @@ const PURITY_BY_KARAT = { 18: 750, 22: 916, 24: 999 };
 
 export function normalizePurity(value) {
   const raw = String(value ?? '').trim().toLowerCase();
-  const karat = raw.match(/^(18|22|24)\\s*k$/);
+  const karat = raw.match(/^(18|22|24)\s*k$/);
   const purity = karat ? PURITY_BY_KARAT[karat[1]] : Number(raw);
   if (!Number.isFinite(purity) || purity < 1 || purity > 999) {
     throw new Error('Purity must be a value from 1 to 999, or 18K, 22K or 24K.');
