@@ -45,6 +45,7 @@ Out of scope: subscriptions, payments, trading execution, AI price forecasting, 
 - [ ] Verify Google and Microsoft PKCE sign-in on the deployed origin.
 - [ ] Verify two different accounts cannot read or overwrite each other's Cosmos document.
 - [ ] Verify purchase create/update/delete, migration from local storage, logout/login and a second browser/device.
+- [ ] Verify the API rejects an entire invalid purchase payload (including duplicate IDs) without silently dropping records, enforces the 1 MiB request-body limit, and passes the API validator unit tests.
 - [ ] Verify invoice comparison for 999, 916/22K, 750/18K and missing/stale benchmark data.
 - [ ] Verify stale/missing price feeds always suppress BUY.
 - [ ] Configure CSP, HSTS, nosniff, Referrer-Policy and Permissions-Policy.
