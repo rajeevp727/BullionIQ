@@ -1,6 +1,20 @@
-const startDate = process.env.ANALYSIS_START_DATE ?? '2026-10-02';
-const timezone = process.env.TZ ?? 'Asia/Kolkata';
+import { fetchHistory } from './provider.js';
+import { buildReport } from './analysis.js';
+import { readObservations, upsertObservations, saveReport } from './store.js';
 
-console.log('BullionIQ daily worker');
-console.log({ startDate, timezone });
-console.log('No market provider configured. Skipping collection and recommendations safely.');
+const startDate = process.env.ANALYSIS_START_DATE ?? '2026-10-02';
+const timezone = 'Asia/Kolkata';
+const today = new Intl.DateTimeFormat('en-CA', { timeZone: timezone }).format(new Date());
+
+if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(startDate) || startDate > today) {
+  throw new Error(`ANALYSIS_START_DATE must be a valid date on or before today; got ${startDate}`);
+}
+
+console.log(`BullionIQ collection: ${startDate} through ${today} (${timezone})`);
+const incoming = await fetchHistory({ startDate, endDate: today });
+const observations = await upsertObservations(incoming);
+const report = buildReport(observations, today);\nawait saveReport(report);
+console.log(JSON.stringify({ importedOrUpdated: incoming.length, storedObservations: observations.length, report }, null, 2));
+if (report.gold.status !== 'OK' || report.silver.status !== 'OK') {
+  console.warn('One or more metals do not have sufficient fresh data. BUY signals are suppressed.');
+}
