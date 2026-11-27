@@ -40,3 +40,56 @@ test('cloud requests require bearer token and send user data', async () => {
   assert.equal(request.options.method, 'PUT');
   assert.equal(JSON.parse(request.options.body).purchases.length, 1);
 });
+
+
+function memoryStorage() {
+  const values = new Map();
+  return {
+    getItem: key => values.has(key) ? values.get(key) : null,
+    setItem: (key, value) => values.set(key, String(value)),
+    removeItem: key => values.delete(key)
+  };
+}
+
+const accountPurchase = (id, metal = 'gold') => ({
+  id, date: '2026-11-28', metal, purity: '999', weightGrams: 1,
+  totalPaid: 10000, ratePerGram: 10000, landedRatePerGram: 10000
+});
+
+test('account local data is isolated between two authenticated users', async () => {
+  const { loadAccountUserData, saveAccountUserData } = await import('./cloud-data.js');
+  const storage = memoryStorage();
+  saveAccountUserData('user-a', { ...DEFAULT_USER_DATA, purchases: [accountPurchase('a-purchase')] }, storage);
+  saveAccountUserData('user-b', { ...DEFAULT_USER_DATA, purchases: [accountPurchase('b-purchase', 'silver')] }, storage);
+
+  assert.deepEqual(loadAccountUserData('user-a', storage).purchases.map(x => x.id), ['a-purchase']);
+  assert.deepEqual(loadAccountUserData('user-b', storage).purchases.map(x => x.id), ['b-purchase']);
+  assert.deepEqual(loadAccountUserData('user-c', storage).purchases, []);
+});
+
+test('legacy browser data migrates once and is never copied to a second account', async () => {
+  const { migrateLegacyUserDataOnce } = await import('./cloud-data.js');
+  const storage = memoryStorage();
+  saveLocalUserData({ ...DEFAULT_USER_DATA, purchases: [accountPurchase('legacy')] }, storage);
+
+  const first = migrateLegacyUserDataOnce('first-user', storage);
+  const second = migrateLegacyUserDataOnce('second-user', storage);
+
+  assert.deepEqual(first.purchases.map(x => x.id), ['legacy']);
+  assert.deepEqual(second.purchases, []);
+});
+
+test('cloud merge uses only the selected account local records', async () => {
+  const { loadAccountUserData, saveAccountUserData } = await import('./cloud-data.js');
+  const storage = memoryStorage();
+  saveAccountUserData('user-a', { ...DEFAULT_USER_DATA, purchases: [accountPurchase('a-local')] }, storage);
+  saveAccountUserData('user-b', { ...DEFAULT_USER_DATA, purchases: [accountPurchase('b-local')] }, storage);
+
+  const userB = mergeUserData(
+    { ...DEFAULT_USER_DATA, purchases: [accountPurchase('b-cloud', 'silver')] },
+    loadAccountUserData('user-b', storage)
+  );
+
+  assert.deepEqual(userB.purchases.map(x => x.id).sort(), ['b-cloud', 'b-local']);
+  assert.equal(userB.purchases.some(x => x.id.startsWith('a-')), false);
+});
