@@ -13,6 +13,7 @@
 
 - Market benchmark history remains in the GitHub Actions JSON pipeline.
 - User profile, monthly targets and purchase ledger are stored in one Cosmos document per authenticated user, partitioned by `/userId`.
+- Browser-side fallback data is namespaced by authenticated TriSend user ID. The pre-account legacy ledger migrates only once, to the first account that signs in after this change; subsequent accounts never merge that unscoped legacy data. Purchase views refresh when the active account changes.
 - Cosmos credentials are server-side only.
 - The API attaches to an existing database/container; it deliberately does not provision resources or throughput at startup.
 - No cloud resource is provisioned by this repository. Verify free-tier eligibility, throughput and all supporting service costs before deployment.
