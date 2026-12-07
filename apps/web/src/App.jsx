@@ -148,10 +148,13 @@ export default function App() {
         const refreshed = await fetch(trisendBase + '/auth/refresh', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ refreshToken: activeSession.refreshToken }) });
         if (refreshed.ok) { activeSession = await refreshed.json(); setAuthSession(activeSession); response = await fetch(trisendBase + '/auth/me', { headers: { Authorization: 'Bearer ' + activeSession.accessToken } }); }
       }
-      if (!response.ok) { setAuthUser(null); setAuthSession(null); return; }
+      if (!response.ok) throw new Error('TriSend could not verify this session. Please sign in again.');
       setAuthSession(activeSession); setAuthUser(await response.json());
       await syncUserData(activeSession);
-    } catch { setAuthUser(null); setAuthSession(null); }
+    } catch (error) {
+      setAuthUser(null); setAuthSession(null);
+      throw error;
+    }
   }
   async function signOut() {
     if (trisendBase && authSession?.accessToken) await fetch(trisendBase + '/auth/logout', { method: 'POST', headers: { Authorization: 'Bearer ' + authSession.accessToken } }).catch(() => {});
