@@ -56,15 +56,21 @@ test('email OTP verification exchanges the one-time auth code for a complete ses
   assert.equal(session.user.id, 'user-1');
 });
 
-test('invalid, expired, reused or throttled OTP responses stop before code exchange', async () => {
-  for (const message of ['invalid code', 'expired code', 'code already used', 'Too many attempts']) {
+test('invalid, expired, reused and throttled OTP responses stop before code exchange', async () => {
+  const failures = [
+    { message: 'invalid code', status: 400 },
+    { message: 'expired code', status: 400 },
+    { message: 'code already used', status: 400 },
+    { message: 'Too many attempts', status: 429 }
+  ];
+  for (const { message, status } of failures) {
     let calls = 0;
     await assert.rejects(() => signInWithEmailOtp('https://auth.example.com', {
       email: 'user@example.com', appId: 'bullioniq', otp: '123456'
     }, async () => {
       calls += 1;
-      return failedJson(400, { message });
-    }), new RegExp(message.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+      return failedJson(status, { message });
+    }), error => error.message === message);
     assert.equal(calls, 1, 'exchange must not run after failed OTP verification');
   }
 });
