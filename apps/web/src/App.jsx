@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { buildOAuthLoginUrl, exchangeAuthCode } from './auth-client.js';
+import { buildOAuthLoginUrl, exchangeAuthCode, requestEmailOtp, signInWithEmailOtp } from './auth-client.js';
 import PurchaseTracker from './PurchaseTracker.jsx';
 import { DEFAULT_USER_DATA, fetchUserData, loadLocalUserData, mergeUserData, migrateLegacyUserDataOnce, saveAccountUserData, saveLocalUserData, saveUserData } from './cloud-data.js';
 import { Activity, Bell, Coins, Gauge, History, LayoutDashboard, RefreshCw, Settings, ShieldCheck, TrendingUp, X, Mail, CalendarDays, UserRound, Chrome, Building2 } from 'lucide-react';
@@ -39,9 +39,7 @@ function AuthPanel({ onClose, onAuthenticated, initialNotice }) {
     if (!apiBase) return setNotice('TriSend API is not configured. Set VITE_TRISEND_API_URL.');
     setBusy(true); setNotice('');
     try {
-      const response = await fetch(apiBase + '/auth/email-otp/request', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, appId }) });
-      const body = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(body.message || 'OTP could not be requested. Please try again.');
+      const body = await requestEmailOtp(apiBase, email, appId);
       setStage('otp'); setNotice(body.message || 'If the address is eligible, a verification code has been sent.');
     } catch (error) { setNotice(error.message); } finally { setBusy(false); }
   }
@@ -49,14 +47,7 @@ function AuthPanel({ onClose, onAuthenticated, initialNotice }) {
     e.preventDefault(); if (!apiBase) return;
     setBusy(true); setNotice('');
     try {
-      const verifyResponse = await fetch(apiBase + '/auth/email-otp/verify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, appId, otp }) });
-      const verifyBody = await verifyResponse.json().catch(() => ({}));
-      if (!verifyResponse.ok) throw new Error(verifyBody.message || 'OTP verification failed. Check the code or request a new one.');
-      if (!verifyBody.authCode) throw new Error('TriSend did not return an authentication code.');
-      const exchangeResponse = await fetch(apiBase + '/auth/exchange', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: verifyBody.authCode, replaceOldest: false }) });
-      const session = await exchangeResponse.json().catch(() => ({}));
-      if (!exchangeResponse.ok) throw new Error(session.message || 'Could not establish your session.');
-      if (!session.accessToken || !session.refreshToken) throw new Error('TriSend returned an incomplete session.');
+      const session = await signInWithEmailOtp(apiBase, { email, appId, otp });
       await onAuthenticated(session);
       onClose();
     } catch (error) { setNotice(error.message); } finally { setBusy(false); }
