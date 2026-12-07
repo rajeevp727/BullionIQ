@@ -1,0 +1,164 @@
+# BullionIQ — MVP Feature Tracker
+
+**Repository:** `rajeevp727/BullionIQ`  
+**Product:** Personal gold and silver buying intelligence for India  
+**Current stack (repository baseline):** React + Vite, JavaScript market-data worker, .NET 10 data API, TriSend authentication, Azure Cosmos DB  
+**Budget objective:** ₹0/month. This is a target, not a verified billing guarantee.  
+**Last updated:** 7 December 2026
+
+## 1. Working agreement
+
+1. Work on exactly one feature at a time.
+2. Inspect the current implementation before changing it.
+3. Implement the feature, run relevant tests, fix failures, and run regression tests before starting the next feature.
+4. The assistant owns feature-level testing. The project owner does not need to test individual features.
+5. The project owner will verify the complete MVP once all features are ready.
+6. A feature is **Verified complete** only after the assistant has actually run and passed its acceptance tests. If a required live service, credential, deployment, or device is unavailable, record the limitation as **Blocked / external acceptance**. Never claim an unrun test passed.
+7. Update this tracker after every feature milestone with implementation notes, test commands/results, blockers, and date.
+8. Preserve existing working functionality, data, and security controls. Never expose Cosmos DB keys, TriSend secrets, provider credentials, or tokens in browser code or Git.
+9. Each feature uses its own branch. No unrelated features are bundled together.
+10. Automatically merge a feature PR into `main` only after required automated checks pass and the feature's deployment/health verification succeeds. If deployment is unavailable or not applicable, do not pretend deployment succeeded; record the exception and follow the agreed release gate.
+
+## 2. Branch naming convention
+
+Use this exact pattern:
+
+`Feature{N}/description-of-feature`
+
+Examples:
+- `Feature1/mvp-feature-tracker`
+- `Feature2/email-otp-authentication`
+- `Feature3/cosmos-user-data-isolation`
+- `Feature4/market-history-validation`
+- `Feature5/gold-silver-dashboard`
+
+Use the next sequential feature number for the next feature started. Keep the description short, lowercase, and hyphen-separated.
+
+## 3. Feature delivery and automatic merge workflow
+
+For every feature:
+
+1. Create `Feature{N}/description` from the latest `main`.
+2. Inspect existing code and define acceptance criteria.
+3. Implement only that feature and its directly related tests/docs.
+4. Run focused tests.
+5. Run the full relevant regression suite (repository CI currently runs frontend/worker tests, frontend build, deployment/restore script syntax checks, .NET restore/build, and .NET API tests).
+6. Fix failures and repeat tests until passing.
+7. Deploy the feature to the configured test/staging environment, where deployment is supported.
+8. Verify deployment health and the feature's relevant live behaviour. External checks requiring unavailable credentials or human-operated OAuth/email accounts must be marked blocked, not passed.
+9. Open a PR from the feature branch to `main`.
+10. Enable GitHub auto-merge. GitHub may merge only after configured required checks and review/ruleset requirements are satisfied. If required checks or deployment gates are not configured/enforced, do not treat auto-merge as a safety guarantee.
+11. Confirm the merge commit and update this tracker before starting the next feature.
+
+**Release safety:** Never bypass failing checks or merge a feature with a known critical regression. Auto-merge is conditional on successful checks and deployment verification; it is not permission to skip them.
+
+## 4. Status definitions
+
+| Status | Meaning |
+|---|---|
+| Not started | Work has not begun |
+| In progress | Currently being implemented |
+| Implemented — verification pending | Code exists or is reported to exist, but current acceptance tests have not been run and passed |
+| Blocked / external acceptance | Requires a live service, secret, provider account, deployment, device, or operator action unavailable to the assistant |
+| Verified complete | Assistant ran the stated acceptance tests successfully and recorded evidence |
+| Failed | Acceptance test failed; fix before moving on |
+
+**Baseline note:** The initial statuses below reflect the repository documentation inspected on 7 December 2026. They are not fresh test results. No feature is marked Verified complete by this tracker until tests are actually run and evidence is recorded.
+
+## 5. MVP feature inventory
+
+### A. Authentication and account
+
+| ID | Feature | Initial status | Acceptance criteria |
+|---|---|---|---|
+| AUTH-01 | Email OTP sign-in through TriSend | Implemented — verification pending | Request and verify OTP; invalid, expired, reused and throttled OTPs are rejected |
+| AUTH-02 | Google sign-in through TriSend OAuth | Blocked / external acceptance | Complete state/PKCE flow with configured provider credentials and registered redirect URI |
+| AUTH-03 | Microsoft sign-in through TriSend OAuth | Blocked / external acceptance | Complete state/PKCE flow with configured provider credentials and registered redirect URI |
+| AUTH-04 | Session refresh and logout | Implemented — verification pending | Valid refresh works; invalid/expired session is rejected; logout clears session |
+| AUTH-05 | Browser token handling | Implemented — verification pending | Access/refresh tokens are memory-only; none in localStorage/sessionStorage |
+| AUTH-06 | Server-validated identity | Implemented — verification pending | Data API derives user ID from TriSend validation, not client-supplied identity |
+
+### B. Dashboard and market intelligence
+
+| ID | Feature | Initial status | Acceptance criteria |
+|---|---|---|---|
+| MKT-01 | Gold 24K/999 benchmark | Implemented — verification pending | Validated INR/gram observation, source and observation date are shown |
+| MKT-02 | Silver 999 benchmark | Implemented — verification pending | Validated INR/gram observation, source and observation date are shown |
+| MKT-03 | Independent gold BUY/WAIT signal | Implemented — verification pending | Gold signal calculated independently with explainable reasons |
+| MKT-04 | Independent silver BUY/WAIT signal | Implemented — verification pending | Silver signal calculated independently with explainable reasons |
+| MKT-05 | Insufficient-history safeguard | Implemented — verification pending | BUY suppressed when fewer than required observations exist |
+| MKT-06 | Stale-data safeguard | Implemented — verification pending | BUY suppressed when latest observation is stale |
+| MKT-07 | Missing/invalid market data handling | Implemented — verification pending | No fabricated fallback prices or false BUY signal |
+| MKT-08 | Historical price charts | Implemented — verification pending | Charts use stored observations; insufficient data has a clear empty state |
+| MKT-09 | Data source and freshness labels | Implemented — verification pending | Source, observation date and freshness are visible |
+
+### C. Market history collection and operations
+
+| ID | Feature | Initial status | Acceptance criteria |
+|---|---|---|---|
+| DATA-01 | Historical observation import | Implemented — verification pending | Imports valid history from configured start date |
+| DATA-02 | Daily scheduled collection | Implemented — verification pending | GitHub Actions schedule runs at 09:00 Asia/Kolkata |
+| DATA-03 | Idempotent observation persistence | Implemented — verification pending | Repeated collection does not duplicate observations |
+| DATA-04 | Provider retry/failure handling | Implemented — verification pending | Transient failures retry within bounds; persistent failures fail visibly |
+| DATA-05 | Market data backup artifact | Implemented — verification pending | Dated artifact contains observation/report files |
+| DATA-06 | Market data restore tooling | Implemented — verification pending | Dry-run validates backup; apply restores only after explicit command |
+
+### D. Purchase records, profile and user data
+
+| ID | Feature | Initial status | Acceptance criteria |
+|---|---|---|---|
+| USER-01 | User profile persistence | Implemented — verification pending | Authenticated profile is stored and retrieved for the correct user |
+| USER-02 | Monthly gold/silver accumulation targets | Implemented — verification pending | Targets persist and remain isolated by authenticated user |
+| USER-03 | Gold purchase records | Implemented — verification pending | Create/read/update/delete behaviour works as defined by current UI/API |
+| USER-04 | Silver purchase records | Implemented — verification pending | Create/read/update/delete behaviour works as defined by current UI/API |
+| USER-05 | Existing browser ledger migration | Implemented — verification pending | First sign-in migrates existing ledger safely and retains local backup |
+| USER-06 | User data isolation | Implemented — verification pending | Two accounts cannot read or mutate each other's profile, targets or purchases |
+| USER-07 | Settings/profile editing | Implemented — verification pending | Editable profile values persist and reload correctly |
+
+### E. Data API, database and security
+
+| ID | Feature | Initial status | Acceptance criteria |
+|---|---|---|---|
+| SEC-01 | Authenticated .NET data API | Implemented — verification pending | Anonymous data access rejected; authenticated access succeeds |
+| SEC-02 | Cosmos DB user partitioning | Implemented — verification pending | Documents use authenticated user ID and configured `/userId` partition key |
+| SEC-03 | Cosmos CRUD integration | Blocked / external acceptance | Real/emulator-backed create/read/update/delete tests pass |
+| SEC-04 | CORS and security headers | Implemented — verification pending | Deployed HTTPS responses enforce exact origins and required headers |
+| SEC-05 | Readiness and health checks | Implemented — verification pending | Readiness accurately reports unavailable database dependency |
+| SEC-06 | Secrets protection | Implemented — verification pending | Cosmos keys and provider secrets remain server-side and out of source control |
+| SEC-07 | Backup/restore for user data | Blocked / external acceptance | Cosmos backup policy and restore are configured and verified in a non-production environment |
+
+### F. Notifications and production readiness
+
+| ID | Feature | Initial status | Acceptance criteria |
+|---|---|---|---|
+| NOTIFY-01 | Email alerts | Not started / disabled | Opt-in alert types are implemented and sent through server-side TriSend without exposing tenant secrets |
+| PROD-01 | Frontend deployment | Blocked / external acceptance | Production URL serves the tested build over HTTPS |
+| PROD-02 | API deployment and cloud sync | Blocked / external acceptance | Deployed API connects to provisioned Cosmos and TriSend; end-to-end sync passes |
+| PROD-03 | OAuth and email provider configuration | Blocked / external acceptance | Google/Microsoft callbacks and real OTP delivery work on production origin |
+| PROD-04 | Monitoring and failure alerts | Blocked / external acceptance | Collector/API/readiness failures generate actionable alerts |
+| PROD-05 | Cost verification | Blocked / external acceptance | Actual Azure, hosting and messaging billing is checked against the ₹0 target |
+
+## 6. Non-goals for this MVP
+
+Unless explicitly approved as a scope change:
+- Multi-user SaaS subscriptions and payments.
+- Automated trading.
+- SMS/WhatsApp notifications.
+- AI forecasting or chatbot.
+- Native Android APK and Play Store release.
+- Retail/jeweller quote capture and GST/making-charge comparison.
+- Official IBJA commercial API credentials.
+
+## 7. Feature work log
+
+| Date | Feature ID | Branch | Implementation / test evidence | Result / next action |
+|---|---|---|---|---|
+| 7 Dec 2026 | TRACKER-01 | `Feature1/mvp-feature-tracker` | Added MVP inventory and delivery policy; documentation-only change. PR #20 opened. No PR workflow run was visible at last check. | Await CI result. Production deployment is not applicable to docs-only change. Auto-merge is not enabled because required branch-protection/deployment gates could not be verified. |
+
+## 8. Current next feature
+
+**Next candidate:** AUTH-01 — Email OTP sign-in through TriSend.
+
+Before implementation, inspect the current React auth client, TriSend integration contract, tests and CI. Do not assume the previous implementation report proves the current code works.
+
+**Current overall status:** Feature inventory established. Feature-level implementation and assistant-run verification are pending.
