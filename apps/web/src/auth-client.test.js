@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildOAuthLoginUrl, exchangeAuthCode } from './auth-client.js';
+import { buildOAuthLoginUrl, exchangeAuthCode, requestEmailOtp, signInWithEmailOtp } from './auth-client.js';
+
+const okJson = body => ({ ok: true, status: 200, json: async () => body });
+const failedJson = (status, body) => ({ ok: false, status, json: async () => body });
 
 test('Google OAuth URL includes the BullionIQ app, role and exact callback URI', () => {
   const url = new URL(buildOAuthLoginUrl('https://auth.example.com/', 'google', 'bullioniq', 'https://bullion.example.com/'));
@@ -16,17 +19,66 @@ test('Microsoft OAuth URL is supported and unknown providers are rejected', () =
   assert.throws(() => buildOAuthLoginUrl('https://auth.example.com', 'facebook', 'bullioniq', 'https://bullion.example.com/'), /Unsupported/);
 });
 
-test('authorization code exchange returns only a complete token session', async () => {
-  const session = await exchangeAuthCode('https://auth.example.com/', 'one-time-code', async (url, options) => {
-    assert.equal(url, 'https://auth.example.com/auth/exchange');
-    assert.equal(JSON.parse(options.body).code, 'one-time-code');
-    return { ok: true, json: async () => ({ accessToken: 'access', refreshToken: 'refresh' }) };
+test('OTP request posts the exact TriSend payload and accepts 202', async () => {
+  const result = await requestEmailOtp('https://auth.example.com/', '  user@example.com ', 'bullioniq', async (url, options) => {
+    assert.equal(url, 'https://auth.example.com/auth/email-otp/request');
+    assert.equal(options.method, 'POST');
+    assert.equal(options.headers['Content-Type'], 'application/json');
+    assert.deepEqual(JSON.parse(options.body), { email: 'user@example.com', appId: 'bullioniq' });
+    return { ok: true, status: 202, json: async () => ({ message: 'If eligible, a code was sent.' }) };
   });
+  assert.match(result.message, /code was sent/);
+});
+
+test('OTP request rejects missing configuration, invalid input and server errors', async () => {
+  await assert.rejects(() => requestEmailOtp('', 'user@example.com', 'bullioniq'), /not configured/);
+  await assert.rejects(() => requestEmailOtp('https://auth.example.com', '', 'bullioniq'), /required/);
+  await assert.rejects(() => requestEmailOtp('https://auth.example.com', 'user@example.com', 'bullioniq', async () => failedJson(429, { message: 'Too many requests' })), /Too many requests/);
+});
+
+test('email OTP verification exchanges the one-time auth code for a complete session', async () => {
+  const calls = [];
+  const session = await signInWithEmailOtp('https://auth.example.com/', {
+    email: 'user@example.com', appId: 'bullioniq', otp: '012345'
+  }, async (url, options) => {
+    calls.push({ url, options });
+    if (url.endsWith('/auth/email-otp/verify')) {
+      assert.deepEqual(JSON.parse(options.body), { email: 'user@example.com', appId: 'bullioniq', otp: '012345' });
+      return okJson({ authCode: 'short-lived-auth-code', expiresInSeconds: 120 });
+    }
+    assert.equal(url, 'https://auth.example.com/auth/exchange');
+    assert.deepEqual(JSON.parse(options.body), { code: 'short-lived-auth-code', replaceOldest: false });
+    return okJson({ accessToken: 'access', refreshToken: 'refresh', user: { id: 'user-1' } });
+  });
+  assert.equal(calls.length, 2);
   assert.equal(session.accessToken, 'access');
   assert.equal(session.refreshToken, 'refresh');
+  assert.equal(session.user.id, 'user-1');
+});
+
+test('invalid, expired, reused or throttled OTP responses stop before code exchange', async () => {
+  for (const message of ['invalid code', 'expired code', 'code already used', 'Too many attempts']) {
+    let calls = 0;
+    await assert.rejects(() => signInWithEmailOtp('https://auth.example.com', {
+      email: 'user@example.com', appId: 'bullioniq', otp: '123456'
+    }, async () => {
+      calls += 1;
+      return failedJson(400, { message });
+    }), new RegExp(message.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+    assert.equal(calls, 1, 'exchange must not run after failed OTP verification');
+  }
+});
+
+test('OTP verification validates input and rejects a missing auth code', async () => {
+  await assert.rejects(() => signInWithEmailOtp('https://auth.example.com', {
+    email: 'user@example.com', appId: 'bullioniq', otp: '123'
+  }), /six-digit/);
+  await assert.rejects(() => signInWithEmailOtp('https://auth.example.com', {
+    email: 'user@example.com', appId: 'bullioniq', otp: '123456'
+  }, async () => okJson({})), /did not return an authentication code/);
 });
 
 test('authorization code exchange rejects incomplete or failed responses', async () => {
-  await assert.rejects(() => exchangeAuthCode('https://auth.example.com', 'code', async () => ({ ok: true, json: async () => ({ accessToken: 'only' }) })), /incomplete session/);
-  await assert.rejects(() => exchangeAuthCode('https://auth.example.com', 'code', async () => ({ ok: false, json: async () => ({ message: 'expired code' }) })), /expired code/);
+  await assert.rejects(() => exchangeAuthCode('https://auth.example.com', 'code', async () => okJson({ accessToken: 'only' })), /incomplete session/);
+  await assert.rejects(() => exchangeAuthCode('https://auth.example.com', 'code', async () => failedJson(400, { message: 'expired code' })), /expired code/);
 });
