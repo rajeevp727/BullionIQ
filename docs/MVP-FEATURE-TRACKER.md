@@ -153,7 +153,7 @@ Unless explicitly approved as a scope change:
 
 | Date | Feature ID | Branch | Implementation / test evidence | Result / next action |
 |---|---|---|---|---|
-| 7 Dec 2026 | TRACKER-01 | `Feature1/mvp-feature-tracker` | Created this feature inventory and delivery policy; documentation-only change | Pending CI/deployment gate and PR auto-merge configuration |
+| 7 Dec 2026 | TRACKER-01 | `Feature1/mvp-feature-tracker` | Added MVP inventory and delivery policy; documentation-only change. PR #20 opened. No PR workflow run was visible at last check. | Await CI result. Production deployment is not applicable to docs-only change. Auto-merge is not enabled because required branch-protection/deployment gates could not be verified. |
 
 ## 8. Current next feature
 
