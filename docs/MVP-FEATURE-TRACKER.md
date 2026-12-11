@@ -72,7 +72,7 @@ For every feature:
 | ID | Feature | Initial status | Acceptance criteria |
 |---|---|---|---|
 | AUTH-01 | Email OTP sign-in through TriSend | Implemented — external acceptance pending | Request and verify OTP; invalid, expired, reused and throttled OTPs are rejected |
-| AUTH-02 | Google sign-in through TriSend OAuth | Blocked / external acceptance | Complete state/PKCE flow with configured provider credentials and registered redirect URI |
+| AUTH-02 | Google sign-in through TriSend OAuth | In progress | Complete state/PKCE flow with configured provider credentials and registered redirect URI |
 | AUTH-03 | Microsoft sign-in through TriSend OAuth | Blocked / external acceptance | Complete state/PKCE flow with configured provider credentials and registered redirect URI |
 | AUTH-04 | Session refresh and logout | Implemented — verification pending | Valid refresh works; invalid/expired session is rejected; logout clears session |
 | AUTH-05 | Browser token handling | Implemented — verification pending | Access/refresh tokens are memory-only; none in localStorage/sessionStorage |
@@ -155,9 +155,10 @@ Unless explicitly approved as a scope change:
 |---|---|---|---|---|
 | 7 Dec 2026 | TRACKER-01 | `Feature1/mvp-feature-tracker` | Added MVP inventory and delivery policy. PR #20 passed all three Actions workflows and was squash-merged as `408d959aa5ace4354c29d5640bfa6855942da89f`; tracker verified on `main`. | Complete; documentation-only, deployment not applicable. |
 | 11 Dec 2026 | AUTH-01 | `Feature2/email-otp-authentication` | Extracted OTP request and verify→exchange into testable auth-client functions; React AuthPanel now uses them. Session-validation failures remain visible instead of closing the sign-in panel. Focused OTP tests cover accepted request, payload shape, validation, invalid/expired/reused/throttled responses, exchange ordering and incomplete sessions. Latest GitHub Actions frontend CI run #53: 25 Node tests and Vite production build passed. Main CI run #35: frontend tests/build/script checks and .NET 10 restore/build/API tests passed. Daily analysis run #65 passed. PR #21 squash-merged as `688addb09f364c9acec5181f8ca3f8665194c481`. | Code + automated CI verified and merged. External acceptance still pending: live TriSend email delivery, real OTP expiry/reuse/rate limits, deployed frontend CORS/origin and end-to-end sign-in have not been verified. Not production-accepted yet. |
+| 11 Dec 2026 | AUTH-02 | `Feature3/google-oauth-authentication` | Inspected BullionIQ's existing Google launch and callback path and TriSend's OAuth implementation. TriSend creates a cryptographically random state and PKCE verifier/challenge, stores the request with expiry, validates provider/state on callback, exchanges the provider code server-side, then redirects to BullionIQ with a short-lived one-time `auth_code`. Hardened the BullionIQ OAuth URL builder to require a configured app ID and absolute HTTP(S) callback URI; extracted callback parsing and added tests for Google URL parameters, invalid configuration/schemes, callback success/error parsing and one-time code exchange. Automated test/build results pending CI. | Implementation in progress. External acceptance still requires Google provider credentials, exact registered TriSend callback URL, BullionIQ redirect allow-list and live end-to-end Google sign-in. |
 
 ## 8. Current next feature
 
 **Current feature:** AUTH-02 — Google sign-in through TriSend OAuth. Branch: `Feature3/google-oauth-authentication`. AUTH-01 is merged with automated CI passing; its live email/deployment acceptance remains pending and must be completed before production acceptance.
 
-**Current overall status:** AUTH-01 code is merged. AUTH-02 implementation and assistant-run verification are in progress.
+**Current overall status:** AUTH-01 code is merged. AUTH-02 implementation is in progress; CI verification is pending.
