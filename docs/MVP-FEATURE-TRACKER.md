@@ -71,7 +71,7 @@ For every feature:
 
 | ID | Feature | Initial status | Acceptance criteria |
 |---|---|---|---|
-| AUTH-01 | Email OTP sign-in through TriSend | Implemented — verification pending | Request and verify OTP; invalid, expired, reused and throttled OTPs are rejected |
+| AUTH-01 | Email OTP sign-in through TriSend | Blocked / external acceptance | Request and verify OTP; invalid, expired, reused and throttled OTPs are rejected |
 | AUTH-02 | Google sign-in through TriSend OAuth | Blocked / external acceptance | Complete state/PKCE flow with configured provider credentials and registered redirect URI |
 | AUTH-03 | Microsoft sign-in through TriSend OAuth | Blocked / external acceptance | Complete state/PKCE flow with configured provider credentials and registered redirect URI |
 | AUTH-04 | Session refresh and logout | Implemented — verification pending | Valid refresh works; invalid/expired session is rejected; logout clears session |
@@ -153,12 +153,11 @@ Unless explicitly approved as a scope change:
 
 | Date | Feature ID | Branch | Implementation / test evidence | Result / next action |
 |---|---|---|---|---|
-| 7 Dec 2026 | TRACKER-01 | `Feature1/mvp-feature-tracker` | Added MVP inventory and delivery policy; documentation-only change. PR #20 opened. No PR workflow run was visible at last check. | Await CI result. Production deployment is not applicable to docs-only change. Auto-merge is not enabled because required branch-protection/deployment gates could not be verified. |
+| 7 Dec 2026 | TRACKER-01 | `Feature1/mvp-feature-tracker` | Added MVP inventory and delivery policy. PR #20 passed all three Actions workflows and was squash-merged as `408d959aa5ace4354c29d5640bfa6855942da89f`; tracker verified on `main`. | Complete; documentation-only, deployment not applicable. |
+| 7 Dec 2026 | AUTH-01 | `Feature2/email-otp-authentication` | Extracted OTP request and verify→exchange into testable auth-client functions; React AuthPanel now uses them. Session-validation failures remain visible instead of closing the sign-in panel. Focused OTP tests cover accepted request, payload shape, validation, invalid/expired/reused/throttled responses, exchange ordering and incomplete sessions. GitHub Actions frontend CI run #52: all 25 Node tests passed and Vite production build passed. Main CI run #34: frontend tests/build/script checks and .NET 10 restore/build/API tests passed. Daily analysis run #64 passed. | Code + automated CI verified. Blocked / external acceptance: live TriSend email delivery, real OTP expiry/reuse/rate limits, deployed frontend CORS/origin and end-to-end sign-in cannot be verified because no BullionIQ deployment/TriSend live credentials are available. Do not merge until external acceptance and deployment/health gate are satisfied. |
 
 ## 8. Current next feature
 
-**Next candidate:** AUTH-01 — Email OTP sign-in through TriSend.
-
-Before implementation, inspect the current React auth client, TriSend integration contract, tests and CI. Do not assume the previous implementation report proves the current code works.
+**Current feature:** AUTH-01 — Email OTP sign-in through TriSend. Branch: `Feature2/email-otp-authentication`. Automated CI passes; live email/deployment acceptance remains blocked. Do not start AUTH-02 until AUTH-01's external acceptance and release gate are resolved.
 
 **Current overall status:** Feature inventory established. Feature-level implementation and assistant-run verification are pending.
