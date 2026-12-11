@@ -12,10 +12,23 @@ function requireApiBase(apiBase) {
 }
 
 export function buildOAuthLoginUrl(apiBase, provider, appId, redirectUri) {
-  if (!apiBase) throw new Error('TriSend API is not configured.');
+  const base = requireApiBase(apiBase);
   if (!['google', 'microsoft'].includes(provider)) throw new Error('Unsupported sign-in provider.');
-  const query = new URLSearchParams({ appId, role: 'BullionIQ', redirectUri });
-  return apiBase.replace(/\/$/, '') + '/auth/' + provider + '/login?' + query.toString();
+  if (!appId?.trim()) throw new Error('A TriSend application ID is required.');
+  let callback;
+  try { callback = new URL(redirectUri); }
+  catch { throw new Error('A valid OAuth callback URI is required.'); }
+  if (!['https:', 'http:'].includes(callback.protocol)) throw new Error('The OAuth callback URI must use HTTP or HTTPS.');
+  const query = new URLSearchParams({ appId: appId.trim(), role: 'BullionIQ', redirectUri: callback.toString() });
+  return base + '/auth/' + provider + '/login?' + query.toString();
+}
+
+export function readOAuthCallback(search) {
+  const params = new URLSearchParams(search || '');
+  return {
+    authCode: params.get('auth_code'),
+    authError: params.get('error') || params.get('auth_error')
+  };
 }
 
 export async function requestEmailOtp(apiBase, email, appId, fetchImpl = fetch) {
