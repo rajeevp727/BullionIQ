@@ -25,3 +25,57 @@ test('stale observations suppress BUY', () => {
   assert.equal(result.signal, 'WAIT');
   assert.equal(result.status, 'STALE_DATA');
 });
+
+
+function flatGoldWithDiscount() {
+  const rows = Array.from({ length: 30 }, (_, i) => {
+    const date = new Date(Date.UTC(2026, 10, 1 + i)).toISOString().slice(0, 10);
+    return { id: `gold-${date}`, date, metal: 'gold', purity: 999, priceInrPerGram: i === 29 ? 9500 : 10000 };
+  });
+  return rows;
+}
+
+test('gold BUY signal is based on gold observations and includes explainable reasons', () => {
+  const rows = flatGoldWithDiscount();
+  const result = analyseMetal('gold', rows, rows.at(-1).date);
+  assert.equal(result.signal, 'BUY');
+  assert.equal(result.status, 'OK');
+  assert.ok(result.score >= 2);
+  assert.ok(result.reasons.some(reason => reason.includes('previous observation')));
+  assert.ok(result.reasons.some(reason => reason.includes('30-observation')));
+});
+
+test('extreme silver observations cannot change the independent gold signal', () => {
+  const goldRows = flatGoldWithDiscount();
+  const silverRows = Array.from({ length: 30 }, (_, i) => ({
+    id: `silver-${i}`,
+    date: goldRows[i].date,
+    metal: 'silver',
+    purity: 999,
+    priceInrPerGram: i === 29 ? 1 : 1000
+  }));
+  const asOfDate = goldRows.at(-1).date;
+  const goldOnly = analyseMetal('gold', goldRows, asOfDate);
+  const mixed = analyseMetal('gold', [...goldRows, ...silverRows], asOfDate);
+  assert.equal(mixed.signal, goldOnly.signal);
+  assert.equal(mixed.score, goldOnly.score);
+  assert.equal(mixed.priceInrPerGram, goldOnly.priceInrPerGram);
+});
+
+test('buildReport publishes independent gold and silver signal objects', async () => {
+  const { buildReport } = await import('../src/analysis.js');
+  const goldRows = flatGoldWithDiscount();
+  const silverRows = Array.from({ length: 30 }, (_, i) => ({
+    id: `silver-${i}`,
+    date: goldRows[i].date,
+    metal: 'silver',
+    purity: 999,
+    priceInrPerGram: 1000 + i * 10
+  }));
+  const report = buildReport([...goldRows, ...silverRows], goldRows.at(-1).date);
+  assert.equal(report.gold.metal, 'gold');
+  assert.equal(report.silver.metal, 'silver');
+  assert.equal(report.gold.signal, 'BUY');
+  assert.equal(report.silver.signal, 'WAIT');
+  assert.notEqual(report.gold.reasons, report.silver.reasons);
+});
