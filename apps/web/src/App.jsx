@@ -65,6 +65,7 @@ function AuthPanel({ onClose, onAuthenticated, initialNotice }) {
     <p className="integration-note">{notice}</p><p className="privacy-note"><ShieldCheck size={14}/> Email codes expire after 10 minutes. Direct browser authentication is enabled; session tokens stay in memory only and are cleared when this page is reloaded.</p>
   </section></div>;
 }
+import { validateSettings } from './settings-validation.js';
 function SettingsPanel({ onClose, userData, onSave, syncError }) {
   const [profile, setProfile] = useState(userData.profile);
   const [targets, setTargets] = useState(userData.targets);
@@ -73,7 +74,7 @@ function SettingsPanel({ onClose, userData, onSave, syncError }) {
   async function submit(event) {
     event.preventDefault(); setBusy(true); setMessage('');
     try {
-      await onSave({ profile, targets: { gold: Number(targets.gold), silver: Number(targets.silver) } });
+      await onSave(validateSettings(profile, targets));
       setMessage('Preferences saved.');
     } catch (error) { setMessage(error.message); }
     finally { setBusy(false); }
@@ -88,7 +89,7 @@ function SettingsPanel({ onClose, userData, onSave, syncError }) {
         <label><span>Gold target (grams / month)</span><input type="number" min="0" max="100000" step="0.1" required value={targets.gold} onChange={e=>setTargets({...targets,gold:e.target.value})}/></label>
         <label><span>Silver target (grams / month)</span><input type="number" min="0" max="100000" step="0.1" required value={targets.silver} onChange={e=>setTargets({...targets,silver:e.target.value})}/></label>
       </div>
-      <p className="integration-note">{message || syncError || 'Sign in to sync these preferences and purchases to your private Cosmos DB account. Without sign-in, they remain on this device.'}</p>
+      <p className="integration-note">{[message, syncError].filter(Boolean).join(' ') || 'Sign in to sync these preferences and purchases to your private Cosmos DB account. Without sign-in, they remain on this device.'}</p>
       <button className="primary-button" disabled={busy}>{busy ? 'Saving…' : 'Save preferences'}</button>
     </form>
     <p className="privacy-note"><ShieldCheck size={14}/> Email address is managed by your verified sign-in provider.</p>
@@ -145,7 +146,7 @@ export default function App() {
     const publishData = data => { if (activeSessionRef.current === session) setUserData(data); };
     const publishError = error => { if (activeSessionRef.current === session) setSyncError(error); };
     const operation = async () => {
-    if (activeSessionRef.current !== session) return;
+    if (activeSessionRef.current !== session) throw new Error('Account changed. Please reopen settings or purchases.');
     const current = userId ? loadAccountUserData(userId) : loadLocalUserData();
     if (patch.purchaseOperation) {
       const { purchaseOperation, ...rest } = patch;
