@@ -52,3 +52,17 @@ test('purchase boundaries match API limits',()=>{
  assert.throws(()=>validatePurchase({...goldInput,ratePerGram:1000000001}),/too large/);
  assert.equal(validatePurchase({...goldInput,weightGrams:100000,ratePerGram:10000,gstPercent:0}).totalPaid,1000000000);
 });
+
+test('gold purchase create edit and delete persist through mocked API',async()=>{
+ const {saveUserData,fetchUserData,DEFAULT_USER_DATA}=await import('./cloud-data.js');
+ let stored=structuredClone(DEFAULT_USER_DATA);
+ const mock=async(url,options)=>{
+   if(options?.method==='PUT') stored=JSON.parse(options.body);
+   return {ok:true,json:async()=>structuredClone(stored)};
+ };
+ const original=validatePurchase({...goldInput,id:'gold-persist'});
+ for(const purchases of [[original],[validatePurchase({...original,weightGrams:2})],[]]){
+   await saveUserData('https://api.example','token',{...DEFAULT_USER_DATA,purchases},mock);
+   assert.deepEqual((await fetchUserData('https://api.example','token',mock)).purchases,purchases);
+ }
+});
