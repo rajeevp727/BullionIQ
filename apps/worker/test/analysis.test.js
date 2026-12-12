@@ -79,3 +79,56 @@ test('buildReport publishes independent gold and silver signal objects', async (
   assert.equal(report.silver.signal, 'WAIT');
   assert.notEqual(report.gold.reasons, report.silver.reasons);
 });
+
+
+function flatSilverWithDiscount() {
+  const rows = Array.from({ length: 30 }, (_, i) => {
+    const date = new Date(Date.UTC(2026, 10, 1 + i)).toISOString().slice(0, 10);
+    return { id: `silver-${date}`, date, metal: 'silver', purity: 999, priceInrPerGram: i === 29 ? 950 : 1000 };
+  });
+  return rows;
+}
+
+test('silver BUY signal is based on silver observations and includes explainable reasons', () => {
+  const rows = flatSilverWithDiscount();
+  const result = analyseMetal('silver', rows, rows.at(-1).date);
+  assert.equal(result.signal, 'BUY');
+  assert.equal(result.status, 'OK');
+  assert.ok(result.score >= 2);
+  assert.ok(result.reasons.some(reason => reason.includes('previous observation')));
+  assert.ok(result.reasons.some(reason => reason.includes('30-observation')));
+});
+
+test('extreme gold observations cannot change the independent silver signal', () => {
+  const silverRows = flatSilverWithDiscount();
+  const goldRows = Array.from({ length: 30 }, (_, i) => ({
+    id: `gold-${i}`,
+    date: silverRows[i].date,
+    metal: 'gold',
+    purity: 999,
+    priceInrPerGram: i === 29 ? 1000000 : 10000
+  }));
+  const asOfDate = silverRows.at(-1).date;
+  const silverOnly = analyseMetal('silver', silverRows, asOfDate);
+  const mixed = analyseMetal('silver', [...silverRows, ...goldRows], asOfDate);
+  assert.equal(mixed.signal, silverOnly.signal);
+  assert.equal(mixed.score, silverOnly.score);
+  assert.equal(mixed.priceInrPerGram, silverOnly.priceInrPerGram);
+});
+
+test('buildReport calculates silver BUY independently of gold price movement', async () => {
+  const { buildReport } = await import('../src/analysis.js');
+  const silverRows = flatSilverWithDiscount();
+  const goldRows = Array.from({ length: 30 }, (_, i) => ({
+    id: `gold-${i}`,
+    date: silverRows[i].date,
+    metal: 'gold',
+    purity: 999,
+    priceInrPerGram: 10000 + i * 100
+  }));
+  const report = buildReport([...silverRows, ...goldRows], silverRows.at(-1).date);
+  assert.equal(report.silver.signal, 'BUY');
+  assert.equal(report.gold.signal, 'WAIT');
+  assert.equal(report.silver.metal, 'silver');
+  assert.equal(report.gold.metal, 'gold');
+});
