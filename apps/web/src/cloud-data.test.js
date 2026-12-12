@@ -123,3 +123,35 @@ test('auth session stays in React component memory and OAuth callback query is c
   assert.match(source, /window\.history\.replaceState/);
   assert.doesNotMatch(source, /localStorage|sessionStorage/);
 });
+
+test('profile persists across account reloads and updates without leaking to another account', async () => {
+ const {loadAccountUserData}=await import('./cloud-data.js');
+ const storage=memoryStorage();
+ const profile={name:'  Test User  ',dob:'2000-02-29'};
+ saveAccountUserData('a',{...DEFAULT_USER_DATA,profile},storage);
+ assert.deepEqual(loadAccountUserData('a',storage).profile,{name:'Test User',dob:'2000-02-29'});
+ assert.deepEqual(loadAccountUserData('b',storage).profile,DEFAULT_USER_DATA.profile);
+ saveAccountUserData('a',{...DEFAULT_USER_DATA,profile:{name:'Updated',dob:''}},storage);
+ assert.deepEqual(loadAccountUserData('a',storage).profile,{name:'Updated',dob:''});
+});
+test('profile normalization rejects invalid types and dates and enforces name boundary',()=>{
+ for(const dob of ['2026-02-29','2026-04-31','0000-01-01',{},null,123]){
+ assert.equal(normalizeUserData({profile:{dob}}).profile.dob,'');
+ }
+ assert.deepEqual(normalizeUserData(null).profile,DEFAULT_USER_DATA.profile);
+ assert.equal(normalizeUserData({profile:{name:{}}}).profile.name,'');
+ assert.equal(normalizeUserData({profile:{name:'x'.repeat(101)}}).profile.name.length,100);
+ assert.equal(normalizeUserData({profile:{dob:'2000-02-29'}}).profile.dob,'2000-02-29');
+});
+test('profile cloud roundtrip sends normalized data and rejects unauthorized access',async()=>{
+ const profile={name:'Test User',dob:'2000-02-29'};
+ let stored;
+ const mock=async(url,options)=>{
+ if(options.method==='PUT') stored=JSON.parse(options.body);
+ return {ok:true,json:async()=>stored};
+ };
+ await saveUserData('https://api.example','token',{...DEFAULT_USER_DATA,profile},mock);
+ assert.deepEqual((await fetchUserData('https://api.example','token',mock)).profile,profile);
+ await assert.rejects(fetchUserData('https://api.example','token',async()=>({ok:false,status:401})),/session expired/);
+ await assert.rejects(saveUserData('https://api.example','',{profile},mock),/Sign in/);
+});
