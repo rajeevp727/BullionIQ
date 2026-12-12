@@ -75,7 +75,7 @@ For every feature:
 | AUTH-02 | Google sign-in through TriSend OAuth | Implemented — external acceptance pending | Complete state/PKCE flow with configured provider credentials and registered redirect URI |
 | AUTH-03 | Microsoft sign-in through TriSend OAuth | Implemented — external acceptance pending | Complete state/PKCE flow with configured provider credentials and registered redirect URI |
 | AUTH-04 | Session refresh and logout | Implemented — external acceptance pending | Valid refresh works; invalid/expired session is rejected; logout clears session |
-| AUTH-05 | Browser token handling | In progress | Access/refresh tokens are memory-only; none in localStorage/sessionStorage |
+| AUTH-05 | Browser token handling | Implemented — verification pending | Access/refresh tokens are memory-only; none in localStorage/sessionStorage |
 | AUTH-06 | Server-validated identity | Implemented — verification pending | Data API derives user ID from TriSend validation, not client-supplied identity |
 
 ### B. Dashboard and market intelligence
@@ -165,6 +165,7 @@ Unless explicitly approved as a scope change:
 
 
 | 12 Dec 2026 | AUTH-05 | `Feature6/browser-token-handling` | Reviewed the full React auth session lifecycle and browser data persistence. Access/refresh tokens are held in React component state; app code does not write them to localStorage/sessionStorage. OAuth callback query is removed with history.replaceState before exchanging the one-time auth code. Existing `normalizeUserData` persists only profile, targets and purchases, excluding token fields. Added regression tests proving access/refresh tokens are not serialized into account browser storage and the React auth session remains memory-only with callback URL cleanup. CI pending. | Implementation in progress; automated verification pending. Live browser inspection and provider round trip remain external acceptance. |
+| 12 Dec 2026 | AUTH-05 | `Feature6/browser-token-handling` | Confirmed access/refresh tokens remain in React component memory, callback auth_code is removed from the URL before exchange, and normalized local/account persistence stores only profile/targets/purchases. Regression tests prove token fields are not persisted and App.jsx has no localStorage/sessionStorage auth writes. PR #25: frontend CI #48950213614 initially exposed a missing test import; fixed it and reran. Latest frontend CI #48950213614 rerun on head `751f76a67beed7148576a9554f9a435840d92602`: 39/39 Node tests passed, Vite build and operational script checks passed. Main CI #48950286901 passed web + .NET 10 restore/build/API tests. Daily analysis #48950287070 passed. PR #25 squash-merged as `932a18391fdc42ff2c102577c3559a66affd0ab4`. | Implementation + automated regression verified and merged. Browser/device live inspection and deployed OAuth acceptance remain external. |
 
 ## 8. Current next feature
 
