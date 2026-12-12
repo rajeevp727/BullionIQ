@@ -44,12 +44,14 @@ export function normaliseHistory(payload, metal) {
   return rows.map(row => {
     const rawDate = row.date ?? row.rate_date ?? row.observed_on;
     const date = rawDate == null ? '' : String(rawDate).slice(0, 10);
-    const dateIsValid = /^\\d{4}-\\d{2}-\\d{2}$/.test(date) &&
+    const dateIsValid = /^\d{4}-\d{2}-\d{2}$/.test(date) &&
       !Number.isNaN(Date.parse(`${date}T00:00:00Z`)) &&
       new Date(`${date}T00:00:00Z`).toISOString().slice(0, 10) === date;
     const declaredPurity = row.purity ?? row.fineness;
+    const normalizedPurity = String(declaredPurity ?? '').trim().toLowerCase();
     const purityIsValid = declaredPurity == null ||
-      !Number.isFinite(Number(declaredPurity)) || Number(declaredPurity) === 999;
+      Number(declaredPurity) === 999 ||
+      ['999.0', '24k', '24kt', '24 karat', '24 carat'].includes(normalizedPurity);
     const price = pricePerGram(row, metal);
     if (!dateIsValid || !purityIsValid || !price) return null;
     return {
