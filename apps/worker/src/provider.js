@@ -38,16 +38,23 @@ function pricePerGram(row, metal) {
   return perKg ? perKg / 1000 : null;
 }
 
-function normaliseHistory(payload, metal) {
+export function normaliseHistory(payload, metal) {
   const rows = Array.isArray(payload.data) ? payload.data : payload.data?.history ?? payload.data?.rates ?? [];
   if (!Array.isArray(rows)) throw new Error(`Unexpected ${metal} history shape from provider`);
   return rows.map(row => {
-    const date = row.date ?? row.rate_date ?? row.observed_on;
+    const rawDate = row.date ?? row.rate_date ?? row.observed_on;
+    const date = rawDate == null ? '' : String(rawDate).slice(0, 10);
+    const dateIsValid = /^\\d{4}-\\d{2}-\\d{2}$/.test(date) &&
+      !Number.isNaN(Date.parse(`${date}T00:00:00Z`)) &&
+      new Date(`${date}T00:00:00Z`).toISOString().slice(0, 10) === date;
+    const declaredPurity = row.purity ?? row.fineness;
+    const purityIsValid = declaredPurity == null ||
+      !Number.isFinite(Number(declaredPurity)) || Number(declaredPurity) === 999;
     const price = pricePerGram(row, metal);
-    if (!date || !price) return null;
+    if (!dateIsValid || !purityIsValid || !price) return null;
     return {
-      id: `${metal}-${String(date).slice(0, 10)}-ibja-999`,
-      date: String(date).slice(0, 10),
+      id: `${metal}-${date}-ibja-999`,
+      date,
       metal,
       purity: 999,
       priceInrPerGram: Number(price.toFixed(4)),
