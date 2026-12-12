@@ -43,7 +43,12 @@ export function migrateLegacyUserDataOnce(userId, storage = globalThis.localStor
       Boolean(legacy.profile.name || legacy.profile.dob) ||
       legacy.targets.gold !== 2 || legacy.targets.silver !== 200;
 
+    if (storage.getItem(accountStorageKey(userId))) {
+      storage.setItem(LEGACY_MIGRATION_KEY, userId);
+      return loadAccountUserData(userId, storage);
+    }
     storage.setItem(accountStorageKey(userId), JSON.stringify(legacy));
+    if (legacy.targets.gold !== 2 || legacy.targets.silver !== 200) setPendingTargets(userId, true, storage);
     storage.setItem(LEGACY_MIGRATION_KEY, userId);
     return hasLegacyData ? legacy : loadAccountUserData(userId, storage);
   } catch {
@@ -90,10 +95,9 @@ export function mergeUserData(remote, local, { pendingTargets = false } = {}) {
     if (isPurchase(item)) merged.set(item.id, item);
   }
   const localHasProfile = Boolean(local?.profile?.name || local?.profile?.dob);
-  const localHasTargets = local?.targets && (Number(local.targets.gold) !== 2 || Number(local.targets.silver) !== 200);
   return normalizeUserData({
     profile: localHasProfile ? local.profile : remote?.profile,
-    targets: pendingTargets || localHasTargets ? local.targets : remote?.targets,
+    targets: pendingTargets ? local?.targets : remote?.targets,
     purchases: [...merged.values()].sort((a, b) => b.date.localeCompare(a.date))
   });
 }
