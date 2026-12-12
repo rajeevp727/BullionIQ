@@ -128,7 +128,7 @@ export default function App() {
       const deletedPurchaseIds = loadDeletedPurchaseIds(userId);
       const pendingPurchaseIds = loadPendingPurchaseIds(userId);
       const merged = mergeUserData(remote, accountLocal, { pendingTargets: hasPendingTargets(userId), deletedPurchaseIds, pendingPurchaseIds });
-      const saved = await saveUserData(dataApiUrl, session.accessToken, merged);
+      const saved = await saveUserData(dataApiUrl, session.accessToken, { ...merged, revision: remote.revision });
       acknowledgePurchaseDeletions(userId, deletedPurchaseIds);
       acknowledgePendingPurchases(userId, pendingPurchaseIds);
       publishData(saveAccountUserData(userId, saved)); setPendingTargets(userId, false); publishError('');
@@ -160,7 +160,7 @@ export default function App() {
         const pendingPurchaseIds = loadPendingPurchaseIds(userId);
         const remote = await fetchUserData(dataApiUrl, authSession.accessToken);
         const merged = mergeUserData(remote, local, { pendingTargets: hasPendingTargets(userId), deletedPurchaseIds, pendingPurchaseIds });
-        const saved = await saveUserData(dataApiUrl, authSession.accessToken, merged);
+        const saved = await saveUserData(dataApiUrl, authSession.accessToken, { ...merged, revision: remote.revision });
         acknowledgePurchaseDeletions(userId, deletedPurchaseIds);
       acknowledgePendingPurchases(userId, pendingPurchaseIds);
         const normalized = saveAccountUserData(userId, saved); publishData(normalized); setPendingTargets(userId, false); publishError('');
