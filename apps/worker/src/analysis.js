@@ -47,7 +47,9 @@ export function analyseMetal(metal, observations, asOfDate) {
   const signal = !stale && enoughHistory && score >= 2 ? 'BUY' : 'WAIT';
   return {
     metal, signal, status: stale ? 'STALE_DATA' : enoughHistory ? 'OK' : 'INSUFFICIENT_HISTORY',
-    asOf: latest.date, priceInrPerGram: latest.priceInrPerGram, observationCount: rows.length,
+    asOf: latest.date, source: latest.source ?? null, sourceUrl: latest.sourceUrl ?? null,
+    retrievedAt: latest.retrievedAt ?? null,
+    priceInrPerGram: latest.priceInrPerGram, observationCount: rows.length,
     previousObservation: prior?.priceInrPerGram ?? null,
     average7d: average7, average30d: average30, average90d: average90,
     currentMonthAverage: monthAverage, previousMonthAverage,
