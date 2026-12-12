@@ -114,7 +114,8 @@ app.MapPut("/api/me/data", async (HttpContext context, JsonObject payload, IHttp
 app.Run();
 
 static bool ValidTarget(JsonNode? value) =>
-    decimal.TryParse(value?.ToString(), out var target) && target >= 0 && target <= 100000;
+    value is JsonValue number && number.GetValueKind() == JsonValueKind.Number &&
+    number.TryGetValue<decimal>(out var target) && target >= 0 && target <= 100000;
 
 static JsonObject NewUserData(string userId, string email) => new()
 {
