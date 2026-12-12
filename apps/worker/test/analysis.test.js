@@ -242,3 +242,21 @@ test('future observations are excluded from the report as of date', () => {
     assert.equal(result.status, 'INSUFFICIENT_HISTORY');
   }
 });
+
+
+test('analysis preserves per-metal source, source URL and retrieval timestamp', () => {
+  const rows = Array.from({ length: 10 }, (_, i) => ({
+    id: `gold-source-${i}`,
+    date: new Date(Date.UTC(2026, 10, 1 + i)).toISOString().slice(0, 10),
+    metal: 'gold',
+    priceInrPerGram: 10000,
+    source: 'Verified Gold Provider',
+    sourceUrl: 'https://provider.example/gold',
+    retrievedAt: '2026-11-10T08:00:00.000Z'
+  }));
+  const result = analyseMetal('gold', rows, rows.at(-1).date);
+  assert.equal(result.source, 'Verified Gold Provider');
+  assert.equal(result.sourceUrl, 'https://provider.example/gold');
+  assert.equal(result.retrievedAt, '2026-11-10T08:00:00.000Z');
+  assert.equal(result.asOf, rows.at(-1).date);
+});
