@@ -168,3 +168,15 @@ export function acknowledgePurchaseDeletions(userId, acknowledged, storage = glo
   const ids = loadDeletedPurchaseIds(userId, storage).filter(id => !acknowledged.includes(id));
   storage.setItem(accountStorageKey(userId) + ':deleted-purchases', JSON.stringify(ids));
 }
+
+export function createAccountSyncQueue() {
+  const tails = new Map();
+  return function enqueue(userId, operation) {
+    const previous = tails.get(userId) || Promise.resolve();
+    const result = previous.catch(() => {}).then(operation);
+    const tail = result.catch(() => {});
+    tails.set(userId, tail);
+    tail.then(() => { if (tails.get(userId) === tail) tails.delete(userId); });
+    return result;
+  };
+}
