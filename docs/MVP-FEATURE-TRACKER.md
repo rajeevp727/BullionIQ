@@ -74,7 +74,7 @@ For every feature:
 | AUTH-01 | Email OTP sign-in through TriSend | Implemented — external acceptance pending | Request and verify OTP; invalid, expired, reused and throttled OTPs are rejected |
 | AUTH-02 | Google sign-in through TriSend OAuth | Implemented — external acceptance pending | Complete state/PKCE flow with configured provider credentials and registered redirect URI |
 | AUTH-03 | Microsoft sign-in through TriSend OAuth | Implemented — external acceptance pending | Complete state/PKCE flow with configured provider credentials and registered redirect URI |
-| AUTH-04 | Session refresh and logout | In progress | Valid refresh works; invalid/expired session is rejected; logout clears session |
+| AUTH-04 | Session refresh and logout | Implemented — external acceptance pending | Valid refresh works; invalid/expired session is rejected; logout clears session |
 | AUTH-05 | Browser token handling | Implemented — verification pending | Access/refresh tokens are memory-only; none in localStorage/sessionStorage |
 | AUTH-06 | Server-validated identity | Implemented — verification pending | Data API derives user ID from TriSend validation, not client-supplied identity |
 
@@ -161,6 +161,7 @@ Unless explicitly approved as a scope change:
 
 
 | 12 Dec 2026 | AUTH-04 | `Feature5/session-refresh-logout` | Extracted TriSend session validation/refresh rotation and logout into independently testable auth-client functions. The app now validates the current identity, rotates access/refresh tokens after a 401, rejects failed/incomplete refreshes and invalid user identity, and always clears local session state on sign-out while surfacing server logout failures. Added focused tests for valid session, refresh success, invalid/expired refresh, incomplete rotation, final 401, missing identity, logout bearer payload and logout failures. CI pending. | Implementation in progress. Live TriSend refresh/logout acceptance and deployed session behavior remain external checks. |
+| 12 Dec 2026 | AUTH-04 | `Feature5/session-refresh-logout` | Extracted session validation/refresh rotation and logout into tested auth-client functions; app now uses these helpers and clears local state on sign-out even if remote logout fails. PR #24: frontend CI #48950002582 passed (Node tests, Vite build, deployment/restore script checks); main CI #48950002560 passed (web + .NET 10 restore/build/API tests); daily analysis #48950002477 passed. PR #24 squash-merged as `e1ab16918951138658552c6003dbf4b9b8898946`. | Code + automated CI verified and merged. External acceptance pending: live TriSend refresh/logout, token rotation under real sessions, and deployed session lifecycle. Not production-accepted yet. |
 
 ## 8. Current next feature
 
