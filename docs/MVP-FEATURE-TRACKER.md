@@ -234,4 +234,6 @@ Main daily workflow [48951675014](https://github.com/rajeevp727/BullionIQ/action
 
 ## 8. Current next feature
 
-USER-03 — Complete synchronization review and merge PR #46 before starting USER-04 (silver purchases). Live connector acceptance deferred by owner.
+USER-04 — Silver purchase tracking certification in progress. Live connector acceptance deferred by owner.
+
+PR #46 merged; corrective PR #47 merged as `7449f04fba297b4344c8724f4f0a82d267333131` after CI runs 48976240729, 48976240653, 48976240650 passed. Owner waived browser testing; not recorded as passed. USER-04 silver-specific automated lifecycle and boundary coverage added; CI pending.
