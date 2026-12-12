@@ -127,7 +127,8 @@ export async function fetchUserData(apiUrl, accessToken, fetchImpl = fetch) {
     headers: { Authorization: 'Bearer ' + accessToken }
   });
   if (!response.ok) throw new Error(response.status === 401 ? 'Your session expired. Please sign in again.' : 'Could not load your cloud data.');
-  return normalizeUserData(await response.json());
+  const body = await response.json();
+  return { ...normalizeUserData(body), revision: body.revision };
 }
 
 export async function saveUserData(apiUrl, accessToken, data, fetchImpl = fetch) {
@@ -135,7 +136,7 @@ export async function saveUserData(apiUrl, accessToken, data, fetchImpl = fetch)
   const response = await fetchImpl(apiUrl.replace(/\/$/, '') + '/api/me/data', {
     method: 'PUT',
     headers: { Authorization: 'Bearer ' + accessToken, 'Content-Type': 'application/json' },
-    body: JSON.stringify(normalizeUserData(data))
+    body: JSON.stringify({ ...normalizeUserData(data), revision: data.revision })
   });
   const body = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(body.message || 'Could not save your cloud data.');
