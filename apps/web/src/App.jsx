@@ -3,7 +3,7 @@ import { buildOAuthLoginUrl, exchangeAuthCode, logoutAuthSession, readOAuthCallb
 import PurchaseTracker from './PurchaseTracker.jsx';
 import PriceHistoryChart from './PriceHistoryChart.jsx';
 import { describeFreshness, sourceLabel } from './market-metadata.js';
-import { DEFAULT_USER_DATA, fetchUserData, loadLocalUserData, mergeUserData, migrateLegacyUserDataOnce, saveAccountUserData, saveLocalUserData, saveUserData } from './cloud-data.js';
+import { DEFAULT_USER_DATA, hasPendingTargets, setPendingTargets, fetchUserData, loadLocalUserData, mergeUserData, migrateLegacyUserDataOnce, saveAccountUserData, saveLocalUserData, saveUserData } from './cloud-data.js';
 import { Activity, Bell, Coins, Gauge, History, LayoutDashboard, RefreshCw, Settings, ShieldCheck, TrendingUp, X, Mail, CalendarDays, UserRound, Chrome, Building2 } from 'lucide-react';
 
 const formatINR = value => value == null ? '—' : new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format(value);
@@ -73,7 +73,7 @@ function SettingsPanel({ onClose, userData, onSave, syncError }) {
   async function submit(event) {
     event.preventDefault(); setBusy(true); setMessage('');
     try {
-      await onSave({ profile, targets });
+      await onSave({ profile, targets: { gold: Number(targets.gold), silver: Number(targets.silver) } });
       setMessage('Preferences saved.');
     } catch (error) { setMessage(error.message); }
     finally { setBusy(false); }
@@ -120,20 +120,21 @@ export default function App() {
     }
     try {
       const remote = await fetchUserData(dataApiUrl, session.accessToken);
-      const merged = mergeUserData(remote, accountLocal);
+      const merged = mergeUserData(remote, accountLocal, { pendingTargets: hasPendingTargets(userId) });
       const saved = await saveUserData(dataApiUrl, session.accessToken, merged);
-      setUserData(saveAccountUserData(userId, saved)); setSyncError('');
+      setUserData(saveAccountUserData(userId, saved)); setPendingTargets(userId, false); setSyncError('');
     } catch (error) { setSyncError(error.message + ' This account\'s local records are preserved on this device.'); }
   }
   async function updateUserData(patch) {
     const next = { ...userData, ...patch };
     const userId = authSession?.user?.id ? String(authSession.user.id) : null;
     const local = userId ? saveAccountUserData(userId, next) : saveLocalUserData(next);
+    if (userId && patch.targets) setPendingTargets(userId, true);
     setUserData(local);
     if (authSession?.accessToken && dataApiUrl && userId) {
       try {
         const saved = await saveUserData(dataApiUrl, authSession.accessToken, local);
-        const normalized = saveAccountUserData(userId, saved); setUserData(normalized); setSyncError('');
+        const normalized = saveAccountUserData(userId, saved); setUserData(normalized); setPendingTargets(userId, false); setSyncError('');
       } catch (error) {
         setSyncError(error.message + ' This account\'s local records are preserved on this device.');
         throw error;

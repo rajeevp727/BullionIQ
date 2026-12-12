@@ -80,7 +80,7 @@ app.MapPut("/api/me/data", async (HttpContext context, JsonObject payload, IHttp
     if (!PurchasePayloadValidator.TryValidate(payload["purchases"] as JsonArray, out var validatedPurchases, out var purchaseError))
         return Results.BadRequest(new { message = purchaseError });
     if (payload["targets"] is not JsonObject targets ||
-        !ValidTarget(targets["gold"]) || !ValidTarget(targets["silver"]))
+        !MonthlyTargetValidator.IsValid(targets["gold"]) || !MonthlyTargetValidator.IsValid(targets["silver"]))
         return Results.BadRequest(new { message = "Gold and silver monthly targets must be between 0 and 100,000 grams." });
     if (payload["profile"] is not JsonObject profile)
         return Results.BadRequest(new { message = "Profile details are required." });
@@ -112,9 +112,6 @@ app.MapPut("/api/me/data", async (HttpContext context, JsonObject payload, IHttp
 });
 
 app.Run();
-
-static bool ValidTarget(JsonNode? value) =>
-    decimal.TryParse(value?.ToString(), out var target) && target >= 0 && target <= 100000;
 
 static JsonObject NewUserData(string userId, string email) => new()
 {
