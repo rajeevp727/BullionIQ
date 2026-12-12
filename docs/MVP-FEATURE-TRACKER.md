@@ -97,7 +97,7 @@ For every feature:
 | ID | Feature | Initial status | Acceptance criteria |
 |---|---|---|---|
 | DATA-01 | Historical observation import | In progress | Imports valid history from configured start date |
-| DATA-02 | Daily scheduled collection | Implemented — verification pending | GitHub Actions schedule runs at 09:00 Asia/Kolkata |
+| DATA-02 | Daily scheduled collection | Implemented — verification pending | GitHub Actions schedule runs at 08:00 Asia/Kolkata |
 | DATA-03 | Idempotent observation persistence | Implemented — verification pending | Repeated collection does not duplicate observations |
 | DATA-04 | Provider retry/failure handling | Implemented — verification pending | Transient failures retry within bounds; persistent failures fail visibly |
 | DATA-05 | Market data backup artifact | Verified complete | Dated artifact contains observation/report files |
@@ -216,6 +216,8 @@ Main daily workflow [48951675014](https://github.com/rajeevp727/BullionIQ/action
 
 | 12 Dec 2026 | MKT-09 | `Feature18/source-freshness-labels` | PR #38 merged as `a69ee52eba8c3becdc4fdc753596f910da5adabd`; CI runs 48959210625, 48959210690 and 48959210627 passed. | Automated verification passed; live provider acceptance pending. |
 
+| 12 Dec 2026 | DATA-01 | `Feature19/historical-market-data-import` | PR #39 merged as `4c340d7342e90743652c8633f466f466c99f3e26`; CI runs 48959617385, 48959617387, 48959617378 passed. | Automated verification passed; live historical coverage pending. |
+
 ## 8. Current next feature
 
-**Current feature:** DATA-01 — Historical observation import. Branch: `Feature19/historical-market-data-import`. Feature start notification issued to owner. Validate configured start date, valid historical observations and rejection of invalid data before merging. No tests claimed yet.
+**Current feature:** DATA-02 — Daily scheduled collection. Branch: `Feature20/daily-scheduled-collection`. Owner notified of feature start. Owner requested 08:00 IST (02:30 UTC) daily; workflow updated, verification pending.
