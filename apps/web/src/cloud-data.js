@@ -180,3 +180,12 @@ export function createAccountSyncQueue() {
     return result;
   };
 }
+
+export function applyPurchaseChanges(baselinePurchases, incomingPurchases, currentPurchases) {
+      const baseline = new Map(baselinePurchases.map(p => [p.id, p]));
+      const incoming = new Map(incomingPurchases.map(p => [p.id, p]));
+      const latest = new Map(currentPurchases.map(p => [p.id, p]));
+      for (const id of baseline.keys()) if (!incoming.has(id)) latest.delete(id);
+      for (const [id, purchase] of incoming) if (JSON.stringify(baseline.get(id)) !== JSON.stringify(purchase)) latest.set(id, purchase);
+      return [...latest.values()].sort((a,b) => b.date.localeCompare(a.date));
+}
