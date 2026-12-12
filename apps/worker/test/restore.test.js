@@ -28,3 +28,19 @@ test('restore validates canonical data, dry runs and applies only valid backups'
  assert.notEqual(run(true).status,0);assert.deepEqual(JSON.parse(await readFile(report,'utf8')),analysis);
  }finally{await rm(dir,{recursive:true,force:true});}
 });
+
+test('restore preflights both destinations before replacing either file',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'bullion-restore-failure-'));
+ try {
+ const {mkdir}=await import('node:fs/promises');
+ const data=join(dir,'target-data.json'),report=join(dir,'target-report');
+ await writeFile(data,'original observations');
+ await mkdir(report);
+ await writeFile(join(dir,'observations.json'),JSON.stringify([{id:'gold-1',metal:'gold',date:'2026-12-11',priceInrPerGram:100}]));
+ await writeFile(join(dir,'report.json'),JSON.stringify({gold:{status:'OK'},silver:{status:'OK'}}));
+ const run=spawnSync(process.execPath,[script,dir,'--apply'],{encoding:'utf8',env:{...process.env,BULLION_DATA_FILE:data,BULLION_REPORT_FILE:report}});
+ assert.notEqual(run.status,0);
+ assert.match(run.stderr,/regular file/);
+ assert.equal(await readFile(data,'utf8'),'original observations');
+ }finally{await rm(dir,{recursive:true,force:true});}
+});
