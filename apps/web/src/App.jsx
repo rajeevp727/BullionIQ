@@ -3,7 +3,7 @@ import { buildOAuthLoginUrl, exchangeAuthCode, logoutAuthSession, readOAuthCallb
 import PurchaseTracker from './PurchaseTracker.jsx';
 import PriceHistoryChart from './PriceHistoryChart.jsx';
 import { describeFreshness, sourceLabel } from './market-metadata.js';
-import { createAccountSyncQueue, loadAccountUserData, loadDeletedPurchaseIds, recordPurchaseDeletions, acknowledgePurchaseDeletions, DEFAULT_USER_DATA, hasPendingTargets, setPendingTargets, fetchUserData, loadLocalUserData, mergeUserData, migrateLegacyUserDataOnce, saveAccountUserData, saveLocalUserData, saveUserData } from './cloud-data.js';
+import { applyPurchaseChanges, createAccountSyncQueue, loadAccountUserData, loadDeletedPurchaseIds, recordPurchaseDeletions, acknowledgePurchaseDeletions, DEFAULT_USER_DATA, hasPendingTargets, setPendingTargets, fetchUserData, loadLocalUserData, mergeUserData, migrateLegacyUserDataOnce, saveAccountUserData, saveLocalUserData, saveUserData } from './cloud-data.js';
 import { Activity, Bell, Coins, Gauge, History, LayoutDashboard, RefreshCw, Settings, ShieldCheck, TrendingUp, X, Mail, CalendarDays, UserRound, Chrome, Building2 } from 'lucide-react';
 
 const formatINR = value => value == null ? '—' : new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format(value);
@@ -142,12 +142,7 @@ export default function App() {
     const operation = async () => {
     const current = userId ? loadAccountUserData(userId) : loadLocalUserData();
     if (patch.purchases) {
-      const baseline = new Map(baselinePurchases.map(p => [p.id, p]));
-      const incoming = new Map(patch.purchases.map(p => [p.id, p]));
-      const latest = new Map(current.purchases.map(p => [p.id, p]));
-      for (const id of baseline.keys()) if (!incoming.has(id)) latest.delete(id);
-      for (const [id, purchase] of incoming) if (JSON.stringify(baseline.get(id)) !== JSON.stringify(purchase)) latest.set(id, purchase);
-      patch = { ...patch, purchases: [...latest.values()].sort((a,b) => b.date.localeCompare(a.date)) };
+      patch = { ...patch, purchases: applyPurchaseChanges(baselinePurchases, patch.purchases, current.purchases) };
     }
     const next = { ...current, ...patch };
     if (userId && patch.purchases) recordPurchaseDeletions(userId, current.purchases, patch.purchases);
