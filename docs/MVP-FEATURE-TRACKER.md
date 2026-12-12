@@ -90,7 +90,7 @@ For every feature:
 | MKT-06 | Stale-data safeguard | Implemented — verification pending | BUY suppressed when latest observation is stale |
 | MKT-07 | Missing/invalid market data handling | Implemented — verification pending | No fabricated fallback prices or false BUY signal |
 | MKT-08 | Historical price charts | Implemented — verification pending | Charts use stored observations; insufficient data has a clear empty state |
-| MKT-09 | Data source and freshness labels | Implemented — verification pending | Source, observation date and freshness are visible |
+| MKT-09 | Data source and freshness labels | In progress | Source, observation date and freshness are visible |
 
 ### C. Market history collection and operations
 
@@ -211,8 +211,11 @@ Main daily workflow [48951675014](https://github.com/rajeevp727/BullionIQ/action
 | 12 Dec 2026 | DATA-05 | `Feature13/market-backup-output-path` | PR #32 fixed workspace-cwd-relative market data output paths. After merge, main daily workflow run #48952878424 completed successfully: analysis tests passed, collection ran, pre-persistence backup artifact `bullioniq-market-data-48952878424` was uploaded (artifact ID `16607711796`), logs confirm exactly two files (`observations.json` and `report.json`) uploaded, and both files were persisted to Git. Main CI also passed. PR #32 merged as `67d8c04a2d2f5752e96918cffe6e4f0420c40217`. | Verified complete: backup artifact and persistence both confirmed by workflow logs and artifact metadata. |
 | 12 Dec 2026 | MKT-08 | `Feature16/historical-price-charts` | Replaced historical placeholder with responsive gold/silver SVG charts; added 7D/30D/90D/1Y filtering, as-of/future and invalid-price filtering, per-date deduplication, and chart coordinates/path helpers. Fixed flat-price chart midpoint after CI found an edge case. PR #36: daily analysis tests/build, frontend CI and main CI passed, including web build/tests and .NET 10 restore/build/API tests. PR #36 squash-merged as `22fe8631fe5ce95846497b5c2df91d4188f742b4`. | Implementation + automated tests/build verified and merged. Browser visual acceptance remains pending. |
 
+
+| 12 Dec 2026 | MKT-09 | `Feature18/source-freshness-labels` | Added per-metal source/sourceUrl/retrievedAt fields to analysis output, reusable UI helpers for freshness labels using the same four-day freshness cutoff as BUY suppression, and visible source/freshness labels on both metal cards. Added tests for fresh today, fresh four-day, stale five-day, missing/malformed/future dates, source fallback and per-metal source metadata retention. CI pending. | Implementation in progress; automated verification pending. Live provider source provenance/freshness remains external acceptance. |
+
 ## 8. Current next feature
 
 **Current feature:** MKT-09 — Data source and freshness labels. Branch: `Feature18/source-freshness-labels`. DATA-05 backup/persistence regression is resolved and verified on main. MKT-08 chart code is merged with automated CI passing; browser visual acceptance remains pending.
 
-**Current overall status:** AUTH-01 through AUTH-06, DATA-05, and MKT-01 through MKT-08 code are merged. MKT-09 implementation and assistant-run verification are in progress; live provider/deployment acceptance remains tracked separately.
+**Current overall status:** AUTH-01 through AUTH-06, DATA-05, and MKT-01 through MKT-08 code are merged. MKT-09 implementation is in progress; automated verification is pending. Live provider/deployment acceptance remains tracked separately.
