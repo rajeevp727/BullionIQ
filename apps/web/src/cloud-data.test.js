@@ -46,6 +46,7 @@ test('cloud requests require bearer token and send user data', async () => {
 function memoryStorage() {
   const values = new Map();
   return {
+    values,
     getItem: key => values.has(key) ? values.get(key) : null,
     setItem: (key, value) => values.set(key, String(value)),
     removeItem: key => values.delete(key)
