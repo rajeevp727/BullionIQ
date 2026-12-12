@@ -76,7 +76,7 @@ For every feature:
 | AUTH-03 | Microsoft sign-in through TriSend OAuth | Implemented — external acceptance pending | Complete state/PKCE flow with configured provider credentials and registered redirect URI |
 | AUTH-04 | Session refresh and logout | Implemented — external acceptance pending | Valid refresh works; invalid/expired session is rejected; logout clears session |
 | AUTH-05 | Browser token handling | Implemented — verification pending | Access/refresh tokens are memory-only; none in localStorage/sessionStorage |
-| AUTH-06 | Server-validated identity | In progress | Data API derives user ID from TriSend validation, not client-supplied identity |
+| AUTH-06 | Server-validated identity | Implemented — external acceptance pending | Data API derives user ID from TriSend validation, not client-supplied identity |
 
 ### B. Dashboard and market intelligence
 
@@ -169,6 +169,10 @@ Unless explicitly approved as a scope change:
 
 
 | 12 Dec 2026 | AUTH-06 | `Feature7/server-validated-identity` | Reviewed .NET `BullionIqIdentityResolver` and API routes: API forwards the bearer token to TriSend `/auth/me`, requires exact `appId=bullioniq` and `role=BullionIQ`, and derives Cosmos user/partition IDs only from the validated response. Added tests that spoof `X-User-Id` and query `userId` while asserting the resolver uses only TriSend's identity, accept supported nested/sub response shapes, and reject network failure or missing app binding. CI pending. | Implementation in progress; automated verification pending. Live TriSend and Cosmos-backed end-to-end acceptance remain external. |
+| 12 Dec 2026 | AUTH-06 | `Feature7/server-validated-identity` | Hardened .NET identity resolver tests for spoofed client user ID/query values, supported nested/sub identity shapes, upstream network failure and missing app binding. First CI attempt caught C# JSON fixture escaping errors; corrected using compatible verbatim string literals. Latest CI on head `f54d7385468026fbb390f10fd90249aae02cef48`: .NET build passed and all 25 API tests passed; frontend CI and daily market analysis passed. PR #26 squash-merged as `bc1c5b303bac9565d2d47a2ec883a04f8dce8bdd`. | Code + automated tests verified and merged. External acceptance remains pending: real TriSend `/auth/me` validation and Cosmos-backed two-account isolation end-to-end. Not production-accepted yet. |
+
+
+| 12 Dec 2026 | MKT-01 | `Feature8/gold-benchmark-validation` | Inspected the existing India API history collector and gold analysis pipeline. Added strict provider-history envelope handling, ISO calendar-date validation, optional explicit purity validation (999/24K only), and gold 10g-to-gram conversion/source metadata regression coverage. Added tests for 999 per-10g rates, direct INR/gram rates, invalid dates, zero/negative prices, non-999 purity and malformed payloads. CI pending. | Implementation in progress; automated verification pending. Live provider payload shape and current IBJA benchmark freshness still require provider acceptance. |
 
 ## 8. Current next feature
 
