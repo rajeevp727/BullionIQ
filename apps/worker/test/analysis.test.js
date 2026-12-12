@@ -200,3 +200,45 @@ test('four-day-old observations remain eligible while five-day-old observations 
     assert.equal(stale.signal, 'WAIT');
   }
 });
+
+
+test('missing, non-finite and non-positive prices never create a BUY signal', () => {
+  for (const metal of ['gold', 'silver']) {
+    const invalidRows = [
+      { id: 'missing', date: '2026-11-30', metal },
+      { id: 'zero', date: '2026-11-30', metal, priceInrPerGram: 0 },
+      { id: 'negative', date: '2026-11-30', metal, priceInrPerGram: -10 },
+      { id: 'nan', date: '2026-11-30', metal, priceInrPerGram: Number.NaN },
+      { id: 'infinity', date: '2026-11-30', metal, priceInrPerGram: Number.POSITIVE_INFINITY }
+    ];
+    const noData = analyseMetal(metal, invalidRows, '2026-11-30');
+    assert.equal(noData.signal, 'WAIT');
+    assert.equal(noData.status, 'NO_DATA');
+
+    const partial = analyseMetal(metal, [
+      ...invalidRows,
+      ...Array.from({ length: 5 }, (_, i) => ({
+        id: `${metal}-valid-${i}`,
+        date: new Date(Date.UTC(2026, 10, 1 + i)).toISOString().slice(0, 10),
+        metal,
+        priceInrPerGram: 10000
+      }))
+    ], '2026-11-30');
+    assert.equal(partial.signal, 'WAIT');
+    assert.equal(partial.status, 'INSUFFICIENT_HISTORY');
+    assert.equal(partial.observationCount, 5);
+  }
+});
+
+test('future observations are excluded from the report as of date', () => {
+  for (const metal of ['gold', 'silver']) {
+    const rows = [
+      { id: 'today', date: '2026-11-30', metal, priceInrPerGram: 10000 },
+      { id: 'future', date: '2026-12-01', metal, priceInrPerGram: 1 }
+    ];
+    const result = analyseMetal(metal, rows, '2026-11-30');
+    assert.equal(result.observationCount, 1);
+    assert.equal(result.signal, 'WAIT');
+    assert.equal(result.status, 'INSUFFICIENT_HISTORY');
+  }
+});
