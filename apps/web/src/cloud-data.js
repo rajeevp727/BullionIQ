@@ -89,9 +89,9 @@ function isPurchase(p) {
     Number.isFinite(Number(p.totalPaid)) && Number(p.totalPaid) >= 0;
 }
 
-export function mergeUserData(remote, local, { pendingTargets = false, deletedPurchaseIds = [] } = {}) {
+export function mergeUserData(remote, local, { pendingTargets = false, deletedPurchaseIds = [], pendingPurchaseIds = null } = {}) {
   const merged = new Map();
-  for (const item of [...(remote?.purchases || []), ...(local?.purchases || [])]) {
+  for (const item of [...(remote?.purchases || []), ...(local?.purchases || []).filter(p => pendingPurchaseIds === null || pendingPurchaseIds.includes(p.id))]) {
     if (isPurchase(item)) merged.set(item.id, item);
   }
   for (const id of deletedPurchaseIds) merged.delete(id);
@@ -188,4 +188,21 @@ export function applyPurchaseChanges(baselinePurchases, incomingPurchases, curre
       for (const id of baseline.keys()) if (!incoming.has(id)) latest.delete(id);
       for (const [id, purchase] of incoming) if (JSON.stringify(baseline.get(id)) !== JSON.stringify(purchase)) latest.set(id, purchase);
       return [...latest.values()].sort((a,b) => b.date.localeCompare(a.date));
+}
+
+export function loadPendingPurchaseIds(userId, storage = globalThis.localStorage) {
+  const raw = storage?.getItem(accountStorageKey(userId) + ':pending-purchases');
+  if (raw === null || raw === undefined) return loadAccountUserData(userId, storage).purchases.map(p => p.id);
+  const ids = JSON.parse(raw);
+  if (!Array.isArray(ids) || ids.some(id => typeof id !== 'string')) throw new Error('Invalid pending purchase changes.');
+  return ids;
+}
+export function recordPendingPurchases(userId, previous, next, storage = globalThis.localStorage) {
+  const baseline = new Map(previous.map(p => [p.id, JSON.stringify(p)]));
+  const pending = new Set(loadPendingPurchaseIds(userId, storage));
+  for (const p of next) if (baseline.get(p.id) !== JSON.stringify(p)) pending.add(p.id);
+  storage.setItem(accountStorageKey(userId) + ':pending-purchases', JSON.stringify([...pending]));
+}
+export function acknowledgePendingPurchases(userId, ids, storage = globalThis.localStorage) {
+  storage.setItem(accountStorageKey(userId) + ':pending-purchases', JSON.stringify(loadPendingPurchaseIds(userId, storage).filter(id => !ids.includes(id))));
 }
