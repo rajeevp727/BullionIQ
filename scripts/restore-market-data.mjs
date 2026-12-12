@@ -1,5 +1,6 @@
-import { readFile, writeFile, mkdir } from 'node:fs/promises';
-import { dirname } from 'node:path';
+import { readFile, writeFile, mkdir, rename, rm, lstat } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { dirname, resolve } from 'node:path';
 
 const source = process.argv[2];
 if (!source) throw new Error('Usage: node scripts/restore-market-data.mjs <backup-directory> [--apply]');
@@ -29,7 +30,39 @@ if (!apply) {
 } else {
   await mkdir(dirname(observationsPath), { recursive: true });
   await mkdir(dirname(reportPath), { recursive: true });
-  await writeFile(observationsPath, JSON.stringify(observations, null, 2) + '\n');
-  await writeFile(reportPath, JSON.stringify(report, null, 2) + '\n');
+  const targets = [[resolve(observationsPath), observations], [resolve(reportPath), report]];
+  if (targets[0][0] === targets[1][0]) throw new Error('Restore targets must be distinct');
+  const staged = [];
+  const committed = [];
+  try {
+    for (const [target, value] of targets) {
+      let previous;
+      try {
+        if (!(await lstat(target)).isFile()) throw new Error('Restore target must be a regular file');
+        previous = await readFile(target);
+      } catch (error) {
+        if (error.code !== 'ENOENT') throw error;
+      }
+      const temp = target + '.restore-' + randomUUID();
+      staged.push({target,temp,previous});
+      await writeFile(temp, JSON.stringify(value,null,2) + '\n', {flag:'wx'});
+    }
+    for (const entry of staged) {
+      await rename(entry.temp,entry.target);
+      committed.push(entry);
+    }
+  } catch (error) {
+    const failures = [];
+    for (const entry of committed.reverse()) {
+      try {
+        if (entry.previous === undefined) await rm(entry.target);
+        else await writeFile(entry.target,entry.previous);
+      } catch (rollbackError) { failures.push(rollbackError); }
+    }
+    if (failures.length) throw new AggregateError([error,...failures],'Restore and rollback failed');
+    throw error;
+  } finally {
+    for (const entry of staged) await rm(entry.temp,{force:true});
+  }
   console.log('Market-data restore completed.');
 }
