@@ -2,19 +2,22 @@ import { useEffect, useState } from 'react';
 import { buildOAuthLoginUrl, exchangeAuthCode, logoutAuthSession, readOAuthCallback, requestEmailOtp, signInWithEmailOtp, validateAuthSession } from './auth-client.js';
 import PurchaseTracker from './PurchaseTracker.jsx';
 import PriceHistoryChart from './PriceHistoryChart.jsx';
+import { describeFreshness, sourceLabel } from './market-metadata.js';
 import { DEFAULT_USER_DATA, fetchUserData, loadLocalUserData, mergeUserData, migrateLegacyUserDataOnce, saveAccountUserData, saveLocalUserData, saveUserData } from './cloud-data.js';
 import { Activity, Bell, Coins, Gauge, History, LayoutDashboard, RefreshCw, Settings, ShieldCheck, TrendingUp, X, Mail, CalendarDays, UserRound, Chrome, Building2 } from 'lucide-react';
 
 const formatINR = value => value == null ? '—' : new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format(value);
 const formatDate = value => value ? new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeZone: 'Asia/Kolkata' }).format(new Date(`${value}T00:00:00+05:30`)) : 'No verified observation';
 
-function MetalCard({ name, purity, unit, data, icon: Icon }) {
+function MetalCard({ name, purity, unit, data, source, asOfDate, icon: Icon }) {
   const isBuy = data?.signal === 'BUY';
+  const freshness = describeFreshness(data?.asOf, asOfDate);
   return <article className="metal-card">
     <div className="metal-top"><div className="metal-icon"><Icon size={21} /></div><span className="purity">{purity}</span></div>
     <p className="eyebrow">{name} · {unit}</p>
     <div className="price">{data?.priceInrPerGram ? formatINR(data.priceInrPerGram) : 'Awaiting verified feed'}</div>
     <div className="price-note">{data?.priceInrPerGram ? `per gram · observation ${formatDate(data.asOf)}` : data?.status ?? 'No market price has been loaded yet'}</div>
+    <div className="benchmark-provenance"><span>Source: {sourceLabel(data, source)}</span><span className={`freshness-label ${freshness.status}`}>{freshness.label}</span></div>
     <div className="metal-bottom"><span className={`signal ${isBuy ? 'buy' : 'neutral'}`}>{data?.signal ?? 'WAIT'} · {data?.status ?? 'DATA REQUIRED'}</span><span className="change muted">{data?.drawdownFrom30dHighPct == null ? '—' : `${data.drawdownFrom30dHighPct.toFixed(2)}% vs 30-observation high`}</span></div>
     {data?.reasons?.length > 0 && <ul className="signal-reasons">{data.reasons.slice(0, 3).map((reason, i) => <li key={i}>{reason}</li>)}</ul>}
   </article>;
@@ -199,9 +202,9 @@ export default function App() {
     </aside>
     <main className="main">
       <header className="header"><div><div className="eyebrow">PERSONAL MARKET INTELLIGENCE</div><h1>Good evening.</h1><p className="subheading">Your gold and silver buying dashboard</p></div><div className="header-actions"><button className="icon-button" onClick={()=>setPanel('settings')} aria-label="Open settings"><Settings size={17}/></button><button className="refresh" onClick={loadData} disabled={loading}><RefreshCw size={16}/> {loading ? 'Loading…' : 'Refresh'}</button></div></header>
-      <section className="notice"><div className="notice-icon"><Gauge size={19}/></div><div><strong>{error ? 'Market data not available' : report ? 'IBJA benchmark data' : 'Market data connection pending'}</strong><p>{error || (report ? `Latest analysis for ${formatDate(report.asOfDate)}. Rates are benchmark values excluding GST and making charges. Last dashboard update: ${lastUpdated}.` : 'BullionIQ only issues BUY or WAIT signals after receiving and validating market prices. No sample prices or fabricated recommendations are shown.')}</p></div></section>
+      <section className="notice"><div className="notice-icon"><Gauge size={19}/></div><div><strong>{error ? 'Market data not available' : report ? (report.source || 'Verified benchmark data') : 'Market data connection pending'}</strong><p>{error || (report ? `Latest analysis for ${formatDate(report.asOfDate)}. Rates are benchmark values excluding GST and making charges. Last dashboard update: ${lastUpdated}.` : 'BullionIQ only issues BUY or WAIT signals after receiving and validating market prices. No sample prices or fabricated recommendations are shown.')}</p></div></section>
       <section className="section-heading"><div><div className="eyebrow">TODAY'S SNAPSHOT</div><h2>Metal watchlist</h2></div><span className="asof">{report ? `As of ${formatDate(report.asOfDate)}` : 'No verified observation yet'}</span></section>
-      <div className="metal-grid"><MetalCard name="Gold" purity="24K · 999" unit="INR / gram" data={report?.gold} icon={Coins}/><MetalCard name="Silver" purity="999" unit="INR / gram" data={report?.silver} icon={Activity}/></div>
+      <div className="metal-grid"><MetalCard name="Gold" purity="24K · 999" unit="INR / gram" data={report?.gold} source={report?.source} asOfDate={report?.asOfDate} icon={Coins}/><MetalCard name="Silver" purity="999" unit="INR / gram" data={report?.silver} source={report?.source} asOfDate={report?.asOfDate} icon={Activity}/></div>
       <section className="analysis-panel"><div className="section-heading"><div><div className="eyebrow">PRICE INTELLIGENCE</div><h2>Historical analysis</h2></div><div className="periods">{['7D','30D','90D','1Y'].map(p=><button key={p} className={period===p?'selected':''} onClick={()=>setPeriod(p)}>{p}</button>)}</div></div>
         <div className="history-stats"><div><span>Gold observations</span><strong>{goldCount}</strong></div><div><span>Silver observations</span><strong>{silverCount}</strong></div><div><span>Gold 30-day avg.</span><strong>{formatINR(report?.gold?.average30d)}</strong></div><div><span>Silver 30-day avg.</span><strong>{formatINR(report?.silver?.average30d)}</strong></div></div>
         <div className="price-chart-grid">
