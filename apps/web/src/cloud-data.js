@@ -52,11 +52,12 @@ export function migrateLegacyUserDataOnce(userId, storage = globalThis.localStor
 }
 
 export function normalizeUserData(value = {}) {
+  value = value && typeof value === 'object' ? value : {};
   const targets = value.targets || {};
   return {
     profile: {
-      name: String(value.profile?.name || '').trim().slice(0, 100),
-      dob: /^\d{4}-\d{2}-\d{2}$/.test(value.profile?.dob || '') ? value.profile.dob : ''
+      name: typeof value.profile?.name === 'string' ? value.profile.name.trim().slice(0, 100) : '',
+      dob: validProfileDate(value.profile?.dob) ? value.profile.dob : ''
     },
     targets: {
       gold: validTarget(targets.gold, 2),
@@ -64,6 +65,12 @@ export function normalizeUserData(value = {}) {
     },
     purchases: Array.isArray(value.purchases) ? value.purchases.filter(isPurchase).slice(0, 5000) : []
   };
+}
+
+function validProfileDate(value) {
+  return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+    Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0,10) === value &&
+    value >= '0001-01-01';
 }
 
 function validTarget(value, fallback) {
