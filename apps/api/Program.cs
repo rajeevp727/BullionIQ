@@ -90,11 +90,7 @@ app.MapPut("/api/me/data", async (HttpContext context, JsonObject payload, IHttp
         ["id"] = user.Value.UserId,
         ["userId"] = user.Value.UserId,
         ["email"] = user.Value.Email,
-        ["profile"] = new JsonObject
-        {
-            ["name"] = SafeText(profile["name"], 100),
-            ["dob"] = SafeDate(profile["dob"])
-        },
+        ["profile"] = ProfileNormalizer.Normalize(profile),
         ["targets"] = new JsonObject
         {
             ["gold"] = targets["gold"]!.DeepClone(),
@@ -119,15 +115,6 @@ app.Run();
 
 static bool ValidTarget(JsonNode? value) =>
     decimal.TryParse(value?.ToString(), out var target) && target >= 0 && target <= 100000;
-
-static string SafeText(JsonNode? value, int max) =>
-    (value?.ToString() ?? "").Trim()[..Math.Min((value?.ToString() ?? "").Trim().Length, max)];
-
-static string? SafeDate(JsonNode? value)
-{
-    var text = value?.ToString();
-    return DateOnly.TryParseExact(text, "yyyy-MM-dd", out _) ? text : null;
-}
 
 static JsonObject NewUserData(string userId, string email) => new()
 {
