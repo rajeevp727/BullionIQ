@@ -224,6 +224,8 @@ Main daily workflow [48951675014](https://github.com/rajeevp727/BullionIQ/action
 
 | 12 Dec 2026 | DATA-04 | `Feature22/provider-retry-handling` | PR #42 merged as `fe06543fddae523f744e036322aa3fe21b733e02`; CI runs 48960724935, 48960724957, 48960724962 passed. | Automated verification passed; live provider recovery pending. |
 
+| 12 Dec 2026 | DATA-06 | `Feature23/market-data-backup-restoration` | PR #43 merged as `fe5adcdd8df815d1a7e8b94b026eb97fe79689df`; CI runs 48961695500, 48961695502, 48961695491 passed. Staged replacement and rollback added. | Automated verification passed; live artifact restore and crash recovery pending. |
+
 ## 8. Current next feature
 
-**Current feature:** DATA-06 — Market data backup restoration. Branch `Feature23/market-data-backup-restoration`. Schema validation corrected; dry-run, apply and invalid backup preservation tests committed. CI pending. Actual artifact restoration and partial filesystem write recovery remain unverified.
+**Current feature:** USER-01 — User profile persistence. Branch `Feature24/user-profile-persistence`. React and .NET profile normalization, account reload/update/isolation tests, mocked cloud roundtrip and unauthorized cases, xUnit profile validation tests. Latest CI pending; live Cosmos persistence and browser acceptance pending.
