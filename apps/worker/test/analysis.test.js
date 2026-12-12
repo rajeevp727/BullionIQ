@@ -219,7 +219,7 @@ test('missing, non-finite and non-positive prices never create a BUY signal', ()
       ...invalidRows,
       ...Array.from({ length: 5 }, (_, i) => ({
         id: `${metal}-valid-${i}`,
-        date: new Date(Date.UTC(2026, 10, 1 + i)).toISOString().slice(0, 10),
+        date: new Date(Date.UTC(2026, 10, 26 + i)).toISOString().slice(0, 10),
         metal,
         priceInrPerGram: 10000
       }))
