@@ -82,7 +82,7 @@ For every feature:
 
 | ID | Feature | Initial status | Acceptance criteria |
 |---|---|---|---|
-| MKT-01 | Gold 24K/999 benchmark | Implemented — verification pending | Validated INR/gram observation, source and observation date are shown |
+| MKT-01 | Gold 24K/999 benchmark | Implemented — external acceptance pending | Validated INR/gram observation, source and observation date are shown |
 | MKT-02 | Silver 999 benchmark | Implemented — verification pending | Validated INR/gram observation, source and observation date are shown |
 | MKT-03 | Independent gold BUY/WAIT signal | Implemented — verification pending | Gold signal calculated independently with explainable reasons |
 | MKT-04 | Independent silver BUY/WAIT signal | Implemented — verification pending | Silver signal calculated independently with explainable reasons |
@@ -173,6 +173,7 @@ Unless explicitly approved as a scope change:
 
 
 | 12 Dec 2026 | MKT-01 | `Feature8/gold-benchmark-validation` | Inspected the existing India API history collector and gold analysis pipeline. Added strict provider-history envelope handling, ISO calendar-date validation, optional explicit purity validation (999/24K only), and gold 10g-to-gram conversion/source metadata regression coverage. Added tests for 999 per-10g rates, direct INR/gram rates, invalid dates, zero/negative prices, non-999 purity and malformed payloads. CI pending. | Implementation in progress; automated verification pending. Live provider payload shape and current IBJA benchmark freshness still require provider acceptance. |
+| 12 Dec 2026 | MKT-01 | `Feature8/gold-benchmark-validation` | Added provider envelope/date/purity validation and regression tests for gold 999 per-10g conversion, direct INR/gram values, invalid dates/prices/purity and malformed payloads. PR #27: worker tests 11/11 passed, web tests 39/39 passed, frontend Vite build passed, .NET 10 restore/build/API tests passed, daily workflow passed. PR #27 squash-merged as `b7f9c9f1f5e5961ded38789aaa3013af9d128a49`. | Code + automated regression verified and merged. External acceptance pending: real upstream provider payload, current 24K/999 quote, source freshness and live collection. Not production-accepted yet. |
 
 ## 8. Current next feature
 
