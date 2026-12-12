@@ -43,8 +43,8 @@ public static class PurchasePayloadValidator
             if (!DateOnly.TryParseExact(date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
                 return Fail($"Purchase {id} must have a valid date in yyyy-MM-dd format.", out validated, out error);
             if (!decimal.TryParse(purchase["weightGrams"]?.ToString(), NumberStyles.Number, CultureInfo.InvariantCulture, out var weight) ||
-                weight <= 0 || weight > 100000)
-                return Fail($"Purchase {id} must have a weight greater than 0 and at most 100,000 grams.", out validated, out error);
+                weight < 0.001m || weight > 100000 || decimal.Round(weight, 3) != weight)
+                return Fail($"Purchase {id} must have a weight between 0.001 and 100,000 grams with at most three decimal places.", out validated, out error);
             if (!decimal.TryParse(purchase["totalPaid"]?.ToString(), NumberStyles.Number, CultureInfo.InvariantCulture, out var paid) ||
                 paid < 0 || paid > 1_000_000_000)
                 return Fail($"Purchase {id} must have a total paid amount between 0 and 1,000,000,000 INR.", out validated, out error);
