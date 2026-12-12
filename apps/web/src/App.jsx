@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { buildOAuthLoginUrl, exchangeAuthCode, readOAuthCallback, requestEmailOtp, signInWithEmailOtp } from './auth-client.js';
+import { buildOAuthLoginUrl, exchangeAuthCode, logoutAuthSession, readOAuthCallback, requestEmailOtp, signInWithEmailOtp, validateAuthSession } from './auth-client.js';
 import PurchaseTracker from './PurchaseTracker.jsx';
 import { DEFAULT_USER_DATA, fetchUserData, loadLocalUserData, mergeUserData, migrateLegacyUserDataOnce, saveAccountUserData, saveLocalUserData, saveUserData } from './cloud-data.js';
 import { Activity, Bell, Coins, Gauge, History, LayoutDashboard, RefreshCw, Settings, ShieldCheck, TrendingUp, X, Mail, CalendarDays, UserRound, Chrome, Building2 } from 'lucide-react';
@@ -142,14 +142,8 @@ export default function App() {
   async function loadAuthSession(session) {
     if (!trisendBase || !session?.accessToken) { setAuthUser(null); return; }
     try {
-      let activeSession = session;
-      let response = await fetch(trisendBase + '/auth/me', { headers: { Authorization: 'Bearer ' + activeSession.accessToken } });
-      if (response.status === 401 && activeSession.refreshToken) {
-        const refreshed = await fetch(trisendBase + '/auth/refresh', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ refreshToken: activeSession.refreshToken }) });
-        if (refreshed.ok) { activeSession = await refreshed.json(); setAuthSession(activeSession); response = await fetch(trisendBase + '/auth/me', { headers: { Authorization: 'Bearer ' + activeSession.accessToken } }); }
-      }
-      if (!response.ok) throw new Error('TriSend could not verify this session. Please sign in again.');
-      setAuthSession(activeSession); setAuthUser(await response.json());
+      const { session: activeSession, user } = await validateAuthSession(trisendBase, session);
+      setAuthSession(activeSession); setAuthUser(user);
       await syncUserData(activeSession);
     } catch (error) {
       setAuthUser(null); setAuthSession(null);
@@ -157,8 +151,13 @@ export default function App() {
     }
   }
   async function signOut() {
-    if (trisendBase && authSession?.accessToken) await fetch(trisendBase + '/auth/logout', { method: 'POST', headers: { Authorization: 'Bearer ' + authSession.accessToken } }).catch(() => {});
-    setAuthUser(null); setAuthSession(null); setUserData(DEFAULT_USER_DATA); setSyncError('');
+    try {
+      if (trisendBase && authSession?.accessToken) await logoutAuthSession(trisendBase, authSession);
+    } catch (error) {
+      setSyncError(error.message + ' This device has still been signed out locally.');
+    } finally {
+      setAuthUser(null); setAuthSession(null); setUserData(DEFAULT_USER_DATA);
+    }
   }
   async function loadData() {
     setLoading(true); setError('');
