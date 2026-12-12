@@ -66,3 +66,8 @@ test('gold purchase create edit and delete persist through mocked API',async()=>
    assert.deepEqual((await fetchUserData('https://api.example','token',mock)).purchases,purchases);
  }
 });
+
+ test('monthly accumulation retains milligram precision', () => {
+ const rows = [{metal:'gold',date:'2026-12-01',weightGrams:0.001},{metal:'gold',date:'2026-12-02',weightGrams:0.002}];
+ assert.equal(getMonthlyProgress(rows,'2026-12').gold.grams,0.003);
+ });
