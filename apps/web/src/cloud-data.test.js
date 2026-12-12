@@ -257,3 +257,20 @@ test('purchase reconciliation preserves unrelated additions and edits and does n
  assert.deepEqual(applyPurchaseChanges([a],[a,c],[b]),[b,c]);
  assert.deepEqual(applyPurchaseChanges([a],[a,c],[{...a,weightGrams:3}]),[{...a,weightGrams:3},c]);
 });
+
+test('cloud reconciliation excludes acknowledged cached records but preserves pending offline edits',async()=>{
+ const {loadPendingPurchaseIds,recordPendingPurchases,acknowledgePendingPurchases}=await import('./cloud-data.js');
+ const storage=memoryStorage();
+ const a={id:'a',metal:'gold',date:'2026-12-01',weightGrams:1,totalPaid:100};
+ const b={...a,id:'b'};
+ saveAccountUserData('a',{...DEFAULT_USER_DATA,purchases:[a,b]},storage);
+ acknowledgePendingPurchases('a',['a','b'],storage);
+ const edited={...b,weightGrams:2};
+ recordPendingPurchases('a',[a,b],[a,edited],storage);
+ const pending=loadPendingPurchaseIds('a',storage);
+ assert.deepEqual(pending,['b']);
+ assert.deepEqual(mergeUserData(DEFAULT_USER_DATA,{...DEFAULT_USER_DATA,purchases:[a,edited]},{pendingPurchaseIds:pending}).purchases,[edited]);
+ assert.deepEqual(loadPendingPurchaseIds('other',storage),[]);
+ acknowledgePendingPurchases('a',pending,storage);
+ assert.deepEqual(loadPendingPurchaseIds('a',storage),[]);
+});
