@@ -274,3 +274,29 @@ test('cloud reconciliation excludes acknowledged cached records but preserves pe
  acknowledgePendingPurchases('a',pending,storage);
  assert.deepEqual(loadPendingPurchaseIds('a',storage),[]);
 });
+
+test('conditional save retries with fresh revision and preserves remote additions',async()=>{
+ const {reconcileAndSave}=await import('./cloud-data.js');
+ const a={id:'a',metal:'gold',date:'2026-12-01',weightGrams:1,totalPaid:100};
+ const b={...a,id:'b'};
+ let reads=0,writes=0;
+ const mock=async(url,options)=>{
+  if(options.method!=='PUT'){reads++;return new Response(JSON.stringify({...DEFAULT_USER_DATA,revision:'r'+reads,purchases:reads===1?[]:[b]}));}
+  const body=JSON.parse(options.body);writes++;
+  assert.equal(body.revision,'r'+reads);
+  if(writes===1)return new Response('{}',{status:409});
+  assert.deepEqual(body.purchases,[b,a]);
+  return new Response(JSON.stringify(body));
+ };
+ const result=await reconcileAndSave('https://example.test','token',{...DEFAULT_USER_DATA,purchases:[a]},{pendingPurchaseIds:['a']},mock);
+ assert.equal(result.purchases.length,2);assert.equal(writes,2);
+});
+test('conditional save stops after three conflicts and does not retry unauthorized writes',async()=>{
+ const {reconcileAndSave}=await import('./cloud-data.js');
+ for(const status of [409,401]){
+  let writes=0;
+  const mock=async(url,options)=>options.method==='PUT'?(writes++,new Response('{}',{status})):new Response(JSON.stringify({...DEFAULT_USER_DATA,revision:'r1'}));
+  await assert.rejects(reconcileAndSave('https://example.test','token',DEFAULT_USER_DATA,{},mock),error=>error.status===status);
+  assert.equal(writes,status===409?3:1);
+ }
+});
