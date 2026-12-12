@@ -246,3 +246,14 @@ test('dashboard guards asynchronous publications and clears private state before
  assert.ok(logout.indexOf('setUserData(DEFAULT_USER_DATA)')>=0);
  assert.equal((source.match(/if \(activeSessionRef.current === session\) setUserData\(data\)/g)||[]).length,2);
 });
+
+test('purchase reconciliation preserves unrelated additions and edits and does not resurrect unchanged deleted records',async()=>{
+ const {applyPurchaseChanges}=await import('./cloud-data.js');
+ const a={id:'a',date:'2026-12-01',weightGrams:1};
+ const b={...a,id:'b'};
+ const c={...a,id:'c'};
+ assert.deepEqual(applyPurchaseChanges([a],[{...a,weightGrams:2}],[a,b]),[{...a,weightGrams:2},b]);
+ assert.deepEqual(applyPurchaseChanges([a],[],[a,b]),[b]);
+ assert.deepEqual(applyPurchaseChanges([a],[a,c],[b]),[b,c]);
+ assert.deepEqual(applyPurchaseChanges([a],[a,c],[{...a,weightGrams:3}]),[{...a,weightGrams:3},c]);
+});
