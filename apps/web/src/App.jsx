@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { buildOAuthLoginUrl, exchangeAuthCode, logoutAuthSession, readOAuthCallback, requestEmailOtp, signInWithEmailOtp, validateAuthSession } from './auth-client.js';
 import PurchaseTracker from './PurchaseTracker.jsx';
 import PriceHistoryChart from './PriceHistoryChart.jsx';
@@ -107,17 +107,20 @@ export default function App() {
   const [authNotice, setAuthNotice] = useState('');
   const [userData, setUserData] = useState(() => loadLocalUserData());
   const [syncError, setSyncError] = useState('');
+  const activeSessionRef = useRef(null);
   const dataApiUrl = (import.meta.env.VITE_BULLIONIQ_DATA_API_URL || '').replace(/\/$/, '');
   async function syncUserData(session) {
     if (!session?.accessToken || !session?.user?.id) return;
     const userId = String(session.user.id);
     // Never merge the old, unscoped browser ledger into every account. Migrate
     // it once to the first account, then keep each account in its own local key.
+    const publishData = data => { if (activeSessionRef.current === session) setUserData(data); };
+    const publishError = error => { if (activeSessionRef.current === session) setSyncError(error); };
     return enqueueAccountSync(userId, async () => {
     const accountLocal = migrateLegacyUserDataOnce(userId);
-    setUserData(accountLocal);
+    publishData(accountLocal);
     if (!dataApiUrl) {
-      setSyncError('Cloud sync API is not configured. This account remains on this device.');
+      publishError('Cloud sync API is not configured. This account remains on this device.');
       return;
     }
     try {
@@ -126,27 +129,30 @@ export default function App() {
       const merged = mergeUserData(remote, accountLocal, { pendingTargets: hasPendingTargets(userId), deletedPurchaseIds });
       const saved = await saveUserData(dataApiUrl, session.accessToken, merged);
       acknowledgePurchaseDeletions(userId, deletedPurchaseIds);
-      setUserData(saveAccountUserData(userId, saved)); setPendingTargets(userId, false); setSyncError('');
-    } catch (error) { setSyncError(error.message + ' This account\'s local records are preserved on this device.'); }
+      publishData(saveAccountUserData(userId, saved)); setPendingTargets(userId, false); publishError('');
+    } catch (error) { publishError(error.message + ' This account\'s local records are preserved on this device.'); }
     });
   }
   async function updateUserData(patch) {
     const userId = authSession?.user?.id ? String(authSession.user.id) : null;
+    const session = authSession;
+    const publishData = data => { if (activeSessionRef.current === session) setUserData(data); };
+    const publishError = error => { if (activeSessionRef.current === session) setSyncError(error); };
     const operation = async () => {
     const current = userId ? loadAccountUserData(userId) : loadLocalUserData();
     const next = { ...current, ...patch };
     if (userId && patch.purchases) recordPurchaseDeletions(userId, current.purchases, patch.purchases);
     const local = userId ? saveAccountUserData(userId, next) : saveLocalUserData(next);
     if (userId && patch.targets) setPendingTargets(userId, true);
-    setUserData(local);
+    publishData(local);
     if (authSession?.accessToken && dataApiUrl && userId) {
       try {
         const deletedPurchaseIds = loadDeletedPurchaseIds(userId);
         const saved = await saveUserData(dataApiUrl, authSession.accessToken, local);
         acknowledgePurchaseDeletions(userId, deletedPurchaseIds);
-        const normalized = saveAccountUserData(userId, saved); setUserData(normalized); setPendingTargets(userId, false); setSyncError('');
+        const normalized = saveAccountUserData(userId, saved); publishData(normalized); setPendingTargets(userId, false); publishError('');
       } catch (error) {
-        setSyncError(error.message + ' This account\'s local records are preserved on this device.');
+        publishError(error.message + ' This account\'s local records are preserved on this device.');
         throw error;
       }
     }
@@ -160,14 +166,17 @@ export default function App() {
     if (!trisendBase || !session?.accessToken) { setAuthUser(null); return; }
     try {
       const { session: activeSession, user } = await validateAuthSession(trisendBase, session);
+      activeSessionRef.current = activeSession;
       setAuthSession(activeSession); setAuthUser(user);
       await syncUserData(activeSession);
     } catch (error) {
+      activeSessionRef.current = null;
       setAuthUser(null); setAuthSession(null);
       throw error;
     }
   }
   async function signOut() {
+    activeSessionRef.current = null;
     try {
       if (trisendBase && authSession?.accessToken) await logoutAuthSession(trisendBase, authSession);
     } catch (error) {
