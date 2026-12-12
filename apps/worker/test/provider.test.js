@@ -44,3 +44,40 @@ test('returns no observations for malformed provider data envelopes', () => {
   assert.deepEqual(normaliseHistory({ data: null }, 'gold'), []);
   assert.throws(() => normaliseHistory({ data: 'unexpected' }, 'gold'), /Unexpected gold history shape/);
 });
+
+
+test('normalises silver 999 per-kilogram rates to INR per gram with source metadata', () => {
+  const rows = normaliseHistory({
+    data: [{ date: '2026-12-10', purity: 999, pricePerKg: '1,05,000.00' }]
+  }, 'silver');
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].id, 'silver-2026-12-10-ibja-999');
+  assert.equal(rows[0].metal, 'silver');
+  assert.equal(rows[0].purity, 999);
+  assert.equal(rows[0].priceInrPerGram, 105);
+  assert.equal(rows[0].source, 'IBJA via India API');
+  assert.equal(rows[0].sourceUnit, 'INR/kg');
+  assert.equal(rows[0].includesGst, false);
+  assert.equal(rows[0].includesMakingCharges, false);
+});
+
+test('accepts direct INR-per-gram silver benchmark values and silver999 per-kg aliases', () => {
+  const direct = normaliseHistory({
+    data: [{ date: '2026-12-11', price_inr_per_gram: '112.45678' }]
+  }, 'silver');
+  const alias = normaliseHistory({
+    data: [{ date: '2026-12-11', silver999: 110000 }]
+  }, 'silver');
+  assert.equal(direct[0].priceInrPerGram, 112.4568);
+  assert.equal(alias[0].priceInrPerGram, 110);
+});
+
+test('rejects explicitly non-999 silver purity and invalid silver prices', () => {
+  const rows = normaliseHistory({
+    data: [
+      { date: '2026-12-10', purity: 925, pricePerKg: 105000 },
+      { date: '2026-12-10', purity: 999, pricePerKg: 0 }
+    ]
+  }, 'silver');
+  assert.deepEqual(rows, []);
+});
