@@ -39,7 +39,7 @@ export function buildChartPoints(rows, width = 640, height = 180, padding = 18) 
     date: row.date,
     priceInrPerGram: row.priceInrPerGram,
     x: padding + (index / (rows.length - 1)) * (width - padding * 2),
-    y: height - padding - ((row.priceInrPerGram - minimum) / range) * (height - padding * 2)
+    y: maximum === minimum ? height / 2 : height - padding - ((row.priceInrPerGram - minimum) / range) * (height - padding * 2)
   }));
 }
 
