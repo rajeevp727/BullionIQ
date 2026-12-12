@@ -3,7 +3,7 @@ import { buildOAuthLoginUrl, exchangeAuthCode, logoutAuthSession, readOAuthCallb
 import PurchaseTracker from './PurchaseTracker.jsx';
 import PriceHistoryChart from './PriceHistoryChart.jsx';
 import { describeFreshness, sourceLabel } from './market-metadata.js';
-import { applyPurchaseChanges, createAccountSyncQueue, loadAccountUserData, loadDeletedPurchaseIds, recordPurchaseDeletions, acknowledgePurchaseDeletions, DEFAULT_USER_DATA, hasPendingTargets, setPendingTargets, fetchUserData, loadLocalUserData, mergeUserData, migrateLegacyUserDataOnce, saveAccountUserData, saveLocalUserData, saveUserData } from './cloud-data.js';
+import { loadPendingPurchaseIds, recordPendingPurchases, acknowledgePendingPurchases, applyPurchaseChanges, createAccountSyncQueue, loadAccountUserData, loadDeletedPurchaseIds, recordPurchaseDeletions, acknowledgePurchaseDeletions, DEFAULT_USER_DATA, hasPendingTargets, setPendingTargets, fetchUserData, loadLocalUserData, mergeUserData, migrateLegacyUserDataOnce, saveAccountUserData, saveLocalUserData, saveUserData } from './cloud-data.js';
 import { Activity, Bell, Coins, Gauge, History, LayoutDashboard, RefreshCw, Settings, ShieldCheck, TrendingUp, X, Mail, CalendarDays, UserRound, Chrome, Building2 } from 'lucide-react';
 
 const formatINR = value => value == null ? '—' : new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format(value);
@@ -126,9 +126,11 @@ export default function App() {
     try {
       const remote = await fetchUserData(dataApiUrl, session.accessToken);
       const deletedPurchaseIds = loadDeletedPurchaseIds(userId);
-      const merged = mergeUserData(remote, accountLocal, { pendingTargets: hasPendingTargets(userId), deletedPurchaseIds });
+      const pendingPurchaseIds = loadPendingPurchaseIds(userId);
+      const merged = mergeUserData(remote, accountLocal, { pendingTargets: hasPendingTargets(userId), deletedPurchaseIds, pendingPurchaseIds });
       const saved = await saveUserData(dataApiUrl, session.accessToken, merged);
       acknowledgePurchaseDeletions(userId, deletedPurchaseIds);
+      acknowledgePendingPurchases(userId, pendingPurchaseIds);
       publishData(saveAccountUserData(userId, saved)); setPendingTargets(userId, false); publishError('');
     } catch (error) { publishError(error.message + ' This account\'s local records are preserved on this device.'); }
     });
@@ -145,15 +147,22 @@ export default function App() {
       patch = { ...patch, purchases: applyPurchaseChanges(baselinePurchases, patch.purchases, current.purchases) };
     }
     const next = { ...current, ...patch };
-    if (userId && patch.purchases) recordPurchaseDeletions(userId, current.purchases, patch.purchases);
+    if (userId && patch.purchases) {
+      recordPurchaseDeletions(userId, current.purchases, patch.purchases);
+      recordPendingPurchases(userId, current.purchases, patch.purchases);
+    }
     const local = userId ? saveAccountUserData(userId, next) : saveLocalUserData(next);
     if (userId && patch.targets) setPendingTargets(userId, true);
     publishData(local);
     if (authSession?.accessToken && dataApiUrl && userId) {
       try {
         const deletedPurchaseIds = loadDeletedPurchaseIds(userId);
-        const saved = await saveUserData(dataApiUrl, authSession.accessToken, local);
+        const pendingPurchaseIds = loadPendingPurchaseIds(userId);
+        const remote = await fetchUserData(dataApiUrl, authSession.accessToken);
+        const merged = mergeUserData(remote, local, { pendingTargets: hasPendingTargets(userId), deletedPurchaseIds, pendingPurchaseIds });
+        const saved = await saveUserData(dataApiUrl, authSession.accessToken, merged);
         acknowledgePurchaseDeletions(userId, deletedPurchaseIds);
+      acknowledgePendingPurchases(userId, pendingPurchaseIds);
         const normalized = saveAccountUserData(userId, saved); publishData(normalized); setPendingTargets(userId, false); publishError('');
       } catch (error) {
         publishError(error.message + ' This account\'s local records are preserved on this device.');
