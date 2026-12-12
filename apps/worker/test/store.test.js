@@ -29,3 +29,41 @@ test('market files are written to web data directory from worker workspace', asy
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test('repeated imports update existing IDs without duplicates and preserve other observations', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'bullion-idempotent-'));
+  try {
+    const modulePath = join(root, 'store.mjs');
+    await copyFile(new URL('../src/store.js', import.meta.url), modulePath);
+    const data = join(root, 'observations.json');
+    const script = `
+      import assert from 'node:assert/strict';
+      import { upsertObservations } from ${JSON.stringify(pathToFileURL(modulePath).href)};
+      const gold = {id:'gold-1',date:'2026-12-11',metal:'gold',priceInrPerGram:100};
+      const silver = {id:'silver-1',date:'2026-12-11',metal:'silver',priceInrPerGram:10};
+      assert.deepEqual(await upsertObservations([]), []);
+      await upsertObservations([gold,silver]);
+      const updated = {...gold,priceInrPerGram:110};
+      assert.deepEqual(await upsertObservations([updated,updated]), [updated,silver]);
+      assert.deepEqual(await upsertObservations([]), [updated,silver]);
+    `;
+    execFileSync(process.execPath,['--input-type=module','-e',script],{env:{...process.env,BULLION_DATA_FILE:data}});
+    assert.equal(JSON.parse(await readFile(data,'utf8')).length,2);
+  } finally { await rm(root,{recursive:true,force:true}); }
+});
+test('corrupted JSON fails rather than overwriting existing data', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'bullion-corrupt-'));
+  try {
+    const modulePath = join(root,'store.mjs');
+    await copyFile(new URL('../src/store.js',import.meta.url),modulePath);
+    const data = join(root,'observations.json');
+    const {writeFile} = await import('node:fs/promises');
+    await writeFile(data,'{invalid');
+    execFileSync(process.execPath,['--input-type=module','-e',`
+      import assert from 'node:assert/strict';
+      import {upsertObservations} from ${JSON.stringify(pathToFileURL(modulePath).href)};
+      await assert.rejects(upsertObservations([]),SyntaxError);
+    `],{env:{...process.env,BULLION_DATA_FILE:data}});
+    assert.equal(await readFile(data,'utf8'),'{invalid');
+  } finally { await rm(root,{recursive:true,force:true}); }
+});
