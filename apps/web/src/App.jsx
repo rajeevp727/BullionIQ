@@ -3,7 +3,7 @@ import { buildOAuthLoginUrl, exchangeAuthCode, logoutAuthSession, readOAuthCallb
 import PurchaseTracker from './PurchaseTracker.jsx';
 import PriceHistoryChart from './PriceHistoryChart.jsx';
 import { describeFreshness, sourceLabel } from './market-metadata.js';
-import { loadDeletedPurchaseIds, recordPurchaseDeletions, acknowledgePurchaseDeletions, DEFAULT_USER_DATA, hasPendingTargets, setPendingTargets, fetchUserData, loadLocalUserData, mergeUserData, migrateLegacyUserDataOnce, saveAccountUserData, saveLocalUserData, saveUserData } from './cloud-data.js';
+import { createAccountSyncQueue, loadAccountUserData, loadDeletedPurchaseIds, recordPurchaseDeletions, acknowledgePurchaseDeletions, DEFAULT_USER_DATA, hasPendingTargets, setPendingTargets, fetchUserData, loadLocalUserData, mergeUserData, migrateLegacyUserDataOnce, saveAccountUserData, saveLocalUserData, saveUserData } from './cloud-data.js';
 import { Activity, Bell, Coins, Gauge, History, LayoutDashboard, RefreshCw, Settings, ShieldCheck, TrendingUp, X, Mail, CalendarDays, UserRound, Chrome, Building2 } from 'lucide-react';
 
 const formatINR = value => value == null ? '—' : new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format(value);
@@ -94,6 +94,7 @@ function SettingsPanel({ onClose, userData, onSave, syncError }) {
     <p className="privacy-note"><ShieldCheck size={14}/> Email address is managed by your verified sign-in provider.</p>
   </section></div>;
 }
+const enqueueAccountSync = createAccountSyncQueue();
 export default function App() {
   const [period, setPeriod] = useState('30D');
   const [report, setReport] = useState(null);
@@ -112,6 +113,7 @@ export default function App() {
     const userId = String(session.user.id);
     // Never merge the old, unscoped browser ledger into every account. Migrate
     // it once to the first account, then keep each account in its own local key.
+    return enqueueAccountSync(userId, async () => {
     const accountLocal = migrateLegacyUserDataOnce(userId);
     setUserData(accountLocal);
     if (!dataApiUrl) {
@@ -126,11 +128,14 @@ export default function App() {
       acknowledgePurchaseDeletions(userId, deletedPurchaseIds);
       setUserData(saveAccountUserData(userId, saved)); setPendingTargets(userId, false); setSyncError('');
     } catch (error) { setSyncError(error.message + ' This account\'s local records are preserved on this device.'); }
+    });
   }
   async function updateUserData(patch) {
-    const next = { ...userData, ...patch };
     const userId = authSession?.user?.id ? String(authSession.user.id) : null;
-    if (userId && patch.purchases) recordPurchaseDeletions(userId, userData.purchases, patch.purchases);
+    const operation = async () => {
+    const current = userId ? loadAccountUserData(userId) : loadLocalUserData();
+    const next = { ...current, ...patch };
+    if (userId && patch.purchases) recordPurchaseDeletions(userId, current.purchases, patch.purchases);
     const local = userId ? saveAccountUserData(userId, next) : saveLocalUserData(next);
     if (userId && patch.targets) setPendingTargets(userId, true);
     setUserData(local);
@@ -146,6 +151,8 @@ export default function App() {
       }
     }
     return local;
+    };
+    return enqueueAccountSync(userId || 'anonymous', operation);
   }
   const rawTrisendBase = import.meta.env.VITE_TRISEND_API_URL || '';
   const trisendBase = rawTrisendBase.endsWith('/') ? rawTrisendBase.slice(0, -1) : rawTrisendBase;
