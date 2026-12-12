@@ -4,7 +4,7 @@
 **Product:** Personal gold and silver buying intelligence for India  
 **Current stack (repository baseline):** React + Vite, JavaScript market-data worker, .NET 10 data API, TriSend authentication, Azure Cosmos DB  
 **Budget objective:** ₹0/month. This is a target, not a verified billing guarantee.  
-**Last updated:** 11 December 2026
+**Last updated:** 12 December 2026
 
 ## 1. Working agreement
 
@@ -17,7 +17,7 @@
 7. Update this tracker after every feature milestone with implementation notes, test commands/results, blockers, and date.
 8. Preserve existing working functionality, data, and security controls. Never expose Cosmos DB keys, TriSend secrets, provider credentials, or tokens in browser code or Git.
 9. Each feature uses its own branch. No unrelated features are bundled together.
-10. Merge a feature PR into `main` after required automated checks pass and no known critical regression remains. Deployment, live-provider and end-to-end acceptance are tracked separately; never mark a feature Verified complete or production-ready until those external checks pass. The project owner may explicitly authorize merging while external acceptance remains pending.
+10. Merge a feature PR into `main` after required automated checks pass and no known critical regression remains. Deployment, live-provider and end-to-end acceptance are tracked separately; never mark a feature Verified complete or production-ready until those external checks pass. The project owner has authorized automatic merging for all feature PRs once required automated checks pass; external acceptance may remain pending and must be recorded separately.
 
 ## 2. Branch naming convention
 
@@ -47,10 +47,10 @@ For every feature:
 7. Deploy the feature to the configured test/staging environment, where deployment is supported.
 8. Verify deployment health and the feature's relevant live behaviour. External checks requiring unavailable credentials or human-operated OAuth/email accounts must be marked blocked, not passed.
 9. Open a PR from the feature branch to `main`.
-10. Enable GitHub auto-merge after required automated checks pass. Do not bypass failing checks or merge a known critical regression. External acceptance may remain pending only when explicitly authorized by the project owner; record it clearly and do not call the feature production-ready.
+10. Enable GitHub auto-merge for every PR as soon as it is eligible. If GitHub auto-merge is unavailable, merge immediately after all required automated checks pass. Never bypass failing checks or merge a known critical regression. Record external acceptance separately and do not call the feature production-ready until it passes.
 11. Confirm the merge commit and update this tracker before starting the next feature.
 
-**Release safety:** Never bypass failing checks or merge a feature with a known critical regression. Auto-merge is conditional on successful checks and deployment verification; it is not permission to skip them.
+**Release safety:** Auto-merge is the default for every PR. It must remain conditional on successful required automated checks; never bypass failing checks or merge a known critical regression. Live-provider/deployment acceptance is tracked separately and may remain pending under the project owner's standing merge authorization.
 
 ## 4. Status definitions
 
@@ -72,8 +72,8 @@ For every feature:
 | ID | Feature | Initial status | Acceptance criteria |
 |---|---|---|---|
 | AUTH-01 | Email OTP sign-in through TriSend | Implemented — external acceptance pending | Request and verify OTP; invalid, expired, reused and throttled OTPs are rejected |
-| AUTH-02 | Google sign-in through TriSend OAuth | In progress | Complete state/PKCE flow with configured provider credentials and registered redirect URI |
-| AUTH-03 | Microsoft sign-in through TriSend OAuth | Blocked / external acceptance | Complete state/PKCE flow with configured provider credentials and registered redirect URI |
+| AUTH-02 | Google sign-in through TriSend OAuth | Implemented — external acceptance pending | Complete state/PKCE flow with configured provider credentials and registered redirect URI |
+| AUTH-03 | Microsoft sign-in through TriSend OAuth | In progress | Complete state/PKCE flow with configured provider credentials and registered redirect URI |
 | AUTH-04 | Session refresh and logout | Implemented — verification pending | Valid refresh works; invalid/expired session is rejected; logout clears session |
 | AUTH-05 | Browser token handling | Implemented — verification pending | Access/refresh tokens are memory-only; none in localStorage/sessionStorage |
 | AUTH-06 | Server-validated identity | Implemented — verification pending | Data API derives user ID from TriSend validation, not client-supplied identity |
@@ -155,10 +155,10 @@ Unless explicitly approved as a scope change:
 |---|---|---|---|---|
 | 7 Dec 2026 | TRACKER-01 | `Feature1/mvp-feature-tracker` | Added MVP inventory and delivery policy. PR #20 passed all three Actions workflows and was squash-merged as `408d959aa5ace4354c29d5640bfa6855942da89f`; tracker verified on `main`. | Complete; documentation-only, deployment not applicable. |
 | 11 Dec 2026 | AUTH-01 | `Feature2/email-otp-authentication` | Extracted OTP request and verify→exchange into testable auth-client functions; React AuthPanel now uses them. Session-validation failures remain visible instead of closing the sign-in panel. Focused OTP tests cover accepted request, payload shape, validation, invalid/expired/reused/throttled responses, exchange ordering and incomplete sessions. Latest GitHub Actions frontend CI run #53: 25 Node tests and Vite production build passed. Main CI run #35: frontend tests/build/script checks and .NET 10 restore/build/API tests passed. Daily analysis run #65 passed. PR #21 squash-merged as `688addb09f364c9acec5181f8ca3f8665194c481`. | Code + automated CI verified and merged. External acceptance still pending: live TriSend email delivery, real OTP expiry/reuse/rate limits, deployed frontend CORS/origin and end-to-end sign-in have not been verified. Not production-accepted yet. |
-| 11 Dec 2026 | AUTH-02 | `Feature3/google-oauth-authentication` | Inspected BullionIQ's existing Google launch and callback path and TriSend's OAuth implementation. TriSend creates a cryptographically random state and PKCE verifier/challenge, stores the request with expiry, validates provider/state on callback, exchanges the provider code server-side, then redirects to BullionIQ with a short-lived one-time `auth_code`. Hardened the BullionIQ OAuth URL builder to require a configured app ID and absolute HTTP(S) callback URI; extracted callback parsing and added tests for Google URL parameters, invalid configuration/schemes, callback success/error parsing and one-time code exchange. Automated test/build results pending CI. | Implementation in progress. External acceptance still requires Google provider credentials, exact registered TriSend callback URL, BullionIQ redirect allow-list and live end-to-end Google sign-in. |
+| 12 Dec 2026 | AUTH-02 | `Feature3/google-oauth-authentication` | Hardened OAuth launch URL validation, extracted callback parsing and added focused Google OAuth launch/callback/exchange tests. PR #22: all three GitHub Actions workflows passed — BullionIQ CI #48785479433, daily market analysis #48785479593 and frontend CI #48785479506. PR #22 squash-merged as `5a525f4d4e5eb29e20c9dd9090828e0c5ccd4390`. | Code + automated CI verified and merged. External acceptance remains pending: Google credentials, exact registered TriSend callback, BullionIQ redirect allow-list, deployed frontend origin/CORS and real Google sign-in. Not production-accepted yet. |
 
 ## 8. Current next feature
 
-**Current feature:** AUTH-02 — Google sign-in through TriSend OAuth. Branch: `Feature3/google-oauth-authentication`. AUTH-01 is merged with automated CI passing; its live email/deployment acceptance remains pending and must be completed before production acceptance.
+**Current feature:** AUTH-03 — Microsoft sign-in through TriSend OAuth. Branch: `Feature4/microsoft-oauth-authentication`. AUTH-02 is merged with automated CI passing; its live Google-provider acceptance remains pending and must be completed before production acceptance.
 
-**Current overall status:** AUTH-01 code is merged. AUTH-02 implementation is in progress; CI verification is pending.
+**Current overall status:** AUTH-01 and AUTH-02 code are merged. AUTH-03 implementation and assistant-run verification are in progress.
