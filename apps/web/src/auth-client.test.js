@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildOAuthLoginUrl, exchangeAuthCode, readOAuthCallback, requestEmailOtp, signInWithEmailOtp } from './auth-client.js';
+import { buildOAuthLoginUrl, exchangeAuthCode, logoutAuthSession, readOAuthCallback, requestEmailOtp, signInWithEmailOtp, validateAuthSession } from './auth-client.js';
 
 const okJson = body => ({ ok: true, status: 200, json: async () => body });
 const failedJson = (status, body) => ({ ok: false, status, json: async () => body });
@@ -154,4 +154,77 @@ test('Microsoft OAuth provider denial is surfaced without attempting token excha
   const callback = readOAuthCallback('?error=access_denied');
   assert.equal(callback.authError, 'access_denied');
   assert.equal(callback.authCode, null);
+});
+
+
+test('session validation returns the current user without refreshing a valid access token', async () => {
+  const result = await validateAuthSession('https://auth.example.com/', {
+    accessToken: 'access', refreshToken: 'refresh'
+  }, async (url, options) => {
+    assert.equal(url, 'https://auth.example.com/auth/me');
+    assert.equal(options.headers.Authorization, 'Bearer access');
+    return okJson({ id: 'user-1', email: 'user@example.com' });
+  });
+  assert.equal(result.session.accessToken, 'access');
+  assert.equal(result.user.id, 'user-1');
+});
+
+test('session validation refreshes once after 401 and validates with the rotated access token', async () => {
+  const calls = [];
+  const result = await validateAuthSession('https://auth.example.com', {
+    accessToken: 'expired-access', refreshToken: 'old-refresh'
+  }, async (url, options) => {
+    calls.push({ url, options });
+    if (url.endsWith('/auth/me') && calls.length === 1) return failedJson(401, { message: 'expired' });
+    if (url.endsWith('/auth/refresh')) {
+      assert.deepEqual(JSON.parse(options.body), { refreshToken: 'old-refresh' });
+      return okJson({ accessToken: 'new-access', refreshToken: 'new-refresh' });
+    }
+    assert.equal(options.headers.Authorization, 'Bearer new-access');
+    return okJson({ id: 'user-1', email: 'user@example.com' });
+  });
+  assert.equal(calls.length, 3);
+  assert.equal(result.session.accessToken, 'new-access');
+  assert.equal(result.session.refreshToken, 'new-refresh');
+  assert.equal(result.user.id, 'user-1');
+});
+
+test('session validation rejects failed refresh, incomplete rotation and invalid identity', async () => {
+  const session = { accessToken: 'expired', refreshToken: 'refresh' };
+  await assert.rejects(() => validateAuthSession('https://auth.example.com', session, async url =>
+    url.endsWith('/auth/me') ? failedJson(401, {}) : failedJson(401, { message: 'invalid refresh' })
+  ), /invalid refresh/);
+  await assert.rejects(() => validateAuthSession('https://auth.example.com', session, async url =>
+    url.endsWith('/auth/me') ? failedJson(401, {}) : okJson({ accessToken: 'only-access' })
+  ), /incomplete refreshed session/);
+  await assert.rejects(() => validateAuthSession('https://auth.example.com', { accessToken: 'access' }, async () => okJson({ email: 'missing-id@example.com' })), /invalid user identity/);
+});
+
+test('session validation rejects a final unauthorized response after refresh', async () => {
+  let meCalls = 0;
+  await assert.rejects(() => validateAuthSession('https://auth.example.com', {
+    accessToken: 'expired', refreshToken: 'refresh'
+  }, async url => {
+    if (url.endsWith('/auth/refresh')) return okJson({ accessToken: 'rotated', refreshToken: 'rotated-refresh' });
+    meCalls += 1;
+    return failedJson(401, { message: 'session revoked' });
+  }), /session revoked/);
+  assert.equal(meCalls, 2);
+});
+
+test('logout revokes the current session with its bearer token', async () => {
+  const result = await logoutAuthSession('https://auth.example.com/', { accessToken: 'access' }, async (url, options) => {
+    assert.equal(url, 'https://auth.example.com/auth/logout');
+    assert.equal(options.method, 'POST');
+    assert.equal(options.headers.Authorization, 'Bearer access');
+    return okJson({ message: 'Logged out.' });
+  });
+  assert.equal(result, true);
+});
+
+test('logout reports server failures and safely skips sessions without access tokens', async () => {
+  let calls = 0;
+  assert.equal(await logoutAuthSession('https://auth.example.com', null, async () => { calls += 1; }), false);
+  assert.equal(calls, 0);
+  await assert.rejects(() => logoutAuthSession('https://auth.example.com', { accessToken: 'access' }, async () => failedJson(401, { message: 'invalid token' })), /invalid token/);
 });
