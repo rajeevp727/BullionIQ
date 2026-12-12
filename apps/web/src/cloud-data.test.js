@@ -1,7 +1,7 @@
 import test from 'node:test';
 import { readFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
-import { DEFAULT_USER_DATA, fetchUserData, loadLocalUserData, mergeUserData, normalizeUserData, saveLocalUserData, saveUserData } from './cloud-data.js';
+import { DEFAULT_USER_DATA, fetchUserData, loadLocalUserData, mergeUserData, normalizeUserData, saveAccountUserData, saveLocalUserData, saveUserData } from './cloud-data.js';
 
 const purchase = (id, date = '2026-11-01') => ({ id, date, metal: 'gold', weightGrams: 1, totalPaid: 100 });
 
