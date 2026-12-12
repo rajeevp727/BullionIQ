@@ -48,7 +48,7 @@ test('builds finite chart coordinates and a stable SVG path', () => {
   ]);
   assert.equal(points.length, 3);
   assert.ok(points.every(point => Number.isFinite(point.x) && Number.isFinite(point.y)));
-  assert.equal(buildChartPath(points), 'M 18.00 162.00 L 622.00 18.00 L 924.00 90.00'.replace('924.00', '320.00'));
+  assert.equal(buildChartPath(points), 'M 18.00 162.00 L 320.00 18.00 L 622.00 90.00');
 });
 
 test('flat prices stay centered and fewer than two points have no path', () => {
