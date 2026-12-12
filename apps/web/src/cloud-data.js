@@ -34,26 +34,26 @@ export function loadAccountUserData(userId, storage = globalThis.localStorage) {
 // into any subsequent account on the same browser.
 export function migrateLegacyUserDataOnce(userId, storage = globalThis.localStorage) {
   if (!userId || !storage) return structuredClone(DEFAULT_USER_DATA);
-  try {
-    const migratedTo = storage.getItem(LEGACY_MIGRATION_KEY);
-    if (migratedTo) return loadAccountUserData(userId, storage);
-
-    const legacy = loadLocalUserData(storage);
-    const hasLegacyData = legacy.purchases.length > 0 ||
-      Boolean(legacy.profile.name || legacy.profile.dob) ||
-      legacy.targets.gold !== 2 || legacy.targets.silver !== 200;
-
-    if (storage.getItem(accountStorageKey(userId))) {
-      storage.setItem(LEGACY_MIGRATION_KEY, userId);
-      return loadAccountUserData(userId, storage);
-    }
-    storage.setItem(accountStorageKey(userId), JSON.stringify(legacy));
-    if (legacy.targets.gold !== 2 || legacy.targets.silver !== 200) setPendingTargets(userId, true, storage);
-    storage.setItem(LEGACY_MIGRATION_KEY, userId);
-    return hasLegacyData ? legacy : loadAccountUserData(userId, storage);
-  } catch {
-    return structuredClone(DEFAULT_USER_DATA);
-  }
+  const migratedTo = storage.getItem(LEGACY_MIGRATION_KEY);
+  if (migratedTo && migratedTo !== userId) return loadAccountUserData(userId, storage);
+  const raw = storage.getItem(accountStorageKey(userId));
+  const existing = raw ? normalizeUserData(JSON.parse(raw)) : structuredClone(DEFAULT_USER_DATA);
+  if (migratedTo) return existing;
+  const legacy = loadLocalUserData(storage);
+  const records = new Map(legacy.purchases.map(p => [p.id,p]));
+  for (const p of existing.purchases) records.set(p.id,p);
+  if (records.size > 5000) throw new Error('Legacy migration exceeds purchase limit.');
+  const next = { ...(raw ? existing : legacy), purchases: [...records.values()] };
+  // Reserve ownership before writing, so a failed migration cannot leak to another account.
+  const reservationKey = LEGACY_MIGRATION_KEY + ':owner';
+  const owner = storage.getItem(reservationKey);
+  if (owner && owner !== userId) return existing;
+  storage.setItem(reservationKey,userId);
+  recordPendingPurchases(userId,existing.purchases,next.purchases,storage);
+  if (!raw && (legacy.targets.gold !== 2 || legacy.targets.silver !== 200)) setPendingTargets(userId,true,storage);
+  storage.setItem(accountStorageKey(userId),JSON.stringify(next));
+  storage.setItem(LEGACY_MIGRATION_KEY,userId);
+  return next;
 }
 
 export function normalizeUserData(value = {}) {
