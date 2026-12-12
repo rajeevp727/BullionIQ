@@ -132,3 +132,34 @@ test('buildReport calculates silver BUY independently of gold price movement', a
   assert.equal(report.silver.metal, 'silver');
   assert.equal(report.gold.metal, 'gold');
 });
+
+
+test('both metals suppress BUY with nine or fewer valid observations', () => {
+  for (const metal of ['gold', 'silver']) {
+    const rows = Array.from({ length: 9 }, (_, i) => ({
+      id: `${metal}-short-${i}`,
+      date: new Date(Date.UTC(2026, 10, 1 + i)).toISOString().slice(0, 10),
+      metal,
+      priceInrPerGram: 10000 - i * 100
+    }));
+    const result = analyseMetal(metal, rows, rows.at(-1).date);
+    assert.equal(result.signal, 'WAIT');
+    assert.equal(result.status, 'INSUFFICIENT_HISTORY');
+    assert.ok(result.reasons.some(reason => reason.includes('Fewer than 10 observations')));
+  }
+});
+
+test('ten valid observations clear the insufficient-history status without forcing BUY', () => {
+  for (const metal of ['gold', 'silver']) {
+    const rows = Array.from({ length: 10 }, (_, i) => ({
+      id: `${metal}-threshold-${i}`,
+      date: new Date(Date.UTC(2026, 10, 1 + i)).toISOString().slice(0, 10),
+      metal,
+      priceInrPerGram: 10000
+    }));
+    const result = analyseMetal(metal, rows, rows.at(-1).date);
+    assert.equal(result.status, 'OK');
+    assert.equal(result.signal, 'WAIT');
+    assert.equal(result.observationCount, 10);
+  }
+});
