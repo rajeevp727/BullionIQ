@@ -87,7 +87,7 @@ For every feature:
 | MKT-03 | Independent gold BUY/WAIT signal | Implemented — verification pending | Gold signal calculated independently with explainable reasons |
 | MKT-04 | Independent silver BUY/WAIT signal | Implemented — verification pending | Silver signal calculated independently with explainable reasons |
 | MKT-05 | Insufficient-history safeguard | Verified complete | BUY suppressed when fewer than required observations exist |
-| MKT-06 | Stale-data safeguard | Implemented — verification pending | BUY suppressed when latest observation is stale |
+| MKT-06 | Stale-data safeguard | In progress | BUY suppressed when latest observation is stale |
 | MKT-07 | Missing/invalid market data handling | Implemented — verification pending | No fabricated fallback prices or false BUY signal |
 | MKT-08 | Historical price charts | Implemented — verification pending | Charts use stored observations; insufficient data has a clear empty state |
 | MKT-09 | Data source and freshness labels | Implemented — verification pending | Source, observation date and freshness are visible |
@@ -195,6 +195,9 @@ Unless explicitly approved as a scope change:
 ## Operational blocker
 
 Main daily workflow [48951675014](https://github.com/rajeevp727/BullionIQ/actions/runs/48951675014): collection succeeded, but artifact upload failed because neither expected market data file was found at the workflow path; persistence was skipped. Investigate worker output path before proceeding; do not bypass backup.
+
+
+| 12 Dec 2026 | MKT-06 | `Feature14/stale-data-safeguard` | Added tests proving stale observations suppress otherwise qualifying gold and silver BUY signals, and the freshness boundary is exactly four days eligible versus five days stale. CI pending. | Implementation in progress; automated verification pending. |
 
 ## 8. Current next feature
 
