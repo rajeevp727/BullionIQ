@@ -1,0 +1,54 @@
+{
+  "asOfDate": "2026-12-12",
+  "generatedAt": "2026-12-12T08:33:50.786Z",
+  "source": "IBJA benchmark rates via India API",
+  "sourceUrl": "https://ibjarates.com/",
+  "gold": {
+    "metal": "gold",
+    "signal": "BUY",
+    "status": "OK",
+    "asOf": "2026-12-11",
+    "priceInrPerGram": 12724.1,
+    "observationCount": 22,
+    "previousObservation": 12915.7,
+    "average7d": 12806.457142857142,
+    "average30d": 12884.427272727275,
+    "average90d": 12884.427272727275,
+    "currentMonthAverage": 12740.622222222224,
+    "previousMonthAverage": 12983.984615384617,
+    "low30d": 12103.8,
+    "high30d": 14060.3,
+    "drawdownFrom30dHighPct": -9.503353413511796,
+    "score": 2,
+    "reasons": [
+      "Down 1.48% versus the previous observation.",
+      "Price is at least 3% below its 30-observation high."
+    ],
+    "methodology": "Rule-based indicator, not a guarantee or personalised financial advice."
+  },
+  "silver": {
+    "metal": "silver",
+    "signal": "BUY",
+    "status": "OK",
+    "asOf": "2026-12-11",
+    "priceInrPerGram": 152.97,
+    "observationCount": 22,
+    "previousObservation": 157.41,
+    "average7d": 155.94285714285712,
+    "average30d": 159.43954545454545,
+    "average90d": 159.43954545454545,
+    "currentMonthAverage": 155.22333333333333,
+    "previousMonthAverage": 162.35846153846154,
+    "low30d": 142.95,
+    "high30d": 185.9,
+    "drawdownFrom30dHighPct": -17.713824636901563,
+    "score": 4,
+    "reasons": [
+      "Down 2.82% versus the previous observation.",
+      "Price is at least 1.5% below its 30-observation average.",
+      "Price is at least 3% below its 30-observation high.",
+      "Short-term average is running below the 30-observation average."
+    ],
+    "methodology": "Rule-based indicator, not a guarantee or personalised financial advice."
+  }
+}
