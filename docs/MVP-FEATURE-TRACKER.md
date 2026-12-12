@@ -89,7 +89,7 @@ For every feature:
 | MKT-05 | Insufficient-history safeguard | Verified complete | BUY suppressed when fewer than required observations exist |
 | MKT-06 | Stale-data safeguard | Implemented — verification pending | BUY suppressed when latest observation is stale |
 | MKT-07 | Missing/invalid market data handling | Implemented — verification pending | No fabricated fallback prices or false BUY signal |
-| MKT-08 | Historical price charts | Implemented — verification pending | Charts use stored observations; insufficient data has a clear empty state |
+| MKT-08 | Historical price charts | In progress | Charts use stored observations; insufficient data has a clear empty state |
 | MKT-09 | Data source and freshness labels | Implemented — verification pending | Source, observation date and freshness are visible |
 
 ### C. Market history collection and operations
@@ -203,6 +203,9 @@ Main daily workflow [48951675014](https://github.com/rajeevp727/BullionIQ/action
 
 | 12 Dec 2026 | MKT-07 | `Feature15/missing-invalid-market-data` | Added tests proving missing, zero, negative, NaN and infinite prices are excluded and never produce BUY; valid but insufficient remaining observations stay WAIT/INSUFFICIENT_HISTORY. Added tests that future-dated observations are excluded from an as-of report. CI pending. | Implementation in progress; automated verification pending. |
 | 12 Dec 2026 | MKT-07 | `Feature15/missing-invalid-market-data` | Added tests proving missing, zero, negative, NaN and infinite prices are excluded for both metals; invalid-only input returns WAIT/NO_DATA, insufficient valid rows remain WAIT, and future-dated observations are excluded. First CI run exposed a test fixture whose valid rows were stale; corrected dates to keep the partial history fresh. Latest PR #35 CI: worker/web tests and builds passed, frontend CI passed, daily workflow passed, and .NET 10 restore/build/API tests passed. PR #35 squash-merged as `ab40d04308e0420c5c531a3677b176fc1d7f1b08`. | Automated verification passed and merged. |
+
+
+| 12 Dec 2026 | MKT-08 | `Feature16/historical-price-charts` | Replaced the historical-analysis placeholder with separate responsive gold and silver SVG charts. Added deterministic date-window filtering for 7D/30D/90D/1Y, as-of/future-date filtering, valid positive price filtering, per-day deduplication and stable chart coordinate/path generation. Added tests for range boundaries, sort order, invalid/future/cross-metal rows, deduplication, flat prices and sparse data. CI pending. | Implementation in progress; automated verification pending. Charts remain empty rather than inventing points when fewer than two verified observations exist. |
 
 ## 8. Current next feature
 
