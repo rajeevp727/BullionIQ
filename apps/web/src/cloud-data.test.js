@@ -202,3 +202,20 @@ test('legacy target migration marks edits pending and preserves existing account
  saveAccountUserData('a',DEFAULT_USER_DATA,existing);
  assert.deepEqual(migrateLegacyUserDataOnce('a',existing).targets,DEFAULT_USER_DATA.targets);
 });
+
+test('pending purchase deletion survives failed save and preserves unrelated remote purchases',async()=>{
+ const {recordPurchaseDeletions,loadDeletedPurchaseIds,acknowledgePurchaseDeletions}=await import('./cloud-data.js');
+ const storage=memoryStorage();
+ const a={id:'deleted',metal:'gold',date:'2026-12-01',weightGrams:1,totalPaid:10000};
+ const b={...a,id:'other'};
+ recordPurchaseDeletions('a',[a],[],storage);
+ const remote={...DEFAULT_USER_DATA,purchases:[a,b]};
+ const merged=mergeUserData(remote,DEFAULT_USER_DATA,{deletedPurchaseIds:loadDeletedPurchaseIds('a',storage)});
+ assert.deepEqual(merged.purchases,[b]);
+ await assert.rejects(saveUserData('https://api.example','token',merged,async()=>({ok:false,json:async()=>({message:'Unavailable'})})),/Unavailable/);
+ assert.deepEqual(loadDeletedPurchaseIds('a',storage),['deleted']);
+ assert.deepEqual(loadDeletedPurchaseIds('b',storage),[]);
+ recordPurchaseDeletions('a',[b],[],storage);
+ acknowledgePurchaseDeletions('a',['deleted'],storage);
+ assert.deepEqual(loadDeletedPurchaseIds('a',storage),['other']);
+});
