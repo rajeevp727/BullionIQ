@@ -219,3 +219,20 @@ test('pending purchase deletion survives failed save and preserves unrelated rem
  acknowledgePurchaseDeletions('a',['deleted'],storage);
  assert.deepEqual(loadDeletedPurchaseIds('a',storage),['other']);
 });
+
+test('account sync queue serializes writes, isolates accounts and recovers after failure',async()=>{
+ const {createAccountSyncQueue}=await import('./cloud-data.js');
+ const enqueue=createAccountSyncQueue();
+ const events=[];
+ let release;
+ const gate=new Promise(resolve=>{release=resolve;});
+ const first=enqueue('a',async()=>{events.push('first-start');await gate;events.push('first-end');throw new Error('offline');});
+ const failure=assert.rejects(first,/offline/);
+ const second=enqueue('a',async()=>{events.push('second');return 42;});
+ await enqueue('b',async()=>{events.push('other-account');});
+ assert.deepEqual(events,['first-start','other-account']);
+ release();
+ await failure;
+ assert.equal(await second,42);
+ assert.deepEqual(events,['first-start','other-account','first-end','second']);
+});
