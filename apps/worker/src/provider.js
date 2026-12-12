@@ -4,7 +4,11 @@ async function getJson(url) {
   const headers = { accept: 'application/json' };
   if (process.env.BULLION_API_KEY) headers.authorization = `Bearer ${process.env.BULLION_API_KEY}`;
   const response = await fetch(url, { headers, signal: AbortSignal.timeout(15000) });
-  if (!response.ok) throw new Error(`Bullion provider returned HTTP ${response.status}`);
+  if (!response.ok) {
+    const error = new Error(`Bullion provider returned HTTP ${response.status}`);
+    error.status = response.status;
+    throw error;
+  }
   const payload = await response.json();
   if (!payload || !Object.prototype.hasOwnProperty.call(payload, 'data')) {
     throw new Error('Bullion provider response did not contain a data envelope');

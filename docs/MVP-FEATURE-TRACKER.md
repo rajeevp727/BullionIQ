@@ -220,6 +220,8 @@ Main daily workflow [48951675014](https://github.com/rajeevp727/BullionIQ/action
 
 | 12 Dec 2026 | DATA-02 | `Feature20/daily-scheduled-collection` | PR #40 merged as `4a54c9a4ba2fa706b91e4650e94fc0f2f93241fa`; CI runs 48960035575, 48960035518, 48960035526 passed. Daily schedule 08:00 IST. | Automated configuration verification passed; actual scheduled execution pending. |
 
+| 12 Dec 2026 | DATA-03 | `Feature21/idempotent-market-data-persistence` | PR #41 merged as `7fd0d8f15c2a965ba9074051fb369269802c3c2a`; CI runs 48960584676, 48960584684, 48960584661 passed. | Automated verification passed. |
+
 ## 8. Current next feature
 
-**Current feature:** DATA-03 — Idempotent market data persistence. Branch: `Feature21/idempotent-market-data-persistence`, PR #41. Positive repeated import, update and empty import tests; negative corrupted JSON, invalid incoming rows and non-array store tests added. Previous CI passed before validation changes; latest CI pending. Do not start DATA-04 until merge confirmed.
+**Current feature:** DATA-04 — Provider retry and failure handling. Branch: `Feature22/provider-retry-handling`. Owner notified. HTTP status propagation fixed; integration tests cover permanent 401 and transient 503. Existing retry unit tests cover bounded retries, 400, 408, 429, 500 and 503. Latest CI pending.

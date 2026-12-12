@@ -107,3 +107,20 @@ test('historical import fails visibly if either metal lacks usable history', asy
   t.mock.method(globalThis, 'fetch', async url => ({ ok: true, json: async () => ({ data: url.searchParams.get('metal') === 'gold' ? [{ date: '2026-10-02', priceInrPerGram: 100 }] : [] }) }));
   await assert.rejects(fetchHistory({ startDate: '2026-10-02', endDate: '2026-10-04' }), /no usable silver/);
 });
+
+test('provider permanent HTTP errors are not retried; transient errors recover', async t => {
+  const {withRetry} = await import('../src/retry.js');
+  let calls = 0;
+  let status = 401;
+  t.mock.method(globalThis,'fetch',async () => {
+    calls++;
+    if (status === 401 || calls === 1) return {ok:false,status};
+    return {ok:true,json:async()=>({data:[{date:'2026-10-02',priceInrPerGram:100}]})};
+  });
+  const run = () => withRetry(()=>fetchHistory({startDate:'2026-10-02',endDate:'2026-10-02'}),{attempts:3,sleep:async()=>{}});
+  await assert.rejects(run(),/failed after 1 attempt.*401/);
+  assert.equal(calls,1);
+  calls=0; status=503;
+  assert.equal((await run()).length,2);
+  assert.equal(calls,3);
+});
