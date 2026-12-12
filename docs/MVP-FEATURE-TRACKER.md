@@ -85,7 +85,7 @@ For every feature:
 | MKT-01 | Gold 24K/999 benchmark | Implemented — external acceptance pending | Validated INR/gram observation, source and observation date are shown |
 | MKT-02 | Silver 999 benchmark | Implemented — external acceptance pending | Validated INR/gram observation, source and observation date are shown |
 | MKT-03 | Independent gold BUY/WAIT signal | Implemented — verification pending | Gold signal calculated independently with explainable reasons |
-| MKT-04 | Independent silver BUY/WAIT signal | In progress | Silver signal calculated independently with explainable reasons |
+| MKT-04 | Independent silver BUY/WAIT signal | Implemented — verification pending | Silver signal calculated independently with explainable reasons |
 | MKT-05 | Insufficient-history safeguard | Implemented — verification pending | BUY suppressed when fewer than required observations exist |
 | MKT-06 | Stale-data safeguard | Implemented — verification pending | BUY suppressed when latest observation is stale |
 | MKT-07 | Missing/invalid market data handling | Implemented — verification pending | No fabricated fallback prices or false BUY signal |
@@ -185,6 +185,7 @@ Unless explicitly approved as a scope change:
 
 
 | 12 Dec 2026 | MKT-04 | `Feature11/silver-buy-wait-signal` | Added deterministic acceptance tests for discount-driven silver BUY with explainable reasons, isolation from extreme gold observations, and report-level independent gold/silver calculations. CI pending. | Implementation in progress; automated verification pending. Signal quality remains rule-based and current provider freshness is an external acceptance item. |
+| 12 Dec 2026 | MKT-04 | `Feature11/silver-buy-wait-signal` | Added deterministic acceptance tests for silver discount BUY with explainable reasons, isolation from extreme gold observations, and independent report composition. PR #30: daily analysis workflow passed, frontend CI passed, and main CI passed including .NET 10 restore/build/API tests. PR #30 squash-merged as `57eb5a9ada5d72d543fdcc40cd6ef3dbd07f6e5d`. | Automated code verification passed and merged. Rule-based signal is not a guaranteed forecast; current source freshness remains external acceptance. |
 
 ## 8. Current next feature
 
