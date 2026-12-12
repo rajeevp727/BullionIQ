@@ -77,3 +77,48 @@ export async function signInWithEmailOtp(apiBase, { email, appId, otp }, fetchIm
 
   return exchangeAuthCode(base, verification.authCode, fetchImpl);
 }
+
+
+export async function validateAuthSession(apiBase, session, fetchImpl = fetch) {
+  const base = requireApiBase(apiBase);
+  if (!session?.accessToken) throw new Error('An access token is required to validate the session.');
+
+  let activeSession = session;
+  let response = await fetchImpl(base + '/auth/me', {
+    headers: { Authorization: 'Bearer ' + activeSession.accessToken }
+  });
+
+  if (response.status === 401 && activeSession.refreshToken) {
+    const refreshResponse = await fetchImpl(base + '/auth/refresh', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refreshToken: activeSession.refreshToken })
+    });
+    const refreshed = await readResponseBody(refreshResponse);
+    if (!refreshResponse.ok) throw responseError(refreshed, 'Your session has expired. Please sign in again.');
+    if (!refreshed.accessToken || !refreshed.refreshToken) {
+      throw new Error('TriSend returned an incomplete refreshed session.');
+    }
+    activeSession = refreshed;
+    response = await fetchImpl(base + '/auth/me', {
+      headers: { Authorization: 'Bearer ' + activeSession.accessToken }
+    });
+  }
+
+  const user = await readResponseBody(response);
+  if (!response.ok) throw responseError(user, 'TriSend could not verify this session. Please sign in again.');
+  if (!user.id) throw new Error('TriSend returned an invalid user identity.');
+  return { session: activeSession, user };
+}
+
+export async function logoutAuthSession(apiBase, session, fetchImpl = fetch) {
+  if (!session?.accessToken) return false;
+  const base = requireApiBase(apiBase);
+  const response = await fetchImpl(base + '/auth/logout', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + session.accessToken }
+  });
+  const body = await readResponseBody(response);
+  if (!response.ok) throw responseError(body, 'TriSend could not revoke this session.');
+  return true;
+}
