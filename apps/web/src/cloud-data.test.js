@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { readFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import { DEFAULT_USER_DATA, fetchUserData, loadLocalUserData, mergeUserData, normalizeUserData, saveLocalUserData, saveUserData } from './cloud-data.js';
 
@@ -92,4 +93,32 @@ test('cloud merge uses only the selected account local records', async () => {
 
   assert.deepEqual(userB.purchases.map(x => x.id).sort(), ['b-cloud', 'b-local']);
   assert.equal(userB.purchases.some(x => x.id.startsWith('a-')), false);
+});
+
+
+test('normalized and persisted browser user data never contains auth tokens', () => {
+  const storage = memoryStorage();
+  const sensitiveInput = {
+    ...DEFAULT_USER_DATA,
+    accessToken: 'access-secret',
+    refreshToken: 'refresh-secret',
+    profile: { name: 'Raja', dob: '' },
+    purchases: [accountPurchase('safe-purchase')]
+  };
+  const normalized = normalizeUserData(sensitiveInput);
+  assert.equal('accessToken' in normalized, false);
+  assert.equal('refreshToken' in normalized, false);
+
+  saveAccountUserData('user-a', sensitiveInput, storage);
+  const persisted = [...storage.values.values()].join('\n');
+  assert.equal(persisted.includes('access-secret'), false);
+  assert.equal(persisted.includes('refresh-secret'), false);
+  assert.equal(loadLocalUserData(storage).profile.name, '');
+});
+
+test('auth session stays in React component memory and OAuth callback query is cleaned', async () => {
+  const source = await readFile(new URL('./App.jsx', import.meta.url), 'utf8');
+  assert.match(source, /const \[authSession, setAuthSession\] = useState\(null\)/);
+  assert.match(source, /window\.history\.replaceState/);
+  assert.doesNotMatch(source, /localStorage|sessionStorage/);
 });
