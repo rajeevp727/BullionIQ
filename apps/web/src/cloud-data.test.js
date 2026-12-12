@@ -170,3 +170,17 @@ test('invalid monthly targets fall back independently',()=>{
  assert.deepEqual(normalizeUserData({targets:{gold:value,silver:300}}).targets,{gold:2,silver:300});
  }
 });
+
+test('pending target reset survives failed cloud save and remains account scoped',async()=>{
+ const {hasPendingTargets,setPendingTargets,loadAccountUserData}=await import('./cloud-data.js');
+ const storage=memoryStorage();
+ const remote={...DEFAULT_USER_DATA,targets:{gold:5,silver:500}};
+ saveAccountUserData('a',DEFAULT_USER_DATA,storage);
+ setPendingTargets('a',true,storage);
+ await assert.rejects(saveUserData('https://api.example','token',DEFAULT_USER_DATA,async()=>({ok:false,json:async()=>({message:'Unavailable'})})),/Unavailable/);
+ assert.equal(hasPendingTargets('a',storage),true);
+ assert.equal(hasPendingTargets('b',storage),false);
+ assert.deepEqual(mergeUserData(remote,loadAccountUserData('a',storage),{pendingTargets:hasPendingTargets('a',storage)}).targets,DEFAULT_USER_DATA.targets);
+ setPendingTargets('a',false,storage);
+ assert.deepEqual(mergeUserData(remote,loadAccountUserData('a',storage),{pendingTargets:hasPendingTargets('a',storage)}).targets,remote.targets);
+});
