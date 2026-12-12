@@ -237,3 +237,5 @@ Main daily workflow [48951675014](https://github.com/rajeevp727/BullionIQ/action
 USER-04 — Silver purchase tracking certification in progress. Live connector acceptance deferred by owner.
 
 PR #46 merged; corrective PR #47 merged as `7449f04fba297b4344c8724f4f0a82d267333131` after CI runs 48976240729, 48976240653, 48976240650 passed. Owner waived browser testing; not recorded as passed. USER-04 silver-specific automated lifecycle and boundary coverage added; CI pending.
+
+PR #48 merged as `40a06f2a15e3ec90a713b145506e3d7f9d44912c`; CI 48977206329, 48977206283, 48977206287 passed. USER-05 Feature28 migration preserves existing records, deduplicates IDs, reserves ownership before writes and adds failure recovery tests. CI pending.
