@@ -335,3 +335,21 @@ test('failed migration reserves ownership and can retry',async()=>{
  storage.setItem=write;
  assert.equal(migrateLegacyUserDataOnce('a',storage).purchases.length,1);
 });
+
+test('account transition guards clear previous data and reject stale authentication',async()=>{
+ const source=await readFile(new URL('./App.jsx',import.meta.url),'utf8');
+ assert.match(source,/const attempt = \+\+authAttemptRef.current/);
+ assert.match(source,/if \(attempt !== authAttemptRef.current\) return;\s*setUserData\(DEFAULT_USER_DATA\)/);
+ assert.match(source,/async function signOut\(\) \{\s*\+\+authAttemptRef.current/);
+ assert.equal((source.match(/if \(activeSessionRef.current !== session\) return;/g)||[]).length,2);
+});
+test('account storage isolates identical purchase IDs and profile data',async()=>{
+ const {loadAccountUserData}=await import('./cloud-data.js');
+ const storage=memoryStorage();
+ saveAccountUserData('a',{...DEFAULT_USER_DATA,profile:{name:'A'},purchases:[purchase('same')]},storage);
+ saveAccountUserData('b',{...DEFAULT_USER_DATA,profile:{name:'B'},purchases:[{...purchase('same'),weightGrams:3}]},storage);
+ assert.equal(loadAccountUserData('a',storage).purchases[0].weightGrams,1);
+ assert.equal(loadAccountUserData('b',storage).purchases[0].weightGrams,3);
+ assert.equal(loadAccountUserData('a',storage).profile.name,'A');
+ assert.deepEqual(loadAccountUserData('unknown',storage),DEFAULT_USER_DATA);
+});

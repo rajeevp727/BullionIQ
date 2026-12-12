@@ -108,6 +108,7 @@ export default function App() {
   const [userData, setUserData] = useState(() => loadLocalUserData());
   const [syncError, setSyncError] = useState('');
   const activeSessionRef = useRef(null);
+  const authAttemptRef = useRef(0);
   const dataApiUrl = (import.meta.env.VITE_BULLIONIQ_DATA_API_URL || '').replace(/\/$/, '');
   async function syncUserData(session) {
     if (!session?.accessToken || !session?.user?.id) return;
@@ -117,7 +118,10 @@ export default function App() {
     const publishData = data => { if (activeSessionRef.current === session) setUserData(data); };
     const publishError = error => { if (activeSessionRef.current === session) setSyncError(error); };
     return enqueueAccountSync(userId, async () => {
-    const accountLocal = migrateLegacyUserDataOnce(userId);
+    if (activeSessionRef.current !== session) return;
+    let accountLocal;
+    try { accountLocal = migrateLegacyUserDataOnce(userId); }
+    catch (error) { publishError(error.message); return; }
     publishData(accountLocal);
     if (!dataApiUrl) {
       publishError('Cloud sync API is not configured. This account remains on this device.');
@@ -141,6 +145,7 @@ export default function App() {
     const publishData = data => { if (activeSessionRef.current === session) setUserData(data); };
     const publishError = error => { if (activeSessionRef.current === session) setSyncError(error); };
     const operation = async () => {
+    if (activeSessionRef.current !== session) return;
     const current = userId ? loadAccountUserData(userId) : loadLocalUserData();
     if (patch.purchaseOperation) {
       const { purchaseOperation, ...rest } = patch;
@@ -177,19 +182,25 @@ export default function App() {
   const rawTrisendBase = import.meta.env.VITE_TRISEND_API_URL || '';
   const trisendBase = rawTrisendBase.endsWith('/') ? rawTrisendBase.slice(0, -1) : rawTrisendBase;
   async function loadAuthSession(session) {
+    const attempt = ++authAttemptRef.current;
     if (!trisendBase || !session?.accessToken) { setAuthUser(null); return; }
     try {
       const { session: activeSession, user } = await validateAuthSession(trisendBase, session);
+      if (attempt !== authAttemptRef.current) return;
+      setUserData(DEFAULT_USER_DATA); setSyncError(''); setPanel('');
       activeSessionRef.current = activeSession;
       setAuthSession(activeSession); setAuthUser(user);
       await syncUserData(activeSession);
     } catch (error) {
+      if (attempt !== authAttemptRef.current) return;
+      setUserData(DEFAULT_USER_DATA); setPanel('');
       activeSessionRef.current = null;
       setAuthUser(null); setAuthSession(null);
       throw error;
     }
   }
   async function signOut() {
+    ++authAttemptRef.current;
     const session = authSession;
     activeSessionRef.current = null;
     setAuthUser(null); setAuthSession(null); setUserData(DEFAULT_USER_DATA);
