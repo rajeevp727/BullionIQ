@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, Download, Plus, Trash2 } from 'lucide-react';
+import { ArrowLeft, Download, Plus, Trash2, Pencil } from 'lucide-react';
 import { getMonthlyProgress, loadPurchases, savePurchases, toPurchaseCsv, validatePurchase } from './purchase-ledger.js';
 import { compareInvoiceToBenchmark } from './invoice-benchmark.js';
 
@@ -15,6 +15,8 @@ export default function PurchaseTracker({ onClose, userData, onUserDataChange, s
   const [form, setForm] = useState({ date: today(), metal: 'gold', purity: '999', weightGrams: '', ratePerGram: '', gstPercent: '3', makingCharges: '0', jeweller: '', notes: '' });
   const [error, setError] = useState('');
   const [showForm, setShowForm] = useState(false);
+  const [editingId, setEditingId] = useState(null);
+  function editPurchase(record) { setEditingId(record.id); setForm({...record}); setError(''); setShowForm(true); }
   const totals = useMemo(() => purchases.reduce((a, p) => ({ spend: a.spend + p.totalPaid, gold: a.gold + (p.metal === 'gold' ? p.weightGrams : 0), silver: a.silver + (p.metal === 'silver' ? p.weightGrams : 0) }), { spend: 0, gold: 0, silver: 0 }), [purchases]);
   const monthly = getMonthlyProgress(purchases, currentMonth(), userData?.targets || { gold: 2, silver: 200 });
   const update = (field, value) => setForm(previous => ({ ...previous, [field]: value }));
@@ -22,11 +24,11 @@ export default function PurchaseTracker({ onClose, userData, onUserDataChange, s
   function addPurchase(event) {
     event.preventDefault();
     try {
-      const record = validatePurchase(form);
-      const next = [record, ...purchases].sort((a, b) => b.date.localeCompare(a.date));
+      const record = validatePurchase({...form, id: editingId || undefined});
+      const next = [record, ...purchases.filter(p => p.id !== editingId)].sort((a, b) => b.date.localeCompare(a.date));
       if (!isSignedIn) savePurchases(next); setPurchases(next); onUserDataChange?.({ purchases: next })?.catch?.(e => setError(e.message + ' Your local copy is preserved.'));
       setForm({ date: today(), metal: 'gold', purity: '999', weightGrams: '', ratePerGram: '', gstPercent: '3', makingCharges: '0', jeweller: '', notes: '' });
-      setError(''); setShowForm(false);
+      setError(''); setShowForm(false); setEditingId(null);
     } catch (e) { setError(e.message); }
   }
   function removePurchase(id) {
@@ -47,7 +49,7 @@ export default function PurchaseTracker({ onClose, userData, onUserDataChange, s
     <div className="purchase-summary"><article><span>Total recorded spend</span><strong>{inr(totals.spend)}</strong></article><article><span>Total gold accumulated</span><strong>{totals.gold.toFixed(2)} g</strong></article><article><span>Total silver accumulated</span><strong>{totals.silver.toFixed(2)} g</strong></article></div>
     <div className="section-heading"><div><div className="eyebrow">MONTHLY TARGETS</div><h2>Accumulation progress</h2></div><span className="asof">{currentMonth()}</span></div>
     <div className="purchase-summary target-summary">{['gold','silver'].map(metal => <article key={metal}><span>{metal === 'gold' ? `Gold · target ${userData?.targets?.gold ?? 2}g` : `Silver · target ${userData?.targets?.silver ?? 200}g`}</span><strong>{monthly[metal].grams} / {monthly[metal].target} g</strong><div className="progress-track"><div style={{ width: Math.min(100, monthly[metal].percent) + '%' }}/></div><small>{monthly[metal].percent.toFixed(1)}% achieved</small></article>)}</div>
-    <div className="section-heading purchase-list-heading"><div><div className="eyebrow">INVOICE HISTORY</div><h2>Recorded purchases ({purchases.length})</h2></div><div className="purchase-actions"><button className="refresh" onClick={exportCsv} disabled={!purchases.length}><Download size={15}/> Export CSV</button><button className="refresh" onClick={()=>setShowForm(v=>!v)}><Plus size={15}/> Add purchase</button></div></div>
+    <div className="section-heading purchase-list-heading"><div><div className="eyebrow">INVOICE HISTORY</div><h2>Recorded purchases ({purchases.length})</h2></div><div className="purchase-actions"><button className="refresh" onClick={exportCsv} disabled={!purchases.length}><Download size={15}/> Export CSV</button><button className="refresh" onClick={()=>{setEditingId(null);setForm({ date: today(), metal: 'gold', purity: '999', weightGrams: '', ratePerGram: '', gstPercent: '3', makingCharges: '0', jeweller: '', notes: '' });setShowForm(true);setError('')}}><Plus size={15}/> Add purchase</button></div></div>
     {showForm && <form className="purchase-form" onSubmit={addPurchase}>
       <label>Date<input type="date" required value={form.date} onChange={e=>update('date',e.target.value)}/></label>
       <label>Metal<select value={form.metal} onChange={e=>update('metal',e.target.value)}><option value="gold">Gold</option><option value="silver">Silver</option></select></label>
@@ -58,10 +60,10 @@ export default function PurchaseTracker({ onClose, userData, onUserDataChange, s
       <label>Making charges (₹)<input type="number" min="0" step="0.01" value={form.makingCharges} onChange={e=>update('makingCharges',e.target.value)}/></label>
       <label>Jeweller (optional)<input maxLength="100" value={form.jeweller} onChange={e=>update('jeweller',e.target.value)}/></label>
       <label className="wide-field">Notes (optional)<textarea maxLength="500" value={form.notes} onChange={e=>update('notes',e.target.value)}/></label>
-      <div className="purchase-form-actions"><button type="button" className="text-button" onClick={()=>{setShowForm(false);setError('')}}>Cancel</button><button className="primary-button">Save purchase</button></div>
+      <div className="purchase-form-actions"><button type="button" className="text-button" onClick={()=>{setShowForm(false);setEditingId(null);setError('')}}>Cancel</button><button className="primary-button">{editingId ? 'Update purchase' : 'Save purchase'}</button></div>
     </form>}
     {error && <p className="integration-note" role="alert">{error}</p>}
-    {!purchases.length ? <div className="empty-chart"><strong>No purchases recorded yet</strong><p>Add your first gold or silver purchase to see landed cost and monthly progress.</p></div> : <div className="purchase-table-wrap"><table className="purchase-table"><thead><tr><th>Date / jeweller</th><th>Metal</th><th>Weight</th><th>Invoice total</th><th>Landed / g</th><th>Vs IBJA benchmark</th><th></th></tr></thead><tbody>{purchases.map(p=>{ const benchmarkData = marketReport?.[p.metal]; const reference = benchmarkData?.status === 'OK' ? benchmarkData.priceInrPerGram : null; let comparison = null; try { comparison = compareInvoiceToBenchmark({ metal: p.metal, purity: p.purity, benchmarkRatePerGram: reference, landedRatePerGram: p.landedRatePerGram }); } catch { comparison = null; } return <tr key={p.id}><td>{p.date}<small>{p.jeweller || '—'}</small></td><td>{p.metal} · {p.purity}</td><td>{p.weightGrams} g</td><td>{inr(p.totalPaid)}<small>GST {inr(p.gstAmount)} · Making {inr(p.makingCharges)}</small></td><td>{inr(p.landedRatePerGram)}</td><td>{comparison ? <><strong>{comparison.assessment}</strong><small>{inr(Math.abs(comparison.differencePerGram))}/g {comparison.differencePerGram >= 0 ? 'above' : 'below'} · {comparison.premiumPercent.toFixed(2)}% · purity-adjusted</small><small>IBJA {benchmarkData.asOf || marketReport.asOfDate}</small></> : <span className="muted">No verified benchmark</span>}</td><td><button className="delete-purchase" aria-label={'Delete purchase on '+p.date} onClick={()=>removePurchase(p.id)}><Trash2 size={15}/></button></td></tr>; })}</tbody></table></div>}
+    {!purchases.length ? <div className="empty-chart"><strong>No purchases recorded yet</strong><p>Add your first gold or silver purchase to see landed cost and monthly progress.</p></div> : <div className="purchase-table-wrap"><table className="purchase-table"><thead><tr><th>Date / jeweller</th><th>Metal</th><th>Weight</th><th>Invoice total</th><th>Landed / g</th><th>Vs IBJA benchmark</th><th></th></tr></thead><tbody>{purchases.map(p=>{ const benchmarkData = marketReport?.[p.metal]; const reference = benchmarkData?.status === 'OK' ? benchmarkData.priceInrPerGram : null; let comparison = null; try { comparison = compareInvoiceToBenchmark({ metal: p.metal, purity: p.purity, benchmarkRatePerGram: reference, landedRatePerGram: p.landedRatePerGram }); } catch { comparison = null; } return <tr key={p.id}><td>{p.date}<small>{p.jeweller || '—'}</small></td><td>{p.metal} · {p.purity}</td><td>{p.weightGrams} g</td><td>{inr(p.totalPaid)}<small>GST {inr(p.gstAmount)} · Making {inr(p.makingCharges)}</small></td><td>{inr(p.landedRatePerGram)}</td><td>{comparison ? <><strong>{comparison.assessment}</strong><small>{inr(Math.abs(comparison.differencePerGram))}/g {comparison.differencePerGram >= 0 ? 'above' : 'below'} · {comparison.premiumPercent.toFixed(2)}% · purity-adjusted</small><small>IBJA {benchmarkData.asOf || marketReport.asOfDate}</small></> : <span className="muted">No verified benchmark</span>}</td><td><button className="text-button" aria-label={'Edit purchase on '+p.date} onClick={()=>editPurchase(p)}><Pencil size={15}/></button><button className="delete-purchase" aria-label={'Delete purchase on '+p.date} onClick={()=>removePurchase(p.id)}><Trash2 size={15}/></button></td></tr>; })}</tbody></table></div>}
     <p className="hint">Calculation: (weight × rate + making charges) + GST. Confirm the tax basis and final amounts against your jeweller invoice. This ledger is for record-keeping, not investment advice.</p>
   </section></div>;
 }
