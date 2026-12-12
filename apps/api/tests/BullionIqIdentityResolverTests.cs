@@ -76,8 +76,6 @@ public class BullionIqIdentityResolverTests
             Assert.Null(result);
         }
     }
-}
-
 
     [Fact]
     public async Task Ignores_client_supplied_user_identity_and_uses_only_validated_trisend_identity()
@@ -121,3 +119,4 @@ public class BullionIqIdentityResolverTests
         result = await BullionIqIdentityResolver.ResolveAsync(Context("Bearer token"), missingApplication, "https://trisend.example");
         Assert.Null(result);
     }
+}
