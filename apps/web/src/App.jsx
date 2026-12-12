@@ -136,10 +136,19 @@ export default function App() {
   async function updateUserData(patch) {
     const userId = authSession?.user?.id ? String(authSession.user.id) : null;
     const session = authSession;
+    const baselinePurchases = userData.purchases;
     const publishData = data => { if (activeSessionRef.current === session) setUserData(data); };
     const publishError = error => { if (activeSessionRef.current === session) setSyncError(error); };
     const operation = async () => {
     const current = userId ? loadAccountUserData(userId) : loadLocalUserData();
+    if (patch.purchases) {
+      const baseline = new Map(baselinePurchases.map(p => [p.id, p]));
+      const incoming = new Map(patch.purchases.map(p => [p.id, p]));
+      const latest = new Map(current.purchases.map(p => [p.id, p]));
+      for (const id of baseline.keys()) if (!incoming.has(id)) latest.delete(id);
+      for (const [id, purchase] of incoming) if (JSON.stringify(baseline.get(id)) !== JSON.stringify(purchase)) latest.set(id, purchase);
+      patch = { ...patch, purchases: [...latest.values()].sort((a,b) => b.date.localeCompare(a.date)) };
+    }
     const next = { ...current, ...patch };
     if (userId && patch.purchases) recordPurchaseDeletions(userId, current.purchases, patch.purchases);
     const local = userId ? saveAccountUserData(userId, next) : saveLocalUserData(next);
