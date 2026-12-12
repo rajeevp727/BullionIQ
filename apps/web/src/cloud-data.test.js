@@ -300,3 +300,14 @@ test('conditional save stops after three conflicts and does not retry unauthoriz
   assert.equal(writes,status===409?3:1);
  }
 });
+
+ test('rapid queued add edit delete preserves unrelated purchases', async () => {
+ const {applyPurchaseOperation,createAccountSyncQueue}=await import('./cloud-data.js');
+ const enqueue=createAccountSyncQueue();
+ const a={id:'a',metal:'gold',date:'2026-12-01',weightGrams:1,totalPaid:100};
+ const b={...a,id:'b'};
+ let rows=[b];
+ await Promise.all([{upsert:a},{upsert:{...a,weightGrams:2}},{deleteId:'a'}].map(op=>enqueue('account',async()=>{rows=applyPurchaseOperation(rows,op);}))); 
+ assert.deepEqual(rows,[b]);
+ assert.throws(()=>applyPurchaseOperation(rows,{}),/Invalid purchase operation/);
+ });
