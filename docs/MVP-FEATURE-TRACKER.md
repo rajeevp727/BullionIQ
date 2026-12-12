@@ -90,7 +90,7 @@ For every feature:
 | MKT-06 | Stale-data safeguard | Implemented — verification pending | BUY suppressed when latest observation is stale |
 | MKT-07 | Missing/invalid market data handling | Implemented — verification pending | No fabricated fallback prices or false BUY signal |
 | MKT-08 | Historical price charts | Implemented — verification pending | Charts use stored observations; insufficient data has a clear empty state |
-| MKT-09 | Data source and freshness labels | In progress | Source, observation date and freshness are visible |
+| MKT-09 | Data source and freshness labels | Implemented — external acceptance pending | Source, observation date and freshness are visible |
 
 ### C. Market history collection and operations
 
@@ -213,9 +213,10 @@ Main daily workflow [48951675014](https://github.com/rajeevp727/BullionIQ/action
 
 
 | 12 Dec 2026 | MKT-09 | `Feature18/source-freshness-labels` | Added per-metal source/sourceUrl/retrievedAt fields to analysis output, reusable UI helpers for freshness labels using the same four-day freshness cutoff as BUY suppression, and visible source/freshness labels on both metal cards. Added tests for fresh today, fresh four-day, stale five-day, missing/malformed/future dates, source fallback and per-metal source metadata retention. CI pending. | Implementation in progress; automated verification pending. Live provider source provenance/freshness remains external acceptance. |
+| 12 Dec 2026 | MKT-09 | `Feature18/source-freshness-labels` | Added per-metal source/sourceUrl/retrievedAt fields to analysis output, visible source/freshness labels on gold and silver cards, and helper logic matching the four-day fresh/five-day stale signal cutoff. Tests cover today/four-day/five-day boundaries, missing/malformed/future dates, source fallback and metadata retention. PR #37: daily analysis tests passed, frontend CI passed, and main CI passed including web tests/build and .NET 10 restore/build/API tests. PR #37 squash-merged as `73ccaf97023757fc8264f68ffe5a491e48556312`. | Code + automated CI verified and merged. External acceptance pending: verify actual upstream source provenance and live displayed freshness against a real provider run. |
 
 ## 8. Current next feature
 
-**Current feature:** MKT-09 — Data source and freshness labels. Branch: `Feature18/source-freshness-labels`. DATA-05 backup/persistence regression is resolved and verified on main. MKT-08 chart code is merged with automated CI passing; browser visual acceptance remains pending.
+**Current feature:** DATA-01 — Historical observation import. Branch: `Feature19/historical-observation-import`. MKT-09 is merged with automated CI passing; live provider provenance acceptance remains pending.
 
-**Current overall status:** AUTH-01 through AUTH-06, DATA-05, and MKT-01 through MKT-08 code are merged. MKT-09 implementation is in progress; automated verification is pending. Live provider/deployment acceptance remains tracked separately.
+**Current overall status:** AUTH-01 through AUTH-06, DATA-05, and MKT-01 through MKT-09 code are merged. DATA-01 implementation and assistant-run verification are in progress; live provider/deployment acceptance remains tracked separately.
