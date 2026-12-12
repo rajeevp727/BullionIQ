@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { buildOAuthLoginUrl, exchangeAuthCode, requestEmailOtp, signInWithEmailOtp } from './auth-client.js';
+import { buildOAuthLoginUrl, exchangeAuthCode, readOAuthCallback, requestEmailOtp, signInWithEmailOtp } from './auth-client.js';
 import PurchaseTracker from './PurchaseTracker.jsx';
 import { DEFAULT_USER_DATA, fetchUserData, loadLocalUserData, mergeUserData, migrateLegacyUserDataOnce, saveAccountUserData, saveLocalUserData, saveUserData } from './cloud-data.js';
 import { Activity, Bell, Coins, Gauge, History, LayoutDashboard, RefreshCw, Settings, ShieldCheck, TrendingUp, X, Mail, CalendarDays, UserRound, Chrome, Building2 } from 'lucide-react';
@@ -172,9 +172,7 @@ export default function App() {
   }
   useEffect(() => { loadData(); }, []);
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const authCode = params.get('auth_code');
-    const authError = params.get('error') || params.get('auth_error');
+    const { authCode, authError } = readOAuthCallback(window.location.search);
     if (!authCode && !authError) return;
     window.history.replaceState({}, document.title, window.location.pathname + window.location.hash);
     if (authError) { setAuthNotice('Provider sign-in was not completed. Please try again.'); setPanel('auth'); return; }

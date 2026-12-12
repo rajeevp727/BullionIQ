@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildOAuthLoginUrl, exchangeAuthCode, requestEmailOtp, signInWithEmailOtp } from './auth-client.js';
+import { buildOAuthLoginUrl, exchangeAuthCode, readOAuthCallback, requestEmailOtp, signInWithEmailOtp } from './auth-client.js';
 
 const okJson = body => ({ ok: true, status: 200, json: async () => body });
 const failedJson = (status, body) => ({ ok: false, status, json: async () => body });
@@ -87,4 +87,27 @@ test('OTP verification validates input and rejects a missing auth code', async (
 test('authorization code exchange rejects incomplete or failed responses', async () => {
   await assert.rejects(() => exchangeAuthCode('https://auth.example.com', 'code', async () => okJson({ accessToken: 'only' })), /incomplete session/);
   await assert.rejects(() => exchangeAuthCode('https://auth.example.com', 'code', async () => failedJson(400, { message: 'expired code' })), /expired code/);
+});
+
+test('Google OAuth launch rejects missing app configuration and unsafe callback schemes', () => {
+  assert.throws(() => buildOAuthLoginUrl('https://auth.example.com', 'google', '', 'https://bullion.example.com/'), /application ID/);
+  assert.throws(() => buildOAuthLoginUrl('https://auth.example.com', 'google', 'bullioniq', 'javascript:alert(1)'), /HTTP or HTTPS/);
+  assert.throws(() => buildOAuthLoginUrl('https://auth.example.com', 'google', 'bullioniq', 'not a URL'), /valid OAuth callback URI/);
+});
+
+test('OAuth callback extracts the one-time code and provider errors', () => {
+  assert.deepEqual(readOAuthCallback('?auth_code=one-time-code'), { authCode: 'one-time-code', authError: null });
+  assert.deepEqual(readOAuthCallback('?error=access_denied'), { authCode: null, authError: 'access_denied' });
+  assert.deepEqual(readOAuthCallback('?auth_error=invalid_state'), { authCode: null, authError: 'invalid_state' });
+  assert.deepEqual(readOAuthCallback(''), { authCode: null, authError: null });
+});
+
+test('OAuth callback exchanges only the TriSend one-time code for a complete session', async () => {
+  const session = await exchangeAuthCode('https://auth.example.com/', 'oauth-ticket', async (url, options) => {
+    assert.equal(url, 'https://auth.example.com/auth/exchange');
+    assert.equal(options.method, 'POST');
+    assert.deepEqual(JSON.parse(options.body), { code: 'oauth-ticket', replaceOldest: false });
+    return okJson({ accessToken: 'access', refreshToken: 'refresh', user: { id: 'google-user' } });
+  });
+  assert.equal(session.user.id, 'google-user');
 });
