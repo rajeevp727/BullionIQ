@@ -66,4 +66,17 @@ public class PurchasePayloadValidatorTests
             oversized.Add(Purchase($"p{i}"));
         Assert.False(PurchasePayloadValidator.TryValidate(oversized, out _, out _));
     }
+
+    [Theory]
+    [InlineData("0.001", true)]
+    [InlineData("100000", true)]
+    [InlineData("0.0001", false)]
+    [InlineData("0.0011", false)]
+    [InlineData("100001", false)]
+    public void Validates_weight_boundary(string weight, bool expected)
+    {
+        var purchase = Purchase();
+        purchase["weightGrams"] = JsonNode.Parse(weight);
+        Assert.Equal(expected, PurchasePayloadValidator.TryValidate(new JsonArray(purchase), out _, out _));
+    }
 }

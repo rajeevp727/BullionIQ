@@ -89,11 +89,12 @@ function isPurchase(p) {
     Number.isFinite(Number(p.totalPaid)) && Number(p.totalPaid) >= 0;
 }
 
-export function mergeUserData(remote, local, { pendingTargets = false } = {}) {
+export function mergeUserData(remote, local, { pendingTargets = false, deletedPurchaseIds = [], pendingPurchaseIds = null } = {}) {
   const merged = new Map();
-  for (const item of [...(remote?.purchases || []), ...(local?.purchases || [])]) {
+  for (const item of [...(remote?.purchases || []), ...(local?.purchases || []).filter(p => pendingPurchaseIds === null || pendingPurchaseIds.includes(p.id))]) {
     if (isPurchase(item)) merged.set(item.id, item);
   }
+  for (const id of deletedPurchaseIds) merged.delete(id);
   const localHasProfile = Boolean(local?.profile?.name || local?.profile?.dob);
   return normalizeUserData({
     profile: localHasProfile ? local.profile : remote?.profile,
@@ -126,7 +127,8 @@ export async function fetchUserData(apiUrl, accessToken, fetchImpl = fetch) {
     headers: { Authorization: 'Bearer ' + accessToken }
   });
   if (!response.ok) throw new Error(response.status === 401 ? 'Your session expired. Please sign in again.' : 'Could not load your cloud data.');
-  return normalizeUserData(await response.json());
+  const body = await response.json();
+  return { ...normalizeUserData(body), revision: body.revision };
 }
 
 export async function saveUserData(apiUrl, accessToken, data, fetchImpl = fetch) {
@@ -134,10 +136,14 @@ export async function saveUserData(apiUrl, accessToken, data, fetchImpl = fetch)
   const response = await fetchImpl(apiUrl.replace(/\/$/, '') + '/api/me/data', {
     method: 'PUT',
     headers: { Authorization: 'Bearer ' + accessToken, 'Content-Type': 'application/json' },
-    body: JSON.stringify(normalizeUserData(data))
+    body: JSON.stringify({ ...normalizeUserData(data), revision: data.revision })
   });
   const body = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(body.message || 'Could not save your cloud data.');
+  if (!response.ok) {
+    const error = new Error(body.message || 'Could not save your cloud data.');
+    error.status = response.status;
+    throw error;
+  }
   return normalizeUserData(body);
 }
 
@@ -147,4 +153,73 @@ export function hasPendingTargets(userId, storage = globalThis.localStorage) {
 export function setPendingTargets(userId, pending, storage = globalThis.localStorage) {
   if (!userId || !storage) return;
   storage.setItem(accountStorageKey(userId) + ':pending-targets', pending ? '1' : '0');
+}
+
+export function loadDeletedPurchaseIds(userId, storage = globalThis.localStorage) {
+  if (!userId) return [];
+  const ids = JSON.parse(storage?.getItem(accountStorageKey(userId) + ':deleted-purchases') || '[]');
+  if (!Array.isArray(ids) || ids.some(id => typeof id !== 'string')) throw new Error('Invalid pending purchase deletions.');
+  return ids;
+}
+export function recordPurchaseDeletions(userId, previous, next, storage = globalThis.localStorage) {
+  if (!userId || !storage) return;
+  const remaining = new Set(next.map(p => p.id));
+  const ids = new Set(loadDeletedPurchaseIds(userId, storage));
+  for (const p of previous) if (!remaining.has(p.id)) ids.add(p.id);
+  storage.setItem(accountStorageKey(userId) + ':deleted-purchases', JSON.stringify([...ids]));
+}
+export function acknowledgePurchaseDeletions(userId, acknowledged, storage = globalThis.localStorage) {
+  if (!userId || !storage) return;
+  const ids = loadDeletedPurchaseIds(userId, storage).filter(id => !acknowledged.includes(id));
+  storage.setItem(accountStorageKey(userId) + ':deleted-purchases', JSON.stringify(ids));
+}
+
+export function createAccountSyncQueue() {
+  const tails = new Map();
+  return function enqueue(userId, operation) {
+    const previous = tails.get(userId) || Promise.resolve();
+    const result = previous.catch(() => {}).then(operation);
+    const tail = result.catch(() => {});
+    tails.set(userId, tail);
+    tail.then(() => { if (tails.get(userId) === tail) tails.delete(userId); });
+    return result;
+  };
+}
+
+export function applyPurchaseChanges(baselinePurchases, incomingPurchases, currentPurchases) {
+      const baseline = new Map(baselinePurchases.map(p => [p.id, p]));
+      const incoming = new Map(incomingPurchases.map(p => [p.id, p]));
+      const latest = new Map(currentPurchases.map(p => [p.id, p]));
+      for (const id of baseline.keys()) if (!incoming.has(id)) latest.delete(id);
+      for (const [id, purchase] of incoming) if (JSON.stringify(baseline.get(id)) !== JSON.stringify(purchase)) latest.set(id, purchase);
+      return [...latest.values()].sort((a,b) => b.date.localeCompare(a.date));
+}
+
+export function loadPendingPurchaseIds(userId, storage = globalThis.localStorage) {
+  const raw = storage?.getItem(accountStorageKey(userId) + ':pending-purchases');
+  if (raw === null || raw === undefined) return loadAccountUserData(userId, storage).purchases.map(p => p.id);
+  const ids = JSON.parse(raw);
+  if (!Array.isArray(ids) || ids.some(id => typeof id !== 'string')) throw new Error('Invalid pending purchase changes.');
+  return ids;
+}
+export function recordPendingPurchases(userId, previous, next, storage = globalThis.localStorage) {
+  const baseline = new Map(previous.map(p => [p.id, JSON.stringify(p)]));
+  const pending = new Set(loadPendingPurchaseIds(userId, storage));
+  for (const p of next) if (baseline.get(p.id) !== JSON.stringify(p)) pending.add(p.id);
+  storage.setItem(accountStorageKey(userId) + ':pending-purchases', JSON.stringify([...pending]));
+}
+export function acknowledgePendingPurchases(userId, ids, storage = globalThis.localStorage) {
+  storage.setItem(accountStorageKey(userId) + ':pending-purchases', JSON.stringify(loadPendingPurchaseIds(userId, storage).filter(id => !ids.includes(id))));
+}
+
+export async function reconcileAndSave(apiUrl, token, local, options, fetchImpl = fetch) {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const remote = await fetchUserData(apiUrl, token, fetchImpl);
+    const merged = mergeUserData(remote, local, options);
+    try {
+      return await saveUserData(apiUrl, token, { ...merged, revision: remote.revision }, fetchImpl);
+    } catch (error) {
+      if (error.status !== 409 || attempt === 2) throw error;
+    }
+  }
 }

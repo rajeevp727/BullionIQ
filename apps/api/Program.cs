@@ -61,11 +61,15 @@ app.MapGet("/api/me/data", async (HttpContext context, IHttpClientFactory client
     try
     {
         var response = await dataContainer.ReadItemAsync<JsonObject>(user.Value.UserId, new PartitionKey(UserDataPartition.ForUser(user.Value.UserId)));
-        return Results.Ok(Sanitize(response.Resource));
+        var result = Sanitize(response.Resource);
+        result["revision"] = response.ETag;
+        return Results.Ok(result);
     }
     catch (CosmosException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
     {
-        return Results.Ok(NewUserData(user.Value.UserId, user.Value.Email));
+        var result = NewUserData(user.Value.UserId, user.Value.Email);
+        result["revision"] = "new";
+        return Results.Ok(result);
     }
     catch (CosmosException)
     {
@@ -85,6 +89,8 @@ app.MapPut("/api/me/data", async (HttpContext context, JsonObject payload, IHttp
     if (payload["profile"] is not JsonObject profile)
         return Results.BadRequest(new { message = "Profile details are required." });
 
+    var revision = payload["revision"] is JsonValue revisionValue && revisionValue.TryGetValue<string>(out var token) ? token : null;
+    if (string.IsNullOrWhiteSpace(revision)) return Results.StatusCode(428);
     var document = new JsonObject
     {
         ["id"] = user.Value.UserId,
@@ -102,8 +108,17 @@ app.MapPut("/api/me/data", async (HttpContext context, JsonObject payload, IHttp
     };
     try
     {
-        await dataContainer.UpsertItemAsync(document, new PartitionKey(UserDataPartition.ForUser(user.Value.UserId)));
-        return Results.Ok(Sanitize(document));
+        var partition = new PartitionKey(UserDataPartition.ForUser(user.Value.UserId));
+        var response = revision == "new"
+            ? await dataContainer.CreateItemAsync(document, partition)
+            : await dataContainer.ReplaceItemAsync(document, user.Value.UserId, partition, new ItemRequestOptions { IfMatchEtag = revision });
+        var result = Sanitize(response.Resource);
+        result["revision"] = response.ETag;
+        return Results.Ok(result);
+    }
+    catch (CosmosException ex) when (ex.StatusCode is System.Net.HttpStatusCode.PreconditionFailed or System.Net.HttpStatusCode.Conflict or System.Net.HttpStatusCode.NotFound)
+    {
+        return Results.Conflict(new { message = "Cloud data changed. Retry synchronization." });
     }
     catch (CosmosException)
     {

@@ -228,6 +228,10 @@ Main daily workflow [48951675014](https://github.com/rajeevp727/BullionIQ/action
 
 | 12 Dec 2026 | USER-01 | Feature24/user-profile-persistence | PR #44 merged `5cf5115af8ee2bc9b60f2bb668ca0bb13f862937`; CI 48962024812, 48962024816, 48962024829 passed. | Automated verification passed; live Cosmos pending. |
 
+| 12 Dec 2026 | USER-02 | Feature25/monthly-investment-targets | PR #45 merged as `4b2de38b63c7c56c88182c4a6059a40fc2865f43`; CI 48963150137, 48963150150, 48963150142 passed. | Automated verification passed; concurrent synchronization and live integration pending. |
+
+| 12 Dec 2026 | USER-03 | Feature26/gold-purchase-tracking | PR #46 head `460404b9af5b4590acf2f81290f743944003e32d`: CI 48964360494, 48964360489, 48964360471 passed. Purchase editing, precision and boundary validation, mocked persistence and pending deletion tests. | Automated tests passed; overlapping writes and cross-device synchronization remain under review. Not merged. |
+
 ## 8. Current next feature
 
-USER-02 — Monthly investment targets. Feature25/monthly-investment-targets. Strict numeric validation, settings form conversion, local account persistence and boundary tests, API validator tests. CI pending. Live cloud and browser acceptance pending; default-value conflict during cloud merge remains to be reviewed.
+USER-03 — Complete synchronization review and merge PR #46 before starting USER-04 (silver purchases). Live connector acceptance deferred by owner.

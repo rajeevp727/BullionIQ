@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { buildOAuthLoginUrl, exchangeAuthCode, logoutAuthSession, readOAuthCallback, requestEmailOtp, signInWithEmailOtp, validateAuthSession } from './auth-client.js';
 import PurchaseTracker from './PurchaseTracker.jsx';
 import PriceHistoryChart from './PriceHistoryChart.jsx';
 import { describeFreshness, sourceLabel } from './market-metadata.js';
-import { DEFAULT_USER_DATA, hasPendingTargets, setPendingTargets, fetchUserData, loadLocalUserData, mergeUserData, migrateLegacyUserDataOnce, saveAccountUserData, saveLocalUserData, saveUserData } from './cloud-data.js';
+import { reconcileAndSave, loadPendingPurchaseIds, recordPendingPurchases, acknowledgePendingPurchases, applyPurchaseChanges, createAccountSyncQueue, loadAccountUserData, loadDeletedPurchaseIds, recordPurchaseDeletions, acknowledgePurchaseDeletions, DEFAULT_USER_DATA, hasPendingTargets, setPendingTargets, fetchUserData, loadLocalUserData, mergeUserData, migrateLegacyUserDataOnce, saveAccountUserData, saveLocalUserData, saveUserData } from './cloud-data.js';
 import { Activity, Bell, Coins, Gauge, History, LayoutDashboard, RefreshCw, Settings, ShieldCheck, TrendingUp, X, Mail, CalendarDays, UserRound, Chrome, Building2 } from 'lucide-react';
 
 const formatINR = value => value == null ? '—' : new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format(value);
@@ -94,6 +94,7 @@ function SettingsPanel({ onClose, userData, onSave, syncError }) {
     <p className="privacy-note"><ShieldCheck size={14}/> Email address is managed by your verified sign-in provider.</p>
   </section></div>;
 }
+const enqueueAccountSync = createAccountSyncQueue();
 export default function App() {
   const [period, setPeriod] = useState('30D');
   const [report, setReport] = useState(null);
@@ -106,41 +107,69 @@ export default function App() {
   const [authNotice, setAuthNotice] = useState('');
   const [userData, setUserData] = useState(() => loadLocalUserData());
   const [syncError, setSyncError] = useState('');
+  const activeSessionRef = useRef(null);
   const dataApiUrl = (import.meta.env.VITE_BULLIONIQ_DATA_API_URL || '').replace(/\/$/, '');
   async function syncUserData(session) {
     if (!session?.accessToken || !session?.user?.id) return;
     const userId = String(session.user.id);
     // Never merge the old, unscoped browser ledger into every account. Migrate
     // it once to the first account, then keep each account in its own local key.
+    const publishData = data => { if (activeSessionRef.current === session) setUserData(data); };
+    const publishError = error => { if (activeSessionRef.current === session) setSyncError(error); };
+    return enqueueAccountSync(userId, async () => {
     const accountLocal = migrateLegacyUserDataOnce(userId);
-    setUserData(accountLocal);
+    publishData(accountLocal);
     if (!dataApiUrl) {
-      setSyncError('Cloud sync API is not configured. This account remains on this device.');
+      publishError('Cloud sync API is not configured. This account remains on this device.');
       return;
     }
     try {
-      const remote = await fetchUserData(dataApiUrl, session.accessToken);
-      const merged = mergeUserData(remote, accountLocal, { pendingTargets: hasPendingTargets(userId) });
-      const saved = await saveUserData(dataApiUrl, session.accessToken, merged);
-      setUserData(saveAccountUserData(userId, saved)); setPendingTargets(userId, false); setSyncError('');
-    } catch (error) { setSyncError(error.message + ' This account\'s local records are preserved on this device.'); }
+
+      const deletedPurchaseIds = loadDeletedPurchaseIds(userId);
+      const pendingPurchaseIds = loadPendingPurchaseIds(userId);
+      const saved = await reconcileAndSave(dataApiUrl, session.accessToken, accountLocal, { pendingTargets: hasPendingTargets(userId), deletedPurchaseIds, pendingPurchaseIds });
+      acknowledgePurchaseDeletions(userId, deletedPurchaseIds);
+      acknowledgePendingPurchases(userId, pendingPurchaseIds);
+      publishData(saveAccountUserData(userId, saved)); setPendingTargets(userId, false); publishError('');
+    } catch (error) { publishError(error.message + ' This account\'s local records are preserved on this device.'); }
+    });
   }
   async function updateUserData(patch) {
-    const next = { ...userData, ...patch };
     const userId = authSession?.user?.id ? String(authSession.user.id) : null;
+    const session = authSession;
+    const baselinePurchases = userData.purchases;
+    const publishData = data => { if (activeSessionRef.current === session) setUserData(data); };
+    const publishError = error => { if (activeSessionRef.current === session) setSyncError(error); };
+    const operation = async () => {
+    const current = userId ? loadAccountUserData(userId) : loadLocalUserData();
+    if (patch.purchases) {
+      patch = { ...patch, purchases: applyPurchaseChanges(baselinePurchases, patch.purchases, current.purchases) };
+    }
+    const next = { ...current, ...patch };
+    if (userId && patch.purchases) {
+      recordPurchaseDeletions(userId, current.purchases, patch.purchases);
+      recordPendingPurchases(userId, current.purchases, patch.purchases);
+    }
     const local = userId ? saveAccountUserData(userId, next) : saveLocalUserData(next);
     if (userId && patch.targets) setPendingTargets(userId, true);
-    setUserData(local);
+    publishData(local);
     if (authSession?.accessToken && dataApiUrl && userId) {
       try {
-        const saved = await saveUserData(dataApiUrl, authSession.accessToken, local);
-        const normalized = saveAccountUserData(userId, saved); setUserData(normalized); setPendingTargets(userId, false); setSyncError('');
+        const deletedPurchaseIds = loadDeletedPurchaseIds(userId);
+        const pendingPurchaseIds = loadPendingPurchaseIds(userId);
+
+        const saved = await reconcileAndSave(dataApiUrl, authSession.accessToken, local, { pendingTargets: hasPendingTargets(userId), deletedPurchaseIds, pendingPurchaseIds });
+        acknowledgePurchaseDeletions(userId, deletedPurchaseIds);
+      acknowledgePendingPurchases(userId, pendingPurchaseIds);
+        const normalized = saveAccountUserData(userId, saved); publishData(normalized); setPendingTargets(userId, false); publishError('');
       } catch (error) {
-        setSyncError(error.message + ' This account\'s local records are preserved on this device.');
+        publishError(error.message + ' This account\'s local records are preserved on this device.');
         throw error;
       }
     }
     return local;
+    };
+    return enqueueAccountSync(userId || 'anonymous', operation);
   }
   const rawTrisendBase = import.meta.env.VITE_TRISEND_API_URL || '';
   const trisendBase = rawTrisendBase.endsWith('/') ? rawTrisendBase.slice(0, -1) : rawTrisendBase;
@@ -148,20 +177,24 @@ export default function App() {
     if (!trisendBase || !session?.accessToken) { setAuthUser(null); return; }
     try {
       const { session: activeSession, user } = await validateAuthSession(trisendBase, session);
+      activeSessionRef.current = activeSession;
       setAuthSession(activeSession); setAuthUser(user);
       await syncUserData(activeSession);
     } catch (error) {
+      activeSessionRef.current = null;
       setAuthUser(null); setAuthSession(null);
       throw error;
     }
   }
   async function signOut() {
+    const session = authSession;
+    activeSessionRef.current = null;
+    setAuthUser(null); setAuthSession(null); setUserData(DEFAULT_USER_DATA);
+    setSyncError(''); setPanel('');
     try {
-      if (trisendBase && authSession?.accessToken) await logoutAuthSession(trisendBase, authSession);
+      if (trisendBase && session?.accessToken) await logoutAuthSession(trisendBase, session);
     } catch (error) {
-      setSyncError(error.message + ' This device has still been signed out locally.');
-    } finally {
-      setAuthUser(null); setAuthSession(null); setUserData(DEFAULT_USER_DATA);
+      if (activeSessionRef.current === null) setSyncError(error.message + ' This device has still been signed out locally.');
     }
   }
   async function loadData() {

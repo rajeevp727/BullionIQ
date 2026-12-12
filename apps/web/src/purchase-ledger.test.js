@@ -28,3 +28,41 @@ test('storage handles malformed data and round trips records', () => {
 test('CSV escapes quoted user content', () => {
   assert.match(toPurchaseCsv([{ jeweller: 'A "B" Jewellers' }]), /"A ""B"" Jewellers"/);
 });
+
+const goldInput={date:'2026-12-01',metal:'gold',purity:'999',weightGrams:1,ratePerGram:10000};
+test('gold purchase preserves milligram weight and calculates invoice',()=>{
+ const p=validatePurchase({...goldInput,weightGrams:0.001});
+ assert.equal(p.weightGrams,0.001);
+ assert.equal(p.totalPaid,10.3);
+});
+test('rejects impossible dates and sub-milligram weight',()=>{
+ for(const date of ['2026-02-29','2026-04-31','0000-01-01','bad']) assert.throws(()=>validatePurchase({...goldInput,date}),/date/);
+ assert.throws(()=>validatePurchase({...goldInput,weightGrams:0.0001}),/Weight/);
+ assert.throws(()=>validatePurchase({...goldInput,weightGrams:1,ratePerGram:1e308}),/too large/);
+});
+test('editing gold invoice preserves identity and recalculates amounts',()=>{
+ const original=validatePurchase({...goldInput,id:'gold-1'});
+ const edited=validatePurchase({...original,weightGrams:2,makingCharges:100});
+ assert.equal(edited.id,original.id);
+ assert.equal(edited.totalPaid,20703);
+});
+
+test('purchase boundaries match API limits',()=>{
+ for(const weightGrams of [100001,0.0011]) assert.throws(()=>validatePurchase({...goldInput,weightGrams}),/Weight/);
+ assert.throws(()=>validatePurchase({...goldInput,ratePerGram:1000000001}),/too large/);
+ assert.equal(validatePurchase({...goldInput,weightGrams:100000,ratePerGram:10000,gstPercent:0}).totalPaid,1000000000);
+});
+
+test('gold purchase create edit and delete persist through mocked API',async()=>{
+ const {saveUserData,fetchUserData,DEFAULT_USER_DATA}=await import('./cloud-data.js');
+ let stored=structuredClone(DEFAULT_USER_DATA);
+ const mock=async(url,options)=>{
+   if(options?.method==='PUT') stored=JSON.parse(options.body);
+   return {ok:true,json:async()=>structuredClone(stored)};
+ };
+ const original=validatePurchase({...goldInput,id:'gold-persist'});
+ for(const purchases of [[original],[validatePurchase({...original,weightGrams:2})],[]]){
+   await saveUserData('https://api.example','token',{...DEFAULT_USER_DATA,purchases},mock);
+   assert.deepEqual((await fetchUserData('https://api.example','token',mock)).purchases,purchases);
+ }
+});

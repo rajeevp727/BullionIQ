@@ -202,3 +202,101 @@ test('legacy target migration marks edits pending and preserves existing account
  saveAccountUserData('a',DEFAULT_USER_DATA,existing);
  assert.deepEqual(migrateLegacyUserDataOnce('a',existing).targets,DEFAULT_USER_DATA.targets);
 });
+
+test('pending purchase deletion survives failed save and preserves unrelated remote purchases',async()=>{
+ const {recordPurchaseDeletions,loadDeletedPurchaseIds,acknowledgePurchaseDeletions}=await import('./cloud-data.js');
+ const storage=memoryStorage();
+ const a={id:'deleted',metal:'gold',date:'2026-12-01',weightGrams:1,totalPaid:10000};
+ const b={...a,id:'other'};
+ recordPurchaseDeletions('a',[a],[],storage);
+ const remote={...DEFAULT_USER_DATA,purchases:[a,b]};
+ const merged=mergeUserData(remote,DEFAULT_USER_DATA,{deletedPurchaseIds:loadDeletedPurchaseIds('a',storage)});
+ assert.deepEqual(merged.purchases,[b]);
+ await assert.rejects(saveUserData('https://api.example','token',merged,async()=>({ok:false,json:async()=>({message:'Unavailable'})})),/Unavailable/);
+ assert.deepEqual(loadDeletedPurchaseIds('a',storage),['deleted']);
+ assert.deepEqual(loadDeletedPurchaseIds('b',storage),[]);
+ recordPurchaseDeletions('a',[b],[],storage);
+ acknowledgePurchaseDeletions('a',['deleted'],storage);
+ assert.deepEqual(loadDeletedPurchaseIds('a',storage),['other']);
+});
+
+test('account sync queue serializes writes, isolates accounts and recovers after failure',async()=>{
+ const {createAccountSyncQueue}=await import('./cloud-data.js');
+ const enqueue=createAccountSyncQueue();
+ const events=[];
+ let release;
+ const gate=new Promise(resolve=>{release=resolve;});
+ const first=enqueue('a',async()=>{events.push('first-start');await gate;events.push('first-end');throw new Error('offline');});
+ const failure=assert.rejects(first,/offline/);
+ const second=enqueue('a',async()=>{events.push('second');return 42;});
+ await enqueue('b',async()=>{events.push('other-account');});
+ assert.deepEqual(events,['first-start','other-account']);
+ release();
+ await failure;
+ assert.equal(await second,42);
+ assert.deepEqual(events,['first-start','other-account','first-end','second']);
+});
+
+test('dashboard guards asynchronous publications and clears private state before remote logout',async()=>{
+ const {readFile}=await import('node:fs/promises');
+ const source=await readFile(new URL('./App.jsx',import.meta.url),'utf8');
+ const logout=source.slice(source.indexOf('async function signOut()'),source.indexOf('async function loadData()'));
+ assert.ok(logout.indexOf('activeSessionRef.current = null')>=0);
+ assert.ok(logout.indexOf('setUserData(DEFAULT_USER_DATA)')<logout.indexOf('await logoutAuthSession'));
+ assert.ok(logout.indexOf('setUserData(DEFAULT_USER_DATA)')>=0);
+ assert.equal((source.match(/if \(activeSessionRef.current === session\) setUserData\(data\)/g)||[]).length,2);
+});
+
+test('purchase reconciliation preserves unrelated additions and edits and does not resurrect unchanged deleted records',async()=>{
+ const {applyPurchaseChanges}=await import('./cloud-data.js');
+ const a={id:'a',date:'2026-12-01',weightGrams:1};
+ const b={...a,id:'b'};
+ const c={...a,id:'c'};
+ assert.deepEqual(applyPurchaseChanges([a],[{...a,weightGrams:2}],[a,b]),[{...a,weightGrams:2},b]);
+ assert.deepEqual(applyPurchaseChanges([a],[],[a,b]),[b]);
+ assert.deepEqual(applyPurchaseChanges([a],[a,c],[b]),[b,c]);
+ assert.deepEqual(applyPurchaseChanges([a],[a,c],[{...a,weightGrams:3}]),[{...a,weightGrams:3},c]);
+});
+
+test('cloud reconciliation excludes acknowledged cached records but preserves pending offline edits',async()=>{
+ const {loadPendingPurchaseIds,recordPendingPurchases,acknowledgePendingPurchases}=await import('./cloud-data.js');
+ const storage=memoryStorage();
+ const a={id:'a',metal:'gold',date:'2026-12-01',weightGrams:1,totalPaid:100};
+ const b={...a,id:'b'};
+ saveAccountUserData('a',{...DEFAULT_USER_DATA,purchases:[a,b]},storage);
+ acknowledgePendingPurchases('a',['a','b'],storage);
+ const edited={...b,weightGrams:2};
+ recordPendingPurchases('a',[a,b],[a,edited],storage);
+ const pending=loadPendingPurchaseIds('a',storage);
+ assert.deepEqual(pending,['b']);
+ assert.deepEqual(mergeUserData(DEFAULT_USER_DATA,{...DEFAULT_USER_DATA,purchases:[a,edited]},{pendingPurchaseIds:pending}).purchases,[edited]);
+ assert.deepEqual(loadPendingPurchaseIds('other',storage),[]);
+ acknowledgePendingPurchases('a',pending,storage);
+ assert.deepEqual(loadPendingPurchaseIds('a',storage),[]);
+});
+
+test('conditional save retries with fresh revision and preserves remote additions',async()=>{
+ const {reconcileAndSave}=await import('./cloud-data.js');
+ const a={id:'a',metal:'gold',date:'2026-12-01',weightGrams:1,totalPaid:100};
+ const b={...a,id:'b'};
+ let reads=0,writes=0;
+ const mock=async(url,options)=>{
+  if(options.method!=='PUT'){reads++;return new Response(JSON.stringify({...DEFAULT_USER_DATA,revision:'r'+reads,purchases:reads===1?[]:[b]}));}
+  const body=JSON.parse(options.body);writes++;
+  assert.equal(body.revision,'r'+reads);
+  if(writes===1)return new Response('{}',{status:409});
+  assert.deepEqual(body.purchases,[b,a]);
+  return new Response(JSON.stringify(body));
+ };
+ const result=await reconcileAndSave('https://example.test','token',{...DEFAULT_USER_DATA,purchases:[a]},{pendingPurchaseIds:['a']},mock);
+ assert.equal(result.purchases.length,2);assert.equal(writes,2);
+});
+test('conditional save stops after three conflicts and does not retry unauthorized writes',async()=>{
+ const {reconcileAndSave}=await import('./cloud-data.js');
+ for(const status of [409,401]){
+  let writes=0;
+  const mock=async(url,options)=>options.method==='PUT'?(writes++,new Response('{}',{status})):new Response(JSON.stringify({...DEFAULT_USER_DATA,revision:'r1'}));
+  await assert.rejects(reconcileAndSave('https://example.test','token',DEFAULT_USER_DATA,{},mock),error=>error.status===status);
+  assert.equal(writes,status===409?3:1);
+ }
+});
