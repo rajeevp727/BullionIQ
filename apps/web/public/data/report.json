@@ -1,6 +1,6 @@
 {
   "asOfDate": "2026-12-12",
-  "generatedAt": "2026-12-12T08:40:13.164Z",
+  "generatedAt": "2026-12-12T09:49:36.132Z",
   "source": "IBJA benchmark rates via India API",
   "sourceUrl": "https://ibjarates.com/",
   "gold": {
@@ -10,7 +10,7 @@
     "asOf": "2026-12-11",
     "source": "IBJA via India API",
     "sourceUrl": "https://ibjarates.com/",
-    "retrievedAt": "2026-12-12T08:40:12.846Z",
+    "retrievedAt": "2026-12-12T09:49:35.834Z",
     "priceInrPerGram": 12724.1,
     "observationCount": 22,
     "previousObservation": 12915.7,
@@ -36,7 +36,7 @@
     "asOf": "2026-12-11",
     "source": "IBJA via India API",
     "sourceUrl": "https://ibjarates.com/",
-    "retrievedAt": "2026-12-12T08:40:13.162Z",
+    "retrievedAt": "2026-12-12T09:49:36.131Z",
     "priceInrPerGram": 152.97,
     "observationCount": 22,
     "previousObservation": 157.41,
