@@ -87,7 +87,7 @@ For every feature:
 | MKT-03 | Independent gold BUY/WAIT signal | Implemented — verification pending | Gold signal calculated independently with explainable reasons |
 | MKT-04 | Independent silver BUY/WAIT signal | Implemented — verification pending | Silver signal calculated independently with explainable reasons |
 | MKT-05 | Insufficient-history safeguard | Verified complete | BUY suppressed when fewer than required observations exist |
-| MKT-06 | Stale-data safeguard | In progress | BUY suppressed when latest observation is stale |
+| MKT-06 | Stale-data safeguard | Implemented — verification pending | BUY suppressed when latest observation is stale |
 | MKT-07 | Missing/invalid market data handling | Implemented — verification pending | No fabricated fallback prices or false BUY signal |
 | MKT-08 | Historical price charts | Implemented — verification pending | Charts use stored observations; insufficient data has a clear empty state |
 | MKT-09 | Data source and freshness labels | Implemented — verification pending | Source, observation date and freshness are visible |
@@ -198,6 +198,7 @@ Main daily workflow [48951675014](https://github.com/rajeevp727/BullionIQ/action
 
 
 | 12 Dec 2026 | MKT-06 | `Feature14/stale-data-safeguard` | Added tests proving stale observations suppress otherwise qualifying gold and silver BUY signals, and the freshness boundary is exactly four days eligible versus five days stale. CI pending. | Implementation in progress; automated verification pending. |
+| 12 Dec 2026 | MKT-06 | `Feature14/stale-data-safeguard` | Added tests for both metals proving stale observations suppress otherwise qualifying BUY signals and the exact four-day eligible/five-day stale cutoff. First PR #33 had a merge conflict with a concurrent tracker update and was closed without merging; recreated PR #34 from latest main. PR #34: worker/web tests and builds passed, frontend CI passed, daily workflow passed, and main CI passed including .NET 10 restore/build/API tests. PR #34 squash-merged as `193c5883d59fe69f2531ff63f1fb4c544c7d4a96`. | Automated verification passed and merged. |
 
 ## 8. Current next feature
 
