@@ -84,7 +84,7 @@ For every feature:
 |---|---|---|---|
 | MKT-01 | Gold 24K/999 benchmark | Implemented — external acceptance pending | Validated INR/gram observation, source and observation date are shown |
 | MKT-02 | Silver 999 benchmark | Implemented — external acceptance pending | Validated INR/gram observation, source and observation date are shown |
-| MKT-03 | Independent gold BUY/WAIT signal | Implemented — verification pending | Gold signal calculated independently with explainable reasons |
+| MKT-03 | Independent gold BUY/WAIT signal | In progress | Gold signal calculated independently with explainable reasons |
 | MKT-04 | Independent silver BUY/WAIT signal | Implemented — verification pending | Silver signal calculated independently with explainable reasons |
 | MKT-05 | Insufficient-history safeguard | Implemented — verification pending | BUY suppressed when fewer than required observations exist |
 | MKT-06 | Stale-data safeguard | Implemented — verification pending | BUY suppressed when latest observation is stale |
@@ -178,6 +178,9 @@ Unless explicitly approved as a scope change:
 
 | 12 Dec 2026 | MKT-02 | `Feature9/silver-benchmark-validation` | Reused the validated provider normalization path and added silver-specific tests for 999 per-kg to INR/gram conversion, direct INR/gram rates, silver999 aliases, source unit metadata, explicit non-999 purity and invalid prices. CI pending. | Implementation in progress; automated verification pending. Live provider payload and current silver 999 freshness remain external acceptance. |
 | 12 Dec 2026 | MKT-02 | `Feature9/silver-benchmark-validation` | Added silver-specific provider regression tests for 999 per-kg to INR/gram conversion, direct INR/gram and `silver999` alias rates, source unit metadata, non-999 purity and invalid prices. PR #28: worker tests 14/14 passed, web tests 39/39 passed, frontend Vite build passed, .NET 10 restore/build/API tests passed, daily analysis passed. PR #28 squash-merged as `6669ffbe883c5cc0bf1d47d88bfd0140ad32a2a2`. | Code + automated regression verified and merged. External acceptance pending: real upstream silver payload, current 999 quote, source freshness and live collection. Not production-accepted yet. |
+
+
+| 12 Dec 2026 | MKT-03 | `Feature10/gold-buy-wait-signal` | Inspected the rule-based `analyseMetal` implementation and report composition. Added acceptance tests for a discount-driven gold BUY with explainable reasons, isolation from extreme silver observations, and independently composed gold/silver report outputs. CI pending. | Implementation in progress; automated verification pending. Signal quality remains rule-based, not a guaranteed forecast. |
 
 ## 8. Current next feature
 
