@@ -184,3 +184,21 @@ test('pending target reset survives failed cloud save and remains account scoped
  setPendingTargets('a',false,storage);
  assert.deepEqual(mergeUserData(remote,loadAccountUserData('a',storage),{pendingTargets:hasPendingTargets('a',storage)}).targets,remote.targets);
 });
+
+test('synced stale non-default targets never overwrite cloud targets',()=>{
+ const local={...DEFAULT_USER_DATA,targets:{gold:5,silver:500}};
+ assert.deepEqual(mergeUserData(DEFAULT_USER_DATA,local).targets,DEFAULT_USER_DATA.targets);
+ assert.deepEqual(mergeUserData(DEFAULT_USER_DATA,local,{pendingTargets:true}).targets,local.targets);
+});
+test('legacy target migration marks edits pending and preserves existing account',async()=>{
+ const {migrateLegacyUserDataOnce,hasPendingTargets}=await import('./cloud-data.js');
+ const storage=memoryStorage();
+ const legacy={...DEFAULT_USER_DATA,targets:{gold:5,silver:500}};
+ saveLocalUserData(legacy,storage);
+ assert.deepEqual(migrateLegacyUserDataOnce('a',storage).targets,legacy.targets);
+ assert.equal(hasPendingTargets('a',storage),true);
+ const existing=memoryStorage();
+ saveLocalUserData(legacy,existing);
+ saveAccountUserData('a',DEFAULT_USER_DATA,existing);
+ assert.deepEqual(migrateLegacyUserDataOnce('a',existing).targets,DEFAULT_USER_DATA.targets);
+});
