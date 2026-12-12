@@ -39,7 +39,11 @@ function pricePerGram(row, metal) {
 }
 
 export function normaliseHistory(payload, metal) {
-  const rows = Array.isArray(payload.data) ? payload.data : payload.data?.history ?? payload.data?.rates ?? [];
+  let rows;
+  if (Array.isArray(payload.data)) rows = payload.data;
+  else if (payload.data && typeof payload.data === 'object') rows = payload.data.history ?? payload.data.rates ?? [];
+  else if (payload.data == null) rows = [];
+  else throw new Error(`Unexpected ${metal} history shape from provider`);
   if (!Array.isArray(rows)) throw new Error(`Unexpected ${metal} history shape from provider`);
   return rows.map(row => {
     const rawDate = row.date ?? row.rate_date ?? row.observed_on;
