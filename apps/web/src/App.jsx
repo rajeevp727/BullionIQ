@@ -73,7 +73,7 @@ function SettingsPanel({ onClose, userData, onSave, syncError }) {
   async function submit(event) {
     event.preventDefault(); setBusy(true); setMessage('');
     try {
-      await onSave({ profile, targets });
+      await onSave({ profile, targets: { gold: Number(targets.gold), silver: Number(targets.silver) } });
       setMessage('Preferences saved.');
     } catch (error) { setMessage(error.message); }
     finally { setBusy(false); }
