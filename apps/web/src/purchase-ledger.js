@@ -52,7 +52,7 @@ export function getMonthlyProgress(purchases, month, targets = { gold: 2, silver
   return Object.fromEntries(['gold', 'silver'].map(metal => {
     const grams = purchases.filter(p => p.metal === metal && p.date?.slice(0, 7) === month).reduce((sum, p) => sum + Number(p.weightGrams || 0), 0);
     const target = Number(targets[metal]) || 0;
-    return [metal, { grams: round2(grams), target, percent: target > 0 ? round2(grams / target * 100) : 0 }];
+    return [metal, { grams: Math.round(grams * 1000) / 1000, target, percent: target > 0 ? round2(grams / target * 100) : 0 }];
   }));
 }
 
