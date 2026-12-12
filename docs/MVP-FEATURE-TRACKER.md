@@ -87,7 +87,7 @@ For every feature:
 | MKT-03 | Independent gold BUY/WAIT signal | Implemented — verification pending | Gold signal calculated independently with explainable reasons |
 | MKT-04 | Independent silver BUY/WAIT signal | Implemented — verification pending | Silver signal calculated independently with explainable reasons |
 | MKT-05 | Insufficient-history safeguard | Implemented — verification pending | BUY suppressed when fewer than required observations exist |
-| MKT-06 | Stale-data safeguard | Implemented — verification pending | BUY suppressed when latest observation is stale |
+| MKT-06 | Stale-data safeguard | In progress | BUY suppressed when latest observation is stale |
 | MKT-07 | Missing/invalid market data handling | Implemented — verification pending | No fabricated fallback prices or false BUY signal |
 | MKT-08 | Historical price charts | Implemented — verification pending | Charts use stored observations; insufficient data has a clear empty state |
 | MKT-09 | Data source and freshness labels | Implemented — verification pending | Source, observation date and freshness are visible |
@@ -190,6 +190,9 @@ Unless explicitly approved as a scope change:
 
 | 12 Dec 2026 | MKT-05 | `Feature12/insufficient-history-safeguard` | Added boundary tests for both gold and silver: nine or fewer valid observations must return WAIT/INSUFFICIENT_HISTORY with a clear reason; exactly ten valid observations clears the insufficient-history status but does not force BUY. CI pending. | Implementation in progress; automated verification pending. |
 | 12 Dec 2026 | MKT-05 | `Feature12/insufficient-history-safeguard` | Added boundary tests for both metals: nine valid observations produce WAIT/INSUFFICIENT_HISTORY and a clear reason; exactly ten observations clear the insufficient-history status without forcing BUY. PR #31: worker/web tests and builds passed, frontend CI passed, daily workflow passed, and main CI passed including .NET 10 restore/build/API tests. PR #31 squash-merged as `2a6be71e71d888859de9dac7f2b9cde4e7f873d9`. | Automated verification passed and merged. |
+
+
+| 12 Dec 2026 | MKT-06 | `Feature13/stale-data-safeguard` | Added tests proving stale observations suppress otherwise qualifying gold and silver BUY signals, and the freshness boundary is exactly four days eligible versus five days stale. CI pending. | Implementation in progress; automated verification pending. |
 
 ## 8. Current next feature
 
