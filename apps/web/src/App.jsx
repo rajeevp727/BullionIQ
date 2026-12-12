@@ -3,7 +3,7 @@ import { buildOAuthLoginUrl, exchangeAuthCode, logoutAuthSession, readOAuthCallb
 import PurchaseTracker from './PurchaseTracker.jsx';
 import PriceHistoryChart from './PriceHistoryChart.jsx';
 import { describeFreshness, sourceLabel } from './market-metadata.js';
-import { loadPendingPurchaseIds, recordPendingPurchases, acknowledgePendingPurchases, applyPurchaseChanges, createAccountSyncQueue, loadAccountUserData, loadDeletedPurchaseIds, recordPurchaseDeletions, acknowledgePurchaseDeletions, DEFAULT_USER_DATA, hasPendingTargets, setPendingTargets, fetchUserData, loadLocalUserData, mergeUserData, migrateLegacyUserDataOnce, saveAccountUserData, saveLocalUserData, saveUserData } from './cloud-data.js';
+import { reconcileAndSave, loadPendingPurchaseIds, recordPendingPurchases, acknowledgePendingPurchases, applyPurchaseChanges, createAccountSyncQueue, loadAccountUserData, loadDeletedPurchaseIds, recordPurchaseDeletions, acknowledgePurchaseDeletions, DEFAULT_USER_DATA, hasPendingTargets, setPendingTargets, fetchUserData, loadLocalUserData, mergeUserData, migrateLegacyUserDataOnce, saveAccountUserData, saveLocalUserData, saveUserData } from './cloud-data.js';
 import { Activity, Bell, Coins, Gauge, History, LayoutDashboard, RefreshCw, Settings, ShieldCheck, TrendingUp, X, Mail, CalendarDays, UserRound, Chrome, Building2 } from 'lucide-react';
 
 const formatINR = value => value == null ? '—' : new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format(value);
@@ -124,11 +124,10 @@ export default function App() {
       return;
     }
     try {
-      const remote = await fetchUserData(dataApiUrl, session.accessToken);
+
       const deletedPurchaseIds = loadDeletedPurchaseIds(userId);
       const pendingPurchaseIds = loadPendingPurchaseIds(userId);
-      const merged = mergeUserData(remote, accountLocal, { pendingTargets: hasPendingTargets(userId), deletedPurchaseIds, pendingPurchaseIds });
-      const saved = await saveUserData(dataApiUrl, session.accessToken, { ...merged, revision: remote.revision });
+      const saved = await reconcileAndSave(dataApiUrl, session.accessToken, accountLocal, { pendingTargets: hasPendingTargets(userId), deletedPurchaseIds, pendingPurchaseIds });
       acknowledgePurchaseDeletions(userId, deletedPurchaseIds);
       acknowledgePendingPurchases(userId, pendingPurchaseIds);
       publishData(saveAccountUserData(userId, saved)); setPendingTargets(userId, false); publishError('');
@@ -158,9 +157,8 @@ export default function App() {
       try {
         const deletedPurchaseIds = loadDeletedPurchaseIds(userId);
         const pendingPurchaseIds = loadPendingPurchaseIds(userId);
-        const remote = await fetchUserData(dataApiUrl, authSession.accessToken);
-        const merged = mergeUserData(remote, local, { pendingTargets: hasPendingTargets(userId), deletedPurchaseIds, pendingPurchaseIds });
-        const saved = await saveUserData(dataApiUrl, authSession.accessToken, { ...merged, revision: remote.revision });
+
+        const saved = await reconcileAndSave(dataApiUrl, authSession.accessToken, local, { pendingTargets: hasPendingTargets(userId), deletedPurchaseIds, pendingPurchaseIds });
         acknowledgePurchaseDeletions(userId, deletedPurchaseIds);
       acknowledgePendingPurchases(userId, pendingPurchaseIds);
         const normalized = saveAccountUserData(userId, saved); publishData(normalized); setPendingTargets(userId, false); publishError('');
