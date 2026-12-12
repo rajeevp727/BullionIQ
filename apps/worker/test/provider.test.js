@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normaliseHistory } from '../src/provider.js';
+import { normaliseHistory, fetchHistory } from '../src/provider.js';
 
 test('normalises gold 999 per-10g rates to INR per gram with source metadata', () => {
   const rows = normaliseHistory({
@@ -80,4 +80,30 @@ test('rejects explicitly non-999 silver purity and invalid silver prices', () =>
     ]
   }, 'silver');
   assert.deepEqual(rows, []);
+});
+
+
+test('historical import requests both metals and retains only valid rows within inclusive window', async t => {
+  const calls = [];
+  t.mock.method(globalThis, 'fetch', async url => {
+    const metal = url.searchParams.get('metal');
+    calls.push(metal);
+    assert.equal(url.searchParams.get('purity'), '999');
+    return { ok: true, json: async () => ({ data: [
+      { date: '2026-10-01', priceInrPerGram: 100 },
+      { date: '2026-10-02', priceInrPerGram: 100 },
+      { date: '2026-10-04', priceInrPerGram: 110 },
+      { date: '2026-10-05', priceInrPerGram: 120 },
+      { date: '2026-10-03', priceInrPerGram: -1 }
+    ] }) };
+  });
+  const rows = await fetchHistory({ startDate: '2026-10-02', endDate: '2026-10-04' });
+  assert.deepEqual(calls, ['gold', 'silver']);
+  assert.deepEqual(rows.map(r => [r.metal, r.date]), [['gold','2026-10-02'],['gold','2026-10-04'],['silver','2026-10-02'],['silver','2026-10-04']]);
+  assert.ok(rows.every(r => r.source && r.sourceUrl && r.purity === 999));
+});
+
+test('historical import fails visibly if either metal lacks usable history', async t => {
+  t.mock.method(globalThis, 'fetch', async url => ({ ok: true, json: async () => ({ data: url.searchParams.get('metal') === 'gold' ? [{ date: '2026-10-02', priceInrPerGram: 100 }] : [] }) }));
+  await assert.rejects(fetchHistory({ startDate: '2026-10-02', endDate: '2026-10-04' }), /no usable silver/);
 });
