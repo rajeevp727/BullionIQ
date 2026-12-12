@@ -88,7 +88,7 @@ public class BullionIqIdentityResolverTests
         {
             Assert.Equal("Bearer", request.Headers.Authorization!.Scheme);
             Assert.Equal("real-session-token", request.Headers.Authorization.Parameter);
-            return Json("{\\"user\\":{\\"userId\\":\\"validated-user\\",\\"email\\":\\"verified@example.com\\",\\"app\\":\\"bullioniq\\",\\"role\\":\\"BullionIQ\\"}}");
+            return Json("{"user":{"userId":"validated-user","email":"verified@example.com","app":"bullioniq","role":"BullionIQ"}}");
         }));
 
         var result = await BullionIqIdentityResolver.ResolveAsync(context, factory, "https://trisend.example");
@@ -100,7 +100,7 @@ public class BullionIqIdentityResolverTests
     public async Task Accepts_supported_subject_identity_shape_from_trisend()
     {
         var factory = new Factory(new Handler(_ =>
-            Json("{\\"sub\\":\\"subject-user\\",\\"email\\":\\"subject@example.com\\",\\"appId\\":\\"bullioniq\\",\\"role\\":\\"BullionIQ\\"}")));
+            Json("{"sub":"subject-user","email":"subject@example.com","appId":"bullioniq","role":"BullionIQ"}")));
 
         var result = await BullionIqIdentityResolver.ResolveAsync(Context("Bearer token"), factory, "https://trisend.example");
 
@@ -115,7 +115,7 @@ public class BullionIqIdentityResolverTests
         Assert.Null(result);
 
         var missingApplication = new Factory(new Handler(_ =>
-            Json("{\\"id\\":\\"user-1\\",\\"email\\":\\"user@example.com\\",\\"role\\":\\"BullionIQ\\"}")));
+            Json("{"id":"user-1","email":"user@example.com","role":"BullionIQ"}")));
         result = await BullionIqIdentityResolver.ResolveAsync(Context("Bearer token"), missingApplication, "https://trisend.example");
         Assert.Null(result);
     }
