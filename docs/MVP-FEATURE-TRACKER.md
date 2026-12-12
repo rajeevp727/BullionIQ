@@ -194,7 +194,7 @@ Unless explicitly approved as a scope change:
 
 ## Operational blocker
 
-Main daily workflow [48951675014](https://github.com/rajeevp727/BullionIQ/actions/runs/48951675014): collection succeeded, but artifact upload failed because neither expected market data file was found at the workflow path; persistence was skipped. Investigate worker output path before proceeding; do not bypass backup.
+Main daily workflow [48951675014](https://github.com/rajeevp727/BullionIQ/actions/runs/48951675014): collection succeeded, but artifact upload failed because neither expected market data file was found at the workflow path; persistence was skipped. Root cause identified: npm workspace runs collection from apps/worker, but store defaults were relative to cwd. Feature13 resolves defaults relative to the module and adds isolated workspace-cwd regression coverage. CI and main artifact/persistence acceptance pending; backup gate retained.
 
 ## 8. Current next feature
 
