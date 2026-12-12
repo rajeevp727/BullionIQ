@@ -176,13 +176,14 @@ export default function App() {
     }
   }
   async function signOut() {
+    const session = authSession;
     activeSessionRef.current = null;
+    setAuthUser(null); setAuthSession(null); setUserData(DEFAULT_USER_DATA);
+    setSyncError(''); setPanel('');
     try {
-      if (trisendBase && authSession?.accessToken) await logoutAuthSession(trisendBase, authSession);
+      if (trisendBase && session?.accessToken) await logoutAuthSession(trisendBase, session);
     } catch (error) {
-      setSyncError(error.message + ' This device has still been signed out locally.');
-    } finally {
-      setAuthUser(null); setAuthSession(null); setUserData(DEFAULT_USER_DATA);
+      if (activeSessionRef.current === null) setSyncError(error.message + ' This device has still been signed out locally.');
     }
   }
   async function loadData() {
