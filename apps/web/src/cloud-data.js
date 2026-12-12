@@ -89,11 +89,12 @@ function isPurchase(p) {
     Number.isFinite(Number(p.totalPaid)) && Number(p.totalPaid) >= 0;
 }
 
-export function mergeUserData(remote, local, { pendingTargets = false } = {}) {
+export function mergeUserData(remote, local, { pendingTargets = false, deletedPurchaseIds = [] } = {}) {
   const merged = new Map();
   for (const item of [...(remote?.purchases || []), ...(local?.purchases || [])]) {
     if (isPurchase(item)) merged.set(item.id, item);
   }
+  for (const id of deletedPurchaseIds) merged.delete(id);
   const localHasProfile = Boolean(local?.profile?.name || local?.profile?.dob);
   return normalizeUserData({
     profile: localHasProfile ? local.profile : remote?.profile,
@@ -147,4 +148,23 @@ export function hasPendingTargets(userId, storage = globalThis.localStorage) {
 export function setPendingTargets(userId, pending, storage = globalThis.localStorage) {
   if (!userId || !storage) return;
   storage.setItem(accountStorageKey(userId) + ':pending-targets', pending ? '1' : '0');
+}
+
+export function loadDeletedPurchaseIds(userId, storage = globalThis.localStorage) {
+  if (!userId) return [];
+  const ids = JSON.parse(storage?.getItem(accountStorageKey(userId) + ':deleted-purchases') || '[]');
+  if (!Array.isArray(ids) || ids.some(id => typeof id !== 'string')) throw new Error('Invalid pending purchase deletions.');
+  return ids;
+}
+export function recordPurchaseDeletions(userId, previous, next, storage = globalThis.localStorage) {
+  if (!userId || !storage) return;
+  const remaining = new Set(next.map(p => p.id));
+  const ids = new Set(loadDeletedPurchaseIds(userId, storage));
+  for (const p of previous) if (!remaining.has(p.id)) ids.add(p.id);
+  storage.setItem(accountStorageKey(userId) + ':deleted-purchases', JSON.stringify([...ids]));
+}
+export function acknowledgePurchaseDeletions(userId, acknowledged, storage = globalThis.localStorage) {
+  if (!userId || !storage) return;
+  const ids = loadDeletedPurchaseIds(userId, storage).filter(id => !acknowledged.includes(id));
+  storage.setItem(accountStorageKey(userId) + ':deleted-purchases', JSON.stringify(ids));
 }
