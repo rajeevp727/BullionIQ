@@ -139,7 +139,11 @@ export async function saveUserData(apiUrl, accessToken, data, fetchImpl = fetch)
     body: JSON.stringify({ ...normalizeUserData(data), revision: data.revision })
   });
   const body = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(body.message || 'Could not save your cloud data.');
+  if (!response.ok) {
+    const error = new Error(body.message || 'Could not save your cloud data.');
+    error.status = response.status;
+    throw error;
+  }
   return normalizeUserData(body);
 }
 
@@ -206,4 +210,16 @@ export function recordPendingPurchases(userId, previous, next, storage = globalT
 }
 export function acknowledgePendingPurchases(userId, ids, storage = globalThis.localStorage) {
   storage.setItem(accountStorageKey(userId) + ':pending-purchases', JSON.stringify(loadPendingPurchaseIds(userId, storage).filter(id => !ids.includes(id))));
+}
+
+export async function reconcileAndSave(apiUrl, token, local, options, fetchImpl = fetch) {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const remote = await fetchUserData(apiUrl, token, fetchImpl);
+    const merged = mergeUserData(remote, local, options);
+    try {
+      return await saveUserData(apiUrl, token, { ...merged, revision: remote.revision }, fetchImpl);
+    } catch (error) {
+      if (error.status !== 409 || attempt === 2) throw error;
+    }
+  }
 }
