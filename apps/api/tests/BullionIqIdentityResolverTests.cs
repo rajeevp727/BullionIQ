@@ -77,3 +77,47 @@ public class BullionIqIdentityResolverTests
         }
     }
 }
+
+
+    [Fact]
+    public async Task Ignores_client_supplied_user_identity_and_uses_only_validated_trisend_identity()
+    {
+        var context = Context("Bearer real-session-token");
+        context.Request.Headers["X-User-Id"] = "attacker-selected-user";
+        context.Request.QueryString = new QueryString("?userId=attacker-query-user");
+
+        var factory = new Factory(new Handler(request =>
+        {
+            Assert.Equal("Bearer", request.Headers.Authorization!.Scheme);
+            Assert.Equal("real-session-token", request.Headers.Authorization.Parameter);
+            return Json("{\\"user\\":{\\"userId\\":\\"validated-user\\",\\"email\\":\\"verified@example.com\\",\\"app\\":\\"bullioniq\\",\\"role\\":\\"BullionIQ\\"}}");
+        }));
+
+        var result = await BullionIqIdentityResolver.ResolveAsync(context, factory, "https://trisend.example");
+
+        Assert.Equal(("validated-user", "verified@example.com"), result);
+    }
+
+    [Fact]
+    public async Task Accepts_supported_subject_identity_shape_from_trisend()
+    {
+        var factory = new Factory(new Handler(_ =>
+            Json("{\\"sub\\":\\"subject-user\\",\\"email\\":\\"subject@example.com\\",\\"appId\\":\\"bullioniq\\",\\"role\\":\\"BullionIQ\\"}")));
+
+        var result = await BullionIqIdentityResolver.ResolveAsync(Context("Bearer token"), factory, "https://trisend.example");
+
+        Assert.Equal(("subject-user", "subject@example.com"), result);
+    }
+
+    [Fact]
+    public async Task Rejects_network_failure_and_does_not_trust_missing_identity_fields()
+    {
+        var networkFailure = new Factory(new Handler(_ => throw new HttpRequestException("upstream unavailable")));
+        var result = await BullionIqIdentityResolver.ResolveAsync(Context("Bearer token"), networkFailure, "https://trisend.example");
+        Assert.Null(result);
+
+        var missingApplication = new Factory(new Handler(_ =>
+            Json("{\\"id\\":\\"user-1\\",\\"email\\":\\"user@example.com\\",\\"role\\":\\"BullionIQ\\"}")));
+        result = await BullionIqIdentityResolver.ResolveAsync(Context("Bearer token"), missingApplication, "https://trisend.example");
+        Assert.Null(result);
+    }
