@@ -236,3 +236,13 @@ test('account sync queue serializes writes, isolates accounts and recovers after
  assert.equal(await second,42);
  assert.deepEqual(events,['first-start','other-account','first-end','second']);
 });
+
+test('dashboard guards asynchronous publications and clears private state before remote logout',async()=>{
+ const {readFile}=await import('node:fs/promises');
+ const source=await readFile(new URL('./App.jsx',import.meta.url),'utf8');
+ const logout=source.slice(source.indexOf('async function signOut()'),source.indexOf('async function loadData()'));
+ assert.ok(logout.indexOf('activeSessionRef.current = null')>=0);
+ assert.ok(logout.indexOf('setUserData(DEFAULT_USER_DATA)')<logout.indexOf('await logoutAuthSession'));
+ assert.ok(logout.indexOf('setUserData(DEFAULT_USER_DATA)')>=0);
+ assert.equal((source.match(/if \(activeSessionRef.current === session\) setUserData\(data\)/g)||[]).length,2);
+});
