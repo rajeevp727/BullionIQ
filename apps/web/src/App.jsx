@@ -3,7 +3,7 @@ import { buildOAuthLoginUrl, exchangeAuthCode, logoutAuthSession, readOAuthCallb
 import PurchaseTracker from './PurchaseTracker.jsx';
 import PriceHistoryChart from './PriceHistoryChart.jsx';
 import { describeFreshness, sourceLabel } from './market-metadata.js';
-import { reconcileAndSave, loadPendingPurchaseIds, recordPendingPurchases, acknowledgePendingPurchases, applyPurchaseChanges, createAccountSyncQueue, loadAccountUserData, loadDeletedPurchaseIds, recordPurchaseDeletions, acknowledgePurchaseDeletions, DEFAULT_USER_DATA, hasPendingTargets, setPendingTargets, fetchUserData, loadLocalUserData, mergeUserData, migrateLegacyUserDataOnce, saveAccountUserData, saveLocalUserData, saveUserData } from './cloud-data.js';
+import { applyPurchaseOperation, reconcileAndSave, loadPendingPurchaseIds, recordPendingPurchases, acknowledgePendingPurchases, applyPurchaseChanges, createAccountSyncQueue, loadAccountUserData, loadDeletedPurchaseIds, recordPurchaseDeletions, acknowledgePurchaseDeletions, DEFAULT_USER_DATA, hasPendingTargets, setPendingTargets, fetchUserData, loadLocalUserData, mergeUserData, migrateLegacyUserDataOnce, saveAccountUserData, saveLocalUserData, saveUserData } from './cloud-data.js';
 import { Activity, Bell, Coins, Gauge, History, LayoutDashboard, RefreshCw, Settings, ShieldCheck, TrendingUp, X, Mail, CalendarDays, UserRound, Chrome, Building2 } from 'lucide-react';
 
 const formatINR = value => value == null ? '—' : new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format(value);
@@ -142,7 +142,10 @@ export default function App() {
     const publishError = error => { if (activeSessionRef.current === session) setSyncError(error); };
     const operation = async () => {
     const current = userId ? loadAccountUserData(userId) : loadLocalUserData();
-    if (patch.purchases) {
+    if (patch.purchaseOperation) {
+      const { purchaseOperation, ...rest } = patch;
+      patch = { ...rest, purchases: applyPurchaseOperation(current.purchases, purchaseOperation) };
+    } else if (patch.purchases) {
       patch = { ...patch, purchases: applyPurchaseChanges(baselinePurchases, patch.purchases, current.purchases) };
     }
     const next = { ...current, ...patch };

@@ -223,3 +223,10 @@ export async function reconcileAndSave(apiUrl, token, local, options, fetchImpl 
     }
   }
 }
+
+export function applyPurchaseOperation(purchases, operation) {
+  const { upsert, deleteId } = operation;
+  if (upsert && !deleteId) return [upsert, ...purchases.filter(p => p.id !== upsert.id)].sort((a,b)=>b.date.localeCompare(a.date));
+  if (deleteId && !upsert) return purchases.filter(p => p.id !== deleteId);
+  throw new Error('Invalid purchase operation.');
+}
