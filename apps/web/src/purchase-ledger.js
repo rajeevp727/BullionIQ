@@ -8,7 +8,7 @@ export function calculatePurchase(input) {
   const gstPercent = Number(input.gstPercent ?? 3);
   const makingCharges = Number(input.makingCharges ?? 0);
   if (!METALS.has(input.metal)) throw new Error('Metal must be gold or silver.');
-  if (!Number.isFinite(weightGrams) || weightGrams < 0.001) throw new Error('Weight must be greater than zero.');
+  if (!Number.isFinite(weightGrams) || weightGrams < 0.001 || weightGrams > 100000 || Math.abs(weightGrams * 1000 - Math.round(weightGrams * 1000)) > 0.000001) throw new Error('Weight must be between 0.001 and 100000 grams with at most three decimal places.');
   if (!Number.isFinite(ratePerGram) || ratePerGram <= 0) throw new Error('Rate per gram must be greater than zero.');
   if (!Number.isFinite(gstPercent) || gstPercent < 0 || gstPercent > 100) throw new Error('GST must be between 0 and 100%.');
   if (!Number.isFinite(makingCharges) || makingCharges < 0) throw new Error('Making charges cannot be negative.');
@@ -16,6 +16,7 @@ export function calculatePurchase(input) {
   const taxableValue = metalValue + makingCharges;
   const gstAmount = taxableValue * gstPercent / 100;
   if (![metalValue, taxableValue, gstAmount, taxableValue + gstAmount, (taxableValue + gstAmount) / weightGrams].every(Number.isFinite)) throw new Error('Invoice amount is too large.');
+  if (taxableValue + gstAmount > 1000000000) throw new Error('Invoice amount is too large.');
   return { metalValue: round2(metalValue), gstAmount: round2(gstAmount), makingCharges: round2(makingCharges), totalPaid: round2(taxableValue + gstAmount), landedRatePerGram: round2((taxableValue + gstAmount) / weightGrams) };
 }
 
