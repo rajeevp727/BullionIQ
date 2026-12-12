@@ -341,7 +341,8 @@ test('account transition guards clear previous data and reject stale authenticat
  assert.match(source,/const attempt = \+\+authAttemptRef.current/);
  assert.match(source,/if \(attempt !== authAttemptRef.current\) return;\s*setUserData\(DEFAULT_USER_DATA\)/);
  assert.match(source,/async function signOut\(\) \{\s*\+\+authAttemptRef.current/);
- assert.equal((source.match(/if \(activeSessionRef.current !== session\) return;/g)||[]).length,2);
+ assert.match(source,/if \(activeSessionRef.current !== session\) return;/);
+ assert.match(source,/if \(activeSessionRef.current !== session\) throw new Error/);
 });
 test('account storage isolates identical purchase IDs and profile data',async()=>{
  const {loadAccountUserData}=await import('./cloud-data.js');
