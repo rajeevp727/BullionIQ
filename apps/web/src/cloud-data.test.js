@@ -311,3 +311,27 @@ test('conditional save stops after three conflicts and does not retry unauthoriz
  assert.deepEqual(rows,[b]);
  assert.throws(()=>applyPurchaseOperation(rows,{}),/Invalid purchase operation/);
  });
+
+test('migration merges unique legacy purchases and preserves existing collisions',async()=>{
+ const {migrateLegacyUserDataOnce}=await import('./cloud-data.js');
+ const storage=memoryStorage();
+ saveLocalUserData({...DEFAULT_USER_DATA,purchases:[purchase('legacy'),purchase('shared')]},storage);
+ const shared={...purchase('shared'),weightGrams:2};
+ saveAccountUserData('a',{...DEFAULT_USER_DATA,purchases:[shared]},storage);
+ const result=migrateLegacyUserDataOnce('a',storage);
+ assert.equal(result.purchases.length,2);
+ assert.deepEqual(result.purchases.find(p=>p.id==='shared'),shared);
+ assert.deepEqual(migrateLegacyUserDataOnce('a',storage),result);
+ assert.equal(migrateLegacyUserDataOnce('b',storage).purchases.length,0);
+});
+test('failed migration reserves ownership and can retry',async()=>{
+ const {migrateLegacyUserDataOnce}=await import('./cloud-data.js');
+ const storage=memoryStorage();
+ saveLocalUserData({...DEFAULT_USER_DATA,purchases:[purchase('legacy')]},storage);
+ const write=storage.setItem.bind(storage);
+ storage.setItem=(key,value)=>{if(key==='bullioniq:user-data:v1:account:a')throw new Error('quota');write(key,value);};
+ assert.throws(()=>migrateLegacyUserDataOnce('a',storage),/quota/);
+ assert.equal(migrateLegacyUserDataOnce('b',storage).purchases.length,0);
+ storage.setItem=write;
+ assert.equal(migrateLegacyUserDataOnce('a',storage).purchases.length,1);
+});
