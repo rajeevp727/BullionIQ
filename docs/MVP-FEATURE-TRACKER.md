@@ -74,7 +74,7 @@ For every feature:
 | AUTH-01 | Email OTP sign-in through TriSend | Implemented — external acceptance pending | Request and verify OTP; invalid, expired, reused and throttled OTPs are rejected |
 | AUTH-02 | Google sign-in through TriSend OAuth | Implemented — external acceptance pending | Complete state/PKCE flow with configured provider credentials and registered redirect URI |
 | AUTH-03 | Microsoft sign-in through TriSend OAuth | Implemented — external acceptance pending | Complete state/PKCE flow with configured provider credentials and registered redirect URI |
-| AUTH-04 | Session refresh and logout | Implemented — verification pending | Valid refresh works; invalid/expired session is rejected; logout clears session |
+| AUTH-04 | Session refresh and logout | In progress | Valid refresh works; invalid/expired session is rejected; logout clears session |
 | AUTH-05 | Browser token handling | Implemented — verification pending | Access/refresh tokens are memory-only; none in localStorage/sessionStorage |
 | AUTH-06 | Server-validated identity | Implemented — verification pending | Data API derives user ID from TriSend validation, not client-supplied identity |
 
@@ -159,8 +159,11 @@ Unless explicitly approved as a scope change:
 | 12 Dec 2026 | AUTH-03 | `Feature4/microsoft-oauth-authentication` | Inspected existing BullionIQ sign-in panel and TriSend OAuth implementation. Microsoft provider button and `/auth/microsoft/login` endpoint already exist; TriSend builds the Microsoft identity-platform authorization URL with OpenID/profile/email/User.Read scopes, PKCE S256 challenge and expiring state record, then performs server-side callback/code exchange and returns a short-lived one-time BullionIQ auth code. Strengthened Microsoft-specific tests for exact launch endpoint/query parameters, app/redirect validation, callback success and provider denial; callback session exchange verifies access/refresh tokens and user identity shape. CI pending. | Implementation in progress. Live Microsoft sign-in still requires registered Entra application credentials, exact TriSend callback URL, BullionIQ redirect allow-list, deployed origin/CORS and an actual provider round trip. |
 | 12 Dec 2026 | AUTH-03 | `Feature4/microsoft-oauth-authentication` | Confirmed the existing Microsoft sign-in UI and TriSend Microsoft OAuth implementation; strengthened Microsoft-specific launch/callback/exchange tests. PR #23: frontend CI #48949788587 passed, daily market analysis #48949788598 passed, and main CI #48949788562 passed including Node tests/build/script checks and .NET restore/build/API tests. PR #23 squash-merged as `c5018288d87484d39739b4317eea43327bb448e5`. | Code + automated CI verified and merged. External acceptance pending: Entra app credentials, registered TriSend callback, BullionIQ redirect allow-list, deployed origin/CORS and live Microsoft sign-in. Not production-accepted yet. |
 
+
+| 12 Dec 2026 | AUTH-04 | `Feature5/session-refresh-logout` | Extracted TriSend session validation/refresh rotation and logout into independently testable auth-client functions. The app now validates the current identity, rotates access/refresh tokens after a 401, rejects failed/incomplete refreshes and invalid user identity, and always clears local session state on sign-out while surfacing server logout failures. Added focused tests for valid session, refresh success, invalid/expired refresh, incomplete rotation, final 401, missing identity, logout bearer payload and logout failures. CI pending. | Implementation in progress. Live TriSend refresh/logout acceptance and deployed session behavior remain external checks. |
+
 ## 8. Current next feature
 
 **Current feature:** AUTH-04 — Session refresh and logout. Branch: `Feature5/session-refresh-logout`. AUTH-03 is merged with automated CI passing; its live Microsoft-provider acceptance remains pending and must be completed before production acceptance.
 
-**Current overall status:** AUTH-01, AUTH-02 and AUTH-03 code are merged. AUTH-04 implementation and assistant-run verification are in progress.
+**Current overall status:** AUTH-01, AUTH-02 and AUTH-03 code are merged. AUTH-04 implementation is in progress; CI verification is pending.
