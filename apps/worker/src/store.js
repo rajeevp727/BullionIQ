@@ -1,8 +1,9 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const path = process.env.BULLION_DATA_FILE ?? 'apps/web/public/data/observations.json';
-const reportPath = process.env.BULLION_REPORT_FILE ?? 'apps/web/public/data/report.json';
+const path = process.env.BULLION_DATA_FILE ?? fileURLToPath(new URL('../../web/public/data/observations.json', import.meta.url));
+const reportPath = process.env.BULLION_REPORT_FILE ?? fileURLToPath(new URL('../../web/public/data/report.json', import.meta.url));
 
 export async function readObservations() {
   try {
