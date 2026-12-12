@@ -222,6 +222,8 @@ Main daily workflow [48951675014](https://github.com/rajeevp727/BullionIQ/action
 
 | 12 Dec 2026 | DATA-03 | `Feature21/idempotent-market-data-persistence` | PR #41 merged as `7fd0d8f15c2a965ba9074051fb369269802c3c2a`; CI runs 48960584676, 48960584684, 48960584661 passed. | Automated verification passed. |
 
+| 12 Dec 2026 | DATA-04 | `Feature22/provider-retry-handling` | PR #42 merged as `fe06543fddae523f744e036322aa3fe21b733e02`; CI runs 48960724935, 48960724957, 48960724962 passed. | Automated verification passed; live provider recovery pending. |
+
 ## 8. Current next feature
 
-**Current feature:** DATA-04 — Provider retry and failure handling. Branch: `Feature22/provider-retry-handling`. Owner notified. HTTP status propagation fixed; integration tests cover permanent 401 and transient 503. Existing retry unit tests cover bounded retries, 400, 408, 429, 500 and 503. Latest CI pending.
+**Current feature:** DATA-06 — Market data backup restoration. Branch `Feature23/market-data-backup-restoration`. Schema validation corrected; dry-run, apply and invalid backup preservation tests committed. CI pending. Actual artifact restoration and partial filesystem write recovery remain unverified.
