@@ -163,3 +163,40 @@ test('ten valid observations clear the insufficient-history status without forci
     assert.equal(result.observationCount, 10);
   }
 });
+
+
+test('stale observations suppress otherwise qualifying BUY signals for both metals', () => {
+  for (const metal of ['gold', 'silver']) {
+    const rows = Array.from({ length: 30 }, (_, i) => ({
+      id: `${metal}-stale-${i}`,
+      date: new Date(Date.UTC(2026, 10, 1 + i)).toISOString().slice(0, 10),
+      metal,
+      priceInrPerGram: i === 29 ? 950 : 1000
+    }));
+    const asOfDate = new Date(Date.UTC(2026, 11, 5)).toISOString().slice(0, 10);
+    const result = analyseMetal(metal, rows, asOfDate);
+    assert.equal(result.signal, 'WAIT');
+    assert.equal(result.status, 'STALE_DATA');
+    assert.ok(result.reasons.some(reason => reason.includes('signal suppressed')));
+  }
+});
+
+test('four-day-old observations remain eligible while five-day-old observations are stale', () => {
+  for (const metal of ['gold', 'silver']) {
+    const rows = Array.from({ length: 30 }, (_, i) => ({
+      id: `${metal}-freshness-${i}`,
+      date: new Date(Date.UTC(2026, 10, 1 + i)).toISOString().slice(0, 10),
+      metal,
+      priceInrPerGram: i === 29 ? 950 : 1000
+    }));
+    const latestDate = rows.at(-1).date;
+    const fourDaysLater = new Date(Date.parse(`${latestDate}T00:00:00Z`) + 4 * 86400000).toISOString().slice(0, 10);
+    const fiveDaysLater = new Date(Date.parse(`${latestDate}T00:00:00Z`) + 5 * 86400000).toISOString().slice(0, 10);
+    const fresh = analyseMetal(metal, rows, fourDaysLater);
+    const stale = analyseMetal(metal, rows, fiveDaysLater);
+    assert.notEqual(fresh.status, 'STALE_DATA');
+    assert.equal(fresh.signal, 'BUY');
+    assert.equal(stale.status, 'STALE_DATA');
+    assert.equal(stale.signal, 'WAIT');
+  }
+});
