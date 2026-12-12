@@ -226,6 +226,8 @@ Main daily workflow [48951675014](https://github.com/rajeevp727/BullionIQ/action
 
 | 12 Dec 2026 | DATA-06 | `Feature23/market-data-backup-restoration` | PR #43 merged as `fe5adcdd8df815d1a7e8b94b026eb97fe79689df`; CI runs 48961695500, 48961695502, 48961695491 passed. Staged replacement and rollback added. | Automated verification passed; live artifact restore and crash recovery pending. |
 
+| 12 Dec 2026 | USER-01 | Feature24/user-profile-persistence | PR #44 merged `5cf5115af8ee2bc9b60f2bb668ca0bb13f862937`; CI 48962024812, 48962024816, 48962024829 passed. | Automated verification passed; live Cosmos pending. |
+
 ## 8. Current next feature
 
-**Current feature:** USER-01 — User profile persistence. Branch `Feature24/user-profile-persistence`. React and .NET profile normalization, account reload/update/isolation tests, mocked cloud roundtrip and unauthorized cases, xUnit profile validation tests. Latest CI pending; live Cosmos persistence and browser acceptance pending.
+USER-02 — Monthly investment targets. Feature25/monthly-investment-targets. Strict numeric validation, settings form conversion, local account persistence and boundary tests, API validator tests. CI pending. Live cloud and browser acceptance pending; default-value conflict during cloud merge remains to be reviewed.
