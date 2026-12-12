@@ -71,3 +71,25 @@ test('gold purchase create edit and delete persist through mocked API',async()=>
  const rows = [{metal:'gold',date:'2026-12-01',weightGrams:0.001},{metal:'gold',date:'2026-12-02',weightGrams:0.002}];
  assert.equal(getMonthlyProgress(rows,'2026-12').gold.grams,0.003);
  });
+
+const silverInput={date:'2026-12-01',metal:'silver',purity:'999',weightGrams:100,ratePerGram:180};
+test('silver invoice edit preserves identity and gold isolation',async()=>{
+ const {applyPurchaseOperation}=await import('./cloud-data.js');
+ const gold=validatePurchase({...goldInput,id:'g'});
+ const silver=validatePurchase({...silverInput,id:'s'});
+ assert.equal(silver.totalPaid,18540);
+ const edited=validatePurchase({...silver,weightGrams:200,makingCharges:100});
+ assert.equal(edited.totalPaid,37183);
+ let rows=applyPurchaseOperation([gold],{upsert:silver});
+ rows=applyPurchaseOperation(rows,{upsert:edited});
+ assert.equal(getMonthlyProgress(rows,'2026-12').silver.percent,100);
+ assert.deepEqual(applyPurchaseOperation(rows,{deleteId:'s'}),[gold]);
+});
+test('silver validation rejects invalid invoice and preserves weight boundaries',()=>{
+ for(const weightGrams of [0,-1,0.0001,100001,0.0011]) assert.throws(()=>validatePurchase({...silverInput,weightGrams}),/Weight/);
+ for(const ratePerGram of [0,-1,Infinity]) assert.throws(()=>validatePurchase({...silverInput,ratePerGram}),/Rate/);
+ assert.throws(()=>validatePurchase({...silverInput,gstPercent:101}),/GST/);
+ assert.throws(()=>validatePurchase({...silverInput,makingCharges:-1}),/Making/);
+ assert.equal(validatePurchase({...silverInput,weightGrams:0.001}).weightGrams,0.001);
+ assert.equal(validatePurchase({...silverInput,weightGrams:100000}).weightGrams,100000);
+});
