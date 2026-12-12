@@ -10,11 +10,15 @@ const reportPath = process.env.BULLION_REPORT_FILE ?? 'apps/web/public/data/repo
 const observations = JSON.parse(await readFile(`${source}/observations.json`, 'utf8'));
 const report = JSON.parse(await readFile(`${source}/report.json`, 'utf8'));
 if (!Array.isArray(observations)) throw new Error('Backup observations.json must contain an array.');
+const ids = new Set();
 for (const row of observations) {
   if (!row || !/^\d{4}-\d{2}-\d{2}$/.test(row.date) || !['gold', 'silver'].includes(row.metal) ||
-      !Number.isFinite(Number(row.pricePerGram)) || Number(row.pricePerGram) <= 0) {
+      typeof row.id !== 'string' || !row.id.trim() || ids.has(row.id) ||
+      !Number.isFinite(Date.parse(row.date)) || new Date(row.date).toISOString().slice(0,10) !== row.date ||
+      !Number.isFinite(row.priceInrPerGram) || row.priceInrPerGram <= 0) {
     throw new Error('Backup contains an invalid observation; restore aborted.');
   }
+  ids.add(row.id);
 }
 if (!report || typeof report !== 'object' || !report.gold || !report.silver) {
   throw new Error('Backup report.json is missing gold/silver analysis; restore aborted.');
