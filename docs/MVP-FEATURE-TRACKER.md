@@ -241,3 +241,5 @@ PR #46 merged; corrective PR #47 merged as `7449f04fba297b4344c8724f4f0a82d26733
 PR #48 merged as `40a06f2a15e3ec90a713b145506e3d7f9d44912c`; CI 48977206329, 48977206283, 48977206287 passed. USER-05 Feature28 migration preserves existing records, deduplicates IDs, reserves ownership before writes and adds failure recovery tests. CI pending.
 
 USER-05 PR #49 merged `fd730372ae37353e9cf7619d68a34943cee470d8`; PR CI 48979366602, 48979366614, 48979366637 and main CI 48979575045, 48979575088 passed. USER-06 Feature29 adds stale authentication guards, clears previous account data on transition and rejects inactive queued operations. Storage isolation and source wiring tests added; CI pending. Browser and live connector acceptance deferred.
+
+USER-06 PR #50 merged b6f472ba2da818eee4c611f287f7eb55092e569b; PR CI 48979850537, 48979850575, 48979850547 and main CI 48979974197, 48979974171 passed. USER-07 Feature30 validates settings inputs, preserves sync warnings and rejects stale saves. Positive, negative and boundary tests added; CI pending.
