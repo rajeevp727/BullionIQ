@@ -155,3 +155,18 @@ test('profile cloud roundtrip sends normalized data and rejects unauthorized acc
  await assert.rejects(fetchUserData('https://api.example','token',async()=>({ok:false,status:401})),/session expired/);
  await assert.rejects(saveUserData('https://api.example','',{profile},mock),/Sign in/);
 });
+
+test('monthly targets preserve zero, fractions and maximum',async()=>{
+ const {loadAccountUserData}=await import('./cloud-data.js');
+ const storage=memoryStorage();
+ for(const targets of [{gold:0,silver:100000},{gold:2.5,silver:200.1}]){
+ saveAccountUserData('a',{...DEFAULT_USER_DATA,targets},storage);
+ assert.deepEqual(loadAccountUserData('a',storage).targets,targets);
+ }
+ assert.deepEqual(loadAccountUserData('b',storage).targets,DEFAULT_USER_DATA.targets);
+});
+test('invalid monthly targets fall back independently',()=>{
+ for(const value of [null,true,'5',{},[],NaN,Infinity,-1,100001]){
+ assert.deepEqual(normalizeUserData({targets:{gold:value,silver:300}}).targets,{gold:2,silver:300});
+ }
+});
