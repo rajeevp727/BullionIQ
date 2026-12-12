@@ -24,3 +24,9 @@
 .chart-empty-state{min-height:150px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;color:#dce6d6}
 .chart-empty-state span{color:#849283;font-size:10px}
 @media(max-width:760px){.price-chart-grid{grid-template-columns:1fr}}
+
+.benchmark-provenance{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;margin-top:9px;color:#839181;font-size:9px;line-height:1.4}
+.freshness-label{font-weight:600}
+.freshness-label.fresh{color:#b7d59c}
+.freshness-label.stale{color:#e2b18c}
+.freshness-label.invalid,.freshness-label.unknown{color:#a5a99a}
