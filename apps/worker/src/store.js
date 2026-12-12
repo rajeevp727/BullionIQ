@@ -8,7 +8,8 @@ const reportPath = process.env.BULLION_REPORT_FILE ?? fileURLToPath(new URL('../
 export async function readObservations() {
   try {
     const parsed = JSON.parse(await readFile(path, 'utf8'));
-    return Array.isArray(parsed) ? parsed : [];
+    if (!Array.isArray(parsed)) throw new Error('Invalid observation store: expected array');
+    return parsed;
   } catch (error) {
     if (error.code === 'ENOENT') return [];
     throw error;
@@ -16,6 +17,7 @@ export async function readObservations() {
 }
 
 export async function upsertObservations(incoming) {
+  if (!Array.isArray(incoming) || incoming.some(row => !row || typeof row.id !== 'string' || !row.id.trim() || !['gold', 'silver'].includes(row.metal) || typeof row.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(row.date) || !Number.isFinite(Date.parse(row.date)) || new Date(row.date).toISOString().slice(0,10) !== row.date || !Number.isFinite(row.priceInrPerGram) || row.priceInrPerGram <= 0)) throw new Error('Invalid incoming observation');
   const existing = await readObservations();
   const byId = new Map(existing.map(x => [x.id, x]));
   for (const row of incoming) byId.set(row.id, row);
