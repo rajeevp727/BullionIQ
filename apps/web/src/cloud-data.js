@@ -74,8 +74,7 @@ function validProfileDate(value) {
 }
 
 function validTarget(value, fallback) {
-  const number = Number(value);
-  return Number.isFinite(number) && number >= 0 && number <= 100000 ? number : fallback;
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 100000 ? value : fallback;
 }
 
 function isPurchase(p) {
