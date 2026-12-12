@@ -84,7 +84,7 @@ function isPurchase(p) {
     Number.isFinite(Number(p.totalPaid)) && Number(p.totalPaid) >= 0;
 }
 
-export function mergeUserData(remote, local) {
+export function mergeUserData(remote, local, { pendingTargets = false } = {}) {
   const merged = new Map();
   for (const item of [...(remote?.purchases || []), ...(local?.purchases || [])]) {
     if (isPurchase(item)) merged.set(item.id, item);
@@ -93,7 +93,7 @@ export function mergeUserData(remote, local) {
   const localHasTargets = local?.targets && (Number(local.targets.gold) !== 2 || Number(local.targets.silver) !== 200);
   return normalizeUserData({
     profile: localHasProfile ? local.profile : remote?.profile,
-    targets: localHasTargets ? local.targets : remote?.targets,
+    targets: pendingTargets || localHasTargets ? local.targets : remote?.targets,
     purchases: [...merged.values()].sort((a, b) => b.date.localeCompare(a.date))
   });
 }
@@ -135,4 +135,12 @@ export async function saveUserData(apiUrl, accessToken, data, fetchImpl = fetch)
   const body = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(body.message || 'Could not save your cloud data.');
   return normalizeUserData(body);
+}
+
+export function hasPendingTargets(userId, storage = globalThis.localStorage) {
+  return Boolean(userId && storage?.getItem(accountStorageKey(userId) + ':pending-targets') === '1');
+}
+export function setPendingTargets(userId, pending, storage = globalThis.localStorage) {
+  if (!userId || !storage) return;
+  storage.setItem(accountStorageKey(userId) + ':pending-targets', pending ? '1' : '0');
 }
