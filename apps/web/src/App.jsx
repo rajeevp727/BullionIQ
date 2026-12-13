@@ -1,7 +1,15 @@
-import { useEffect, useRef, useState, useMemo, lazy, Suspense } from 'react';
+import { useEffect, useRef, useState, useMemo, lazy, Suspense, Component } from 'react';
 import { buildOAuthLoginUrl, exchangeAuthCode, logoutAuthSession, readOAuthCallback, requestEmailOtp, signInWithEmailOtp, validateAuthSession } from './auth-client.js';
 import { readTheme, persistTheme, nextTheme, installDialogKeyboard } from './workspace-ui.js';
 import { portfolioTotals } from './portfolio-view.js';
+class WorkspaceBoundary extends Component {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  render() {
+    if (this.state.failed) return <div className="modal-backdrop"><section className="modal" role="dialog" aria-modal="true" aria-label="Workspace unavailable" tabIndex={-1}><p role="alert">This workspace could not load. Close it or reload the page after saving any other work.</p><button onClick={this.props.onClose}>Close</button></section></div>;
+    return this.props.children;
+  }
+}
 const AlertPanel = lazy(() => import('./AlertPanel.jsx'));
 const PurchaseTracker = lazy(() => import('./PurchaseTracker.jsx'));
 import PriceHistoryChart from './PriceHistoryChart.jsx';
@@ -109,7 +117,20 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [panel, setPanel] = useState('');
-  useEffect(() => { if (panel) return installDialogKeyboard(document, () => setPanel('')); }, [panel]);
+  useEffect(() => {
+    if (!panel) return;
+    let cleanup, current;
+    const attach = () => {
+      const next = document.querySelector('[role="dialog"], .purchase-overlay');
+      if (next === current) return;
+      cleanup?.(); current = next;
+      cleanup = next ? installDialogKeyboard(document, () => setPanel('')) : undefined;
+    };
+    attach();
+    const observer = new MutationObserver(attach);
+    observer.observe(document.body, { childList: true, subtree: true });
+    return () => { observer.disconnect(); cleanup?.(); };
+  }, [panel]);
   const [authUser, setAuthUser] = useState(null);
   const [authSession, setAuthSession] = useState(null);
   const [authNotice, setAuthNotice] = useState('');
@@ -280,9 +301,9 @@ export default function App() {
     </main>
     {panel==='auth' && <AuthPanel initialNotice={authNotice} onClose={()=>{setPanel('');setAuthNotice('');}} onAuthenticated={loadAuthSession}/>}
     {panel==='settings' && <SettingsPanel onClose={()=>setPanel('')} userData={userData} syncError={syncError || (!dataApiUrl ? 'Cloud sync API is not configured yet. Preferences are saved locally until it is deployed.' : '')} onSave={patch=>updateUserData(patch)}/>}
-    <Suspense fallback={<div className="modal-backdrop"><section className="modal" role="status">Loading workspace… <button onClick={()=>setPanel('')}>Cancel</button></section></div>}>
+    <WorkspaceBoundary key={panel} onClose={()=>setPanel('')}><Suspense fallback={<div className="modal-backdrop"><section className="modal" role="dialog" aria-modal="true" aria-label="Loading workspace" tabIndex={-1}><p role="status">Loading workspace…</p><button onClick={()=>setPanel('')}>Cancel</button></section></div>}>
     {panel==='alerts' && authSession?.accessToken && <AlertPanel key={authUser?.id} apiBase={dataApiUrl} token={authSession.accessToken} onClose={()=>setPanel('')}/>}
     {panel==='purchases' && <PurchaseTracker onClose={()=>setPanel('')} userData={userData} onUserDataChange={updateUserData} syncError={syncError} isSignedIn={Boolean(authSession?.accessToken)} cloudSyncEnabled={Boolean(authSession?.accessToken && dataApiUrl)} marketReport={report}/>}
-    </Suspense>
+    </Suspense></WorkspaceBoundary>
   </div>;
 }
