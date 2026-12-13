@@ -19,6 +19,19 @@ public sealed class JsonUserDataStore
         Directory.CreateDirectory(this.directory);
     }
 
+    public async Task ProbeAsync(CancellationToken ct)
+    {
+        var probe = Path.Combine(directory, ".ready-" + Guid.NewGuid().ToString("N"));
+        await using var stream = new FileStream(probe, FileMode.CreateNew, FileAccess.ReadWrite,
+            FileShare.None, 4096, FileOptions.Asynchronous | FileOptions.DeleteOnClose);
+        await stream.WriteAsync(new byte[] { 42 }, ct);
+        await stream.FlushAsync(ct);
+        stream.Position = 0;
+        var buffer = new byte[1];
+        if (await stream.ReadAsync(buffer, ct) != 1 || buffer[0] != 42)
+            throw new IOException("Storage probe failed.");
+    }
+
     private string AccountPath(string userId) => Path.Combine(directory,
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(UserDataPartition.ForUser(userId)))) + ".json");
 
