@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { buildOAuthLoginUrl, exchangeAuthCode, logoutAuthSession, readOAuthCallback, requestEmailOtp, signInWithEmailOtp, validateAuthSession } from './auth-client.js';
+import { readTheme, persistTheme, nextTheme, installDialogKeyboard } from './workspace-ui.js';
 import PurchaseTracker from './PurchaseTracker.jsx';
 import PriceHistoryChart from './PriceHistoryChart.jsx';
 import { describeFreshness, sourceLabel } from './market-metadata.js';
@@ -62,7 +63,7 @@ function AuthPanel({ onClose, onAuthenticated, initialNotice }) {
     <div className="auth-divider"><span>EMAIL VERIFICATION</span></div>
     {stage === 'email' ? <form onSubmit={requestOtp}><label htmlFor="auth-email">Email address</label><input id="auth-email" type="email" required value={email} onChange={e=>setEmail(e.target.value)} placeholder="you@example.com"/><button className="primary-button" disabled={!apiBase || busy}>{busy ? 'Sending…' : 'Send verification code'}</button></form> : <form onSubmit={verifyOtp}><label htmlFor="auth-otp">Six-digit verification code</label><input id="auth-otp" inputMode="numeric" autoComplete="one-time-code" maxLength={6} pattern="[0-9]{6}" required value={otp} onChange={e=>setOtp(e.target.value.split('').filter(c => c >= '0' && c <= '9').join('').slice(0,6))} placeholder="123456"/><button className="primary-button" disabled={!apiBase || busy || otp.length!==6}>{busy ? 'Verifying…' : 'Verify and sign in'}</button><button type="button" className="text-button" onClick={()=>{setStage('email');setOtp('');setNotice('Enter your email to request a new code.')}}>Use a different email</button></form>}
     {stage === 'email' && <><div className="auth-divider"><span>OR CONTINUE WITH</span></div><div className="auth-provider-actions"><button type="button" className="text-button" disabled={!apiBase || busy} onClick={()=>startOAuth('google')}><Chrome size={16}/> Google</button><button type="button" className="text-button" disabled={!apiBase || busy} onClick={()=>startOAuth('microsoft')}><Building2 size={16}/> Microsoft</button></div></>}
-    <p className="integration-note">{notice}</p><p className="privacy-note"><ShieldCheck size={14}/> Email codes expire after 10 minutes. Direct browser authentication is enabled; session tokens stay in memory only and are cleared when this page is reloaded.</p>
+    <p className="integration-note" role="status">{notice}</p><p className="privacy-note"><ShieldCheck size={14}/> Email codes expire after 10 minutes. Direct browser authentication is enabled; session tokens stay in memory only and are cleared when this page is reloaded.</p>
   </section></div>;
 }
 import { validateSettings } from './settings-validation.js';
@@ -89,7 +90,7 @@ function SettingsPanel({ onClose, userData, onSave, syncError }) {
         <label><span>Gold target (grams / month)</span><input type="number" min="0" max="100000" step="0.1" required value={targets.gold} onChange={e=>setTargets({...targets,gold:e.target.value})}/></label>
         <label><span>Silver target (grams / month)</span><input type="number" min="0" max="100000" step="0.1" required value={targets.silver} onChange={e=>setTargets({...targets,silver:e.target.value})}/></label>
       </div>
-      <p className="integration-note">{[message, syncError].filter(Boolean).join(' ') || 'Sign in to sync these preferences and purchases to your private Cosmos DB account. Without sign-in, they remain on this device.'}</p>
+      <p className="integration-note" role="status">{[message, syncError].filter(Boolean).join(' ') || 'Sign in to sync these preferences and purchases to your private Cosmos DB account. Without sign-in, they remain on this device.'}</p>
       <button className="primary-button" disabled={busy}>{busy ? 'Saving…' : 'Save preferences'}</button>
     </form>
     <p className="privacy-note"><ShieldCheck size={14}/> Email address is managed by your verified sign-in provider.</p>
@@ -97,12 +98,16 @@ function SettingsPanel({ onClose, userData, onSave, syncError }) {
 }
 const enqueueAccountSync = createAccountSyncQueue();
 export default function App() {
+  const [theme, setTheme] = useState(() => readTheme(window));
+  const [section, setSection] = useState('overview');
+  useEffect(() => { document.documentElement.dataset.theme = theme; persistTheme(window, theme); }, [theme]);
   const [period, setPeriod] = useState('30D');
   const [report, setReport] = useState(null);
   const [observations, setObservations] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [panel, setPanel] = useState('');
+  useEffect(() => { if (panel) return installDialogKeyboard(document, () => setPanel('')); }, [panel]);
   const [authUser, setAuthUser] = useState(null);
   const [authSession, setAuthSession] = useState(null);
   const [authNotice, setAuthNotice] = useState('');
@@ -243,18 +248,19 @@ export default function App() {
   const silverCount = observations.filter(x => x.metal === 'silver').length;
   const lastUpdated = report?.generatedAt ? new Date(report.generatedAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) : null;
   return <div className="shell">
-    <aside className="sidebar">
+    <a className="skip-link" href="#overview">Skip to dashboard</a>
+    <aside className="sidebar" inert={panel ? "" : undefined}>
       <div className="brand"><div className="brand-mark"><Coins size={22}/></div><span>Bullion<span className="brand-accent">IQ</span></span></div>
       <div className="nav-label">WORKSPACE</div>
-      <a className="nav-item active"><LayoutDashboard size={18}/> Overview</a><a className="nav-item"><TrendingUp size={18}/> Market analysis</a><a className="nav-item"><History size={18}/> Price history</a><button className="nav-item nav-button" onClick={()=>setPanel("purchases")}><Activity size={18}/> Purchase tracker</button>
+      <nav aria-label="Workspace navigation">{[['overview', 'Overview', LayoutDashboard], ['market', 'Market analysis', TrendingUp], ['history', 'Price history', History]].map(([id, label, Icon]) => <a key={id} href={`#${id}`} aria-label={label} aria-current={section === id ? 'location' : undefined} className={`nav-item ${section === id ? 'active' : ''}`} onClick={()=>setSection(id)}><Icon size={18} aria-hidden="true"/> {label}</a>)}</nav><button className="nav-item nav-button" onClick={()=>setPanel("purchases")}><Activity size={18}/> Purchase tracker</button>
       <div className="sidebar-bottom"><button className="nav-item nav-button" onClick={()=>authUser ? signOut() : setPanel('auth')}><Bell size={18}/> {authUser ? 'Sign out' : 'Sign in / account'}</button><button className="nav-item nav-button" onClick={()=>setPanel('settings')}><Settings size={18}/> Settings</button><div className="secure"><ShieldCheck size={16}/><span>Private workspace<br/><small>Your buying data stays yours</small></span></div></div>
     </aside>
-    <main className="main">
-      <header className="header"><div><div className="eyebrow">PERSONAL MARKET INTELLIGENCE</div><h1>Good evening.</h1><p className="subheading">Your gold and silver buying dashboard</p></div><div className="header-actions"><button className="icon-button" onClick={()=>setPanel('settings')} aria-label="Open settings"><Settings size={17}/></button><button className="refresh" onClick={loadData} disabled={loading}><RefreshCw size={16}/> {loading ? 'Loading…' : 'Refresh'}</button></div></header>
+    <main className="main" id="overview" tabIndex={-1} inert={panel ? "" : undefined}>
+      <header className="header"><div><div className="eyebrow">PERSONAL MARKET INTELLIGENCE</div><h1>Good evening.</h1><p className="subheading">Your gold and silver buying dashboard</p></div><div className="header-actions"><button className="icon-button theme-toggle" aria-label={`Switch to ${nextTheme(theme)} theme`} onClick={()=>setTheme(nextTheme(theme))}>{theme === 'dark' ? '☀' : '☾'}</button><button className="icon-button" onClick={()=>setPanel('settings')} aria-label="Open settings"><Settings size={17}/></button><button className="refresh" onClick={loadData} disabled={loading}><RefreshCw size={16}/> {loading ? 'Loading…' : 'Refresh'}</button></div></header>
       <section className="notice"><div className="notice-icon"><Gauge size={19}/></div><div><strong>{error ? 'Market data not available' : report ? (report.source || 'Verified benchmark data') : 'Market data connection pending'}</strong><p>{error || (report ? `Latest analysis for ${formatDate(report.asOfDate)}. Rates are benchmark values excluding GST and making charges. Last dashboard update: ${lastUpdated}.` : 'BullionIQ only issues BUY or WAIT signals after receiving and validating market prices. No sample prices or fabricated recommendations are shown.')}</p></div></section>
-      <section className="section-heading"><div><div className="eyebrow">TODAY'S SNAPSHOT</div><h2>Metal watchlist</h2></div><span className="asof">{report ? `As of ${formatDate(report.asOfDate)}` : 'No verified observation yet'}</span></section>
+      <section id="market" tabIndex={-1} className="section-heading"><div><div className="eyebrow">TODAY'S SNAPSHOT</div><h2>Metal watchlist</h2></div><span className="asof">{report ? `As of ${formatDate(report.asOfDate)}` : 'No verified observation yet'}</span></section>
       <div className="metal-grid"><MetalCard name="Gold" purity="24K · 999" unit="INR / gram" data={report?.gold} source={report?.source} asOfDate={report?.asOfDate} icon={Coins}/><MetalCard name="Silver" purity="999" unit="INR / gram" data={report?.silver} source={report?.source} asOfDate={report?.asOfDate} icon={Activity}/></div>
-      <section className="analysis-panel"><div className="section-heading"><div><div className="eyebrow">PRICE INTELLIGENCE</div><h2>Historical analysis</h2></div><div className="periods">{['7D','30D','90D','1Y'].map(p=><button key={p} className={period===p?'selected':''} onClick={()=>setPeriod(p)}>{p}</button>)}</div></div>
+      <section id="history" tabIndex={-1} className="analysis-panel"><div className="section-heading"><div><div className="eyebrow">PRICE INTELLIGENCE</div><h2>Historical analysis</h2></div><div className="periods">{['7D','30D','90D','1Y'].map(p=><button key={p} aria-pressed={period===p} className={period===p?'selected':''} onClick={()=>setPeriod(p)}>{p}</button>)}</div></div>
         <div className="history-stats"><div><span>Gold observations</span><strong>{goldCount}</strong></div><div><span>Silver observations</span><strong>{silverCount}</strong></div><div><span>Gold 30-day avg.</span><strong>{formatINR(report?.gold?.average30d)}</strong></div><div><span>Silver 30-day avg.</span><strong>{formatINR(report?.silver?.average30d)}</strong></div></div>
         <div className="price-chart-grid">
           <PriceHistoryChart metal="gold" observations={observations} period={period} asOfDate={report?.asOfDate}/>
