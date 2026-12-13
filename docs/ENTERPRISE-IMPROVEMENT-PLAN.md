@@ -16,10 +16,10 @@ Up to two improvement tickets per PR (owner-approved), with separate acceptance 
 | IMP-05 | Alerts and notification history | Core merged / automated verified; integration pending | Independent dip rules, preferences, deduplication, scheduled evaluation, mock delivery tests |
 | IMP-06 | TriSend integration and connector configuration | CI pending | Real auth contract preserved, configuration validation, mocked tests, live acceptance tracked separately |
 | IMP-07 | Monitoring and reliability | CI pending | Actionable errors, retry bounds, health and collector monitoring |
-| IMP-08 | Design system and themes | CI pending | Consistent tokens, typography, light/dark preference, contrast and responsive layout |
-| IMP-09 | Navigation and accessibility | CI pending | Working navigation, semantic controls, focus management, keyboard operation |
-| IMP-10 | Dashboard and market intelligence | Pending | KPI clarity, provenance, chart ranges, loading/empty/error states |
-| IMP-11 | Purchase and portfolio workflow | Pending | Search, filters, sorting, pagination, safe export, delete confirmation and accurate totals |
+| IMP-08 | Design system and themes | Merged / automated verified | Consistent tokens, typography, light/dark preference, contrast and responsive layout |
+| IMP-09 | Navigation and accessibility | Merged / automated verified | Working navigation, semantic controls, focus management, keyboard operation |
+| IMP-10 | Dashboard and market intelligence | CI pending | KPI clarity, provenance, chart ranges, loading/empty/error states |
+| IMP-11 | Purchase and portfolio workflow | CI pending | Search, filters, sorting, pagination, safe export, delete confirmation and accurate totals |
 | IMP-12 | Settings and account experience | Pending | Consistent validation, status feedback, preferences and session lifecycle |
 | IMP-13 | Performance and resilience | Pending | Measured build/runtime budgets, lazy loading where useful, no unnecessary fetches |
 | IMP-14 | Functional MVP certification | Pending | All internal criteria tested and merged; demo instructions and external connector checklist |
@@ -44,3 +44,5 @@ Pending, In progress, CI pending, Merged / automated verified, Blocked / externa
 - 13 Dec 2026: IMP-05 PR #57 merged as bcfe3a397d0afed437b98dd6d414a613c0b88dc7 after CI runs 49073428491, 49073428469 and 49073428461 passed. Owner approved two tickets per PR. IMP-06/07: hardened TriSend origin/callback/identity validation, disabled backend redirects and cookies, parallel storage/auth readiness, route-level request timing, bounded collector retry attempts/backoff, and five additional test groups. CI pending. Live authentication, operational monitoring deployment and alert preference integration not certified.
 
 - 13 Dec 2026: Feature38 adds theme tokens, persistent theme toggle, responsive layout, semantic dashboard navigation, skip link, focus management and keyboard regression tests. CI pending; visual contrast and real browser accessibility acceptance not verified.
+
+- 13 Dec 2026: Feature38 PR #59 merged c4544bfb8306409973531366994849069e64a1bd after CI runs 49077206341, 49077206324, 49077206390 passed. Browser acceptance waived, not passed. Feature39 implements portfolio KPIs, dashboard loading/error states, chart range high/low, purchase search/filter/sort/pagination, integer-unit totals, explicit deletion confirmation and formula-neutralized full CSV export. Four new test groups; CI pending. Browser and live integrations remain unverified.
