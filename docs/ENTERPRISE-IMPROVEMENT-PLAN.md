@@ -16,8 +16,8 @@ Up to two improvement tickets per PR (owner-approved), with separate acceptance 
 | IMP-05 | Alerts and notification history | Core merged / automated verified; integration pending | Independent dip rules, preferences, deduplication, scheduled evaluation, mock delivery tests |
 | IMP-06 | TriSend integration and connector configuration | CI pending | Real auth contract preserved, configuration validation, mocked tests, live acceptance tracked separately |
 | IMP-07 | Monitoring and reliability | CI pending | Actionable errors, retry bounds, health and collector monitoring |
-| IMP-08 | Design system and themes | Pending | Consistent tokens, typography, light/dark preference, contrast and responsive layout |
-| IMP-09 | Navigation and accessibility | Pending | Working navigation, semantic controls, focus management, keyboard operation |
+| IMP-08 | Design system and themes | CI pending | Consistent tokens, typography, light/dark preference, contrast and responsive layout |
+| IMP-09 | Navigation and accessibility | CI pending | Working navigation, semantic controls, focus management, keyboard operation |
 | IMP-10 | Dashboard and market intelligence | Pending | KPI clarity, provenance, chart ranges, loading/empty/error states |
 | IMP-11 | Purchase and portfolio workflow | Pending | Search, filters, sorting, pagination, safe export, delete confirmation and accurate totals |
 | IMP-12 | Settings and account experience | Pending | Consistent validation, status feedback, preferences and session lifecycle |
@@ -42,3 +42,5 @@ Pending, In progress, CI pending, Merged / automated verified, Blocked / externa
 - 13 Dec 2026: IMP-04 PR #56 merged as 0f54a05791addeae26689424492a79c44c22137b after CI runs 49073018789, 49073018795 and 49073018800 passed. IMP-05 adds deterministic alert rules, private per-account history, opt-in daily worker integration, simulated delivery and seven test groups. Configure BULLION_ALERTS_ENABLED=true, BULLION_ALERT_ACCOUNTS_FILE and BULLION_ALERT_HISTORY_DIR as absolute private paths outside the repository and web root on durable storage. BULLION_ALERT_SIMULATE=true enables simulation only; no real sends. Account configuration is operator-managed; authenticated preference UI/API, durable scheduler deployment, real delivery, retention and multi-process coordination remain pending; do not certify end-to-end alerts yet.
 
 - 13 Dec 2026: IMP-05 PR #57 merged as bcfe3a397d0afed437b98dd6d414a613c0b88dc7 after CI runs 49073428491, 49073428469 and 49073428461 passed. Owner approved two tickets per PR. IMP-06/07: hardened TriSend origin/callback/identity validation, disabled backend redirects and cookies, parallel storage/auth readiness, route-level request timing, bounded collector retry attempts/backoff, and five additional test groups. CI pending. Live authentication, operational monitoring deployment and alert preference integration not certified.
+
+- 13 Dec 2026: Feature38 adds theme tokens, persistent theme toggle, responsive layout, semantic dashboard navigation, skip link, focus management and keyboard regression tests. CI pending; visual contrast and real browser accessibility acceptance not verified.
