@@ -12,8 +12,8 @@ One feature at a time, sequential Feature{N}/description branches, focused posit
 | IMP-01 | Account partition contract | Merged / automated verified | Exact /userId Cosmos partition path verified; identity isolation regression tests |
 | IMP-02 | JSON persistence adapter | Merged / automated verified | Atomic writes, isolated user files, revision conflicts, restart persistence; private directory; optional Cosmos |
 | IMP-03 | API security and readiness | Merged / automated verified | Exact CORS, security headers, fail-closed auth, dependency readiness and safe errors |
-| IMP-04 | Backup and restore | CI pending | Validated private backups, restore dry run, rollback and isolation |
-| IMP-05 | Alerts and notification history | Pending | Independent dip rules, preferences, deduplication, scheduled evaluation, mock delivery tests |
+| IMP-04 | Backup and restore | Merged / automated verified | Validated private backups, restore dry run, rollback and isolation |
+| IMP-05 | Alerts and notification history | CI pending | Independent dip rules, preferences, deduplication, scheduled evaluation, mock delivery tests |
 | IMP-06 | TriSend integration and connector configuration | Pending | Real auth contract preserved, configuration validation, mocked tests, live acceptance tracked separately |
 | IMP-07 | Monitoring and reliability | Pending | Actionable errors, retry bounds, health and collector monitoring |
 | IMP-08 | Design system and themes | Pending | Consistent tokens, typography, light/dark preference, contrast and responsive layout |
@@ -38,3 +38,5 @@ Pending, In progress, CI pending, Merged / automated verified, Blocked / externa
 - 13 Dec 2026: IMP-02 PR #54 merged as 1906831407fcb7a81b2378ef8e3ed5ea8690e6c3 after CI runs 49071827948, 49071827970 and 49071827959 passed. IMP-03 implements exact HTTPS origins (development loopback exception), restricted CORS methods and headers, no-store for unauthorized and authorized data responses, bounded storage readiness probes and 20 regression cases. CI pending; live provider and endpoint acceptance remain separate.
 
 - 13 Dec 2026: IMP-03 PR #55 merged as 71e73ca0e6a66989527333c4ddee88a928092377 after all three CI workflows passed. IMP-04 implements previous-version backup, checksum and account validation, authenticated preview and revision-safe restoration/rollback, with four additional store regression tests. CI pending. Same-volume single-version recovery only; independent disaster recovery and UI integration deferred. Corrupt current documents require operator recovery; no automatic overwrite.
+
+- 13 Dec 2026: IMP-04 PR #56 merged as 0f54a05791addeae26689424492a79c44c22137b after CI runs 49073018789, 49073018795 and 49073018800 passed. IMP-05 adds deterministic alert rules, private per-account history, opt-in daily worker integration, simulated delivery and seven test groups. Configure BULLION_ALERTS_ENABLED=true, BULLION_ALERT_ACCOUNTS_FILE and BULLION_ALERT_HISTORY_DIR as absolute private paths outside the repository and web root on durable storage. BULLION_ALERT_SIMULATE=true enables simulation only; no real sends. Account configuration is operator-managed; authenticated preference UI/API, durable scheduler deployment, real delivery, retention and multi-process coordination remain pending; do not certify end-to-end alerts yet.
