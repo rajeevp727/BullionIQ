@@ -1,0 +1,32 @@
+# BullionIQ — Enterprise improvement plan
+
+Owner-approved scope: professional fintech UI/UX, functional completeness, secure JSON persistence, real TriSend authentication, optional future Cosmos DB. Budget objective ₹0/month. Live provider and deployment acceptance separate from functional MVP. Browser testing waived; do not record it as passed.
+
+## Delivery rules
+One feature at a time, sequential Feature{N}/description branches, focused positive/negative/boundary tests and full CI before automatic merge. Parallelize independent reads/tests within a feature. Record PR, commit, CI links, limitations and dates here after each milestone. Coordinate with MVP-FEATURE-TRACKER.md; never duplicate feature work or advance before required automated checks pass. Numbering below is a work-package ID, not a reserved branch number.
+
+## Improvement backlog
+
+| ID | Work package | Status | Acceptance criteria |
+|---|---|---|---|
+| IMP-01 | Account partition contract | In progress | Exact /userId Cosmos partition path verified; identity isolation regression tests |
+| IMP-02 | JSON persistence adapter | Pending | Atomic writes, isolated user files, revision conflicts, restart persistence; private directory; optional Cosmos |
+| IMP-03 | API security and readiness | Pending | Exact CORS, security headers, fail-closed auth, dependency readiness and safe errors |
+| IMP-04 | Backup and restore | Pending | Validated private backups, restore dry run, rollback and isolation |
+| IMP-05 | Alerts and notification history | Pending | Independent dip rules, preferences, deduplication, scheduled evaluation, mock delivery tests |
+| IMP-06 | TriSend integration and connector configuration | Pending | Real auth contract preserved, configuration validation, mocked tests, live acceptance tracked separately |
+| IMP-07 | Monitoring and reliability | Pending | Actionable errors, retry bounds, health and collector monitoring |
+| IMP-08 | Design system and themes | Pending | Consistent tokens, typography, light/dark preference, contrast and responsive layout |
+| IMP-09 | Navigation and accessibility | Pending | Working navigation, semantic controls, focus management, keyboard operation |
+| IMP-10 | Dashboard and market intelligence | Pending | KPI clarity, provenance, chart ranges, loading/empty/error states |
+| IMP-11 | Purchase and portfolio workflow | Pending | Search, filters, sorting, pagination, safe export, delete confirmation and accurate totals |
+| IMP-12 | Settings and account experience | Pending | Consistent validation, status feedback, preferences and session lifecycle |
+| IMP-13 | Performance and resilience | Pending | Measured build/runtime budgets, lazy loading where useful, no unnecessary fetches |
+| IMP-14 | Functional MVP certification | Pending | All internal criteria tested and merged; demo instructions and external connector checklist |
+
+## Work log
+
+- 13 Dec 2026: Created improvement backlog. IMP-01 started on Feature32/cosmos-user-partitioning. Feature31 PR #52 merged after all three CI workflows passed. No live integration or browser acceptance claimed.
+
+## Status definitions
+Pending, In progress, CI pending, Merged / automated verified, Blocked / external acceptance. Functional completion requires evidence for every in-scope criterion. Production readiness additionally requires live acceptance and billing verification.
