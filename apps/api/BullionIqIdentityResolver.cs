@@ -9,10 +9,12 @@ public static class BullionIqIdentityResolver
     public static async Task<(string UserId, string Email)?> ResolveAsync(
         HttpContext context, IHttpClientFactory clients, string triSendBase)
     {
-        var authorization = context.Request.Headers.Authorization.ToString();
+        var values = context.Request.Headers.Authorization;
+        if (values.Count != 1) return null;
+        var authorization = values.ToString();
         if (!AuthenticationHeaderValue.TryParse(authorization, out var header) ||
             !string.Equals(header.Scheme, "Bearer", StringComparison.OrdinalIgnoreCase) ||
-            string.IsNullOrWhiteSpace(header.Parameter)) return null;
+            string.IsNullOrWhiteSpace(header.Parameter) || header.Parameter.Any(char.IsWhiteSpace) || header.Parameter.Contains(',')) return null;
 
         try
         {
@@ -22,11 +24,13 @@ public static class BullionIqIdentityResolver
             if (!response.IsSuccessStatusCode) return null;
 
             var json = JsonNode.Parse(await response.Content.ReadAsStringAsync(context.RequestAborted)) as JsonObject;
-            var identity = json?["user"] as JsonObject ?? json;
-            var id = identity?["userId"]?.ToString() ?? identity?["id"]?.ToString() ?? identity?["sub"]?.ToString();
-            var email = identity?["email"]?.ToString() ?? "";
-            var appId = identity?["appId"]?.ToString() ?? identity?["app"]?.ToString();
-            var role = identity?["role"]?.ToString();
+            if (json is null) return null;
+            if (json.ContainsKey("user") && json["user"] is not JsonObject) return null;
+            var identity = json["user"] as JsonObject ?? json;
+            var id = ReadString(identity["userId"]) ?? ReadString(identity["id"]) ?? ReadString(identity["sub"]);
+            var email = ReadString(identity["email"]) ?? "";
+            var appId = ReadString(identity["appId"]) ?? ReadString(identity["app"]);
+            var role = ReadString(identity["role"]);
 
             if (!string.Equals(appId, "bullioniq", StringComparison.Ordinal) ||
                 !string.Equals(role, "BullionIQ", StringComparison.Ordinal) ||
@@ -38,4 +42,7 @@ public static class BullionIqIdentityResolver
         catch (TaskCanceledException) { return null; }
         catch (System.Text.Json.JsonException) { return null; }
     }
+
+    private static string? ReadString(JsonNode? node) =>
+        node is JsonValue value && value.TryGetValue<string>(out var result) ? result : null;
 }

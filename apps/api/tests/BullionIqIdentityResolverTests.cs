@@ -119,4 +119,41 @@ public class BullionIqIdentityResolverTests
         result = await BullionIqIdentityResolver.ResolveAsync(Context("Bearer token"), missingApplication, "https://trisend.example");
         Assert.Null(result);
     }
+
+    [Theory]
+    [InlineData("Bearer one, Bearer two")]
+    [InlineData("Bearer one two")]
+    [InlineData("Basic abc")]
+    [InlineData(null)]
+    public async Task Malformed_authorization_never_calls_upstream(string? authorization)
+    {
+        var result = await BullionIqIdentityResolver.ResolveAsync(Context(authorization),
+            new Factory(new Handler(_ => throw new InvalidOperationException("Unexpected upstream call"))),
+            "https://trisend.example");
+        Assert.Null(result);
+    }
+
+    [Fact]
+    public async Task Duplicate_authorization_headers_are_rejected()
+    {
+        var context = Context(null);
+        context.Request.Headers.Authorization = new Microsoft.Extensions.Primitives.StringValues(new[] { "Bearer one", "Bearer two" });
+        var result = await BullionIqIdentityResolver.ResolveAsync(context,
+            new Factory(new Handler(_ => throw new InvalidOperationException("Unexpected upstream call"))),
+            "https://trisend.example");
+        Assert.Null(result);
+    }
+
+    [Theory]
+    [InlineData("""{"id":123,"appId":"bullioniq","role":"BullionIQ"}""")]
+    [InlineData("""{"id":{},"appId":"bullioniq","role":"BullionIQ"}""")]
+    [InlineData("""{"id":"u1","appId":"bullioniq","role":"BullionIQ","user":null}""")]
+    [InlineData("""{"id":"u1","appId":"bullioniq","role":"BullionIQ","user":[]}""")]
+    [InlineData("""{"id":"u1","appId":"bullioniq","role":["BullionIQ"]}""")]
+    public async Task Malformed_identity_claims_fail_closed(string body)
+    {
+        var result = await BullionIqIdentityResolver.ResolveAsync(Context("Bearer token"),
+            new Factory(new Handler(_ => Json(body))), "https://trisend.example");
+        Assert.Null(result);
+    }
 }
