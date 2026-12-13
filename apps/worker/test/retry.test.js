@@ -56,3 +56,13 @@ test('withRetry retries timeout, rate limit and server errors', async () => {
     assert.equal(calls, 2);
   }
 });
+
+test('retry settings reject unsafe values before invoking operation', async () => {
+  for (const options of [{attempts:6},{attempts:0},{delayMs:-1},{delayMs:30001},{delayMs:NaN}])
+    await assert.rejects(withRetry(async()=>assert.fail('unexpected operation'),options));
+});
+test('retry backoff is capped at thirty seconds',async()=>{
+  const waits=[];
+  await assert.rejects(withRetry(async()=>{throw new Error('down');},{attempts:5,delayMs:20000,sleep:async ms=>waits.push(ms)}));
+  assert.deepEqual(waits,[20000,30000,30000,30000]);
+});

@@ -228,3 +228,19 @@ test('logout reports server failures and safely skips sessions without access to
   assert.equal(calls, 0);
   await assert.rejects(() => logoutAuthSession('https://auth.example.com', { accessToken: 'access' }, async () => failedJson(401, { message: 'invalid token' })), /invalid token/);
 });
+
+test('rejects unsafe TriSend origins before issuing requests', async () => {
+  for (const base of ['http://auth.example.com','https://auth.example.com/path','https://user:password@auth.example.com','https://auth.example.com?x=1','javascript:alert(1)']) {
+    await assert.rejects(requestEmailOtp(base,'user@example.com','bullioniq',async()=>{assert.fail('unexpected request');}), /Invalid TriSend API origin/);
+  }
+});
+test('OAuth callback requires secure transport except local development', () => {
+  assert.throws(()=>buildOAuthLoginUrl('https://auth.example.com','google','bullioniq','http://example.com'), /HTTP or HTTPS/);
+  assert.throws(()=>buildOAuthLoginUrl('https://auth.example.com','google','bullioniq','https://example.com/#fragment'), /HTTP or HTTPS/);
+  assert.ok(buildOAuthLoginUrl('http://localhost:5102','google','bullioniq','http://localhost:5173/'));
+});
+test('session rejects malformed or conflicting identity claims', async () => {
+  for (const user of [{id:1},{id:' '},{id:'a',appId:'other'},{id:'a',role:'Admin'}]) {
+    await assert.rejects(validateAuthSession('https://auth.example.com',{accessToken:'a'},async()=>okJson(user)), /invalid user identity/);
+  }
+});
