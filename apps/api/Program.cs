@@ -331,3 +331,5 @@ sealed class SystemTextJsonCosmosSerializer : CosmosSerializer
         return stream;
     }
 }
+
+public partial class Program { }
