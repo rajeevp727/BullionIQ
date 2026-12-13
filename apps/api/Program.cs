@@ -171,6 +171,49 @@ app.MapPut("/api/me/data", async (HttpContext context, JsonObject payload, IHttp
     }
 });
 
+app.MapGet("/api/me/backup", async (HttpContext context, IHttpClientFactory clients) =>
+{
+    context.Response.Headers["Cache-Control"] = "no-store";
+    var user = await BullionIqIdentityResolver.ResolveAsync(context, clients, trisendBase);
+    if (user is null) return Results.Unauthorized();
+    if (jsonStore is null) return Results.StatusCode(501);
+    try
+    {
+        var backup = await jsonStore.PreviewBackupAsync(user.Value.UserId, context.RequestAborted);
+        return backup is null ? Results.NotFound() : Results.Ok(backup);
+    }
+    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException)
+    {
+        return Results.Problem("Backup is unavailable or invalid.", statusCode: 503);
+    }
+});
+
+app.MapPut("/api/me/backup", async (HttpContext context, JsonObject payload, IHttpClientFactory clients) =>
+{
+    context.Response.Headers["Cache-Control"] = "no-store";
+    var user = await BullionIqIdentityResolver.ResolveAsync(context, clients, trisendBase);
+    if (user is null) return Results.Unauthorized();
+    if (jsonStore is null) return Results.StatusCode(501);
+    if (payload["revision"] is not JsonValue currentValue || !currentValue.TryGetValue<string>(out var current) ||
+        string.IsNullOrWhiteSpace(current) ||
+        payload["backupRevision"] is not JsonValue backupValue || !backupValue.TryGetValue<string>(out var backup) ||
+        string.IsNullOrWhiteSpace(backup))
+        return Results.BadRequest(new { message = "Current and previewed backup revisions are required." });
+    try
+    {
+        return Results.Ok(await jsonStore.RestoreBackupAsync(user.Value.UserId, current, backup, context.RequestAborted));
+    }
+    catch (UserDataConflictException)
+    {
+        return Results.Conflict(new { message = "Account or backup changed. Preview again." });
+    }
+    catch (FileNotFoundException) { return Results.NotFound(); }
+    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException)
+    {
+        return Results.Problem("Backup restoration is unavailable.", statusCode: 503);
+    }
+});
+
 app.Run();
 
 static JsonObject NewUserData(string userId, string email) => new()
