@@ -9,6 +9,7 @@ using Xunit;
 
 namespace BullionIQ.Api.Tests;
 
+[Collection("Startup configuration")]
 public sealed class AlertHttpTests
 {
     private sealed class IdentityHandler : HttpMessageHandler
@@ -46,8 +47,19 @@ public sealed class AlertHttpTests
     public async Task Preferences_require_identity_and_enforce_revision_and_account_isolation()
     {
         var directory = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        // Minimal hosting reads configuration before deferred WebApplicationFactory callbacks.
+        // Supply startup configuration in the test process only, restoring it afterwards.
+        var settings = new Dictionary<string, string>
+        {
+            ["Storage__Provider"] = "Json",
+            ["Storage__JsonDirectory"] = directory,
+            ["TriSend__BaseUrl"] = "https://identity.example.test",
+            ["Cors__AllowedOrigins__0"] = "https://app.example.test"
+        };
+        var previous = settings.Keys.ToDictionary(key => key, Environment.GetEnvironmentVariable);
         try
         {
+            foreach (var pair in settings) Environment.SetEnvironmentVariable(pair.Key, pair.Value);
             using var factory = new Factory(directory);
             using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), AllowAutoRedirect = false });
             const string url = "/api/me/alerts/preferences";
@@ -73,6 +85,13 @@ public sealed class AlertHttpTests
             var restored = await client.GetFromJsonAsync<JsonObject>(url);
             Assert.True(restored!["preferences"]!["gold"]!["enabled"]!.GetValue<bool>());
         }
-        finally { if (Directory.Exists(directory)) Directory.Delete(directory, true); }
+        finally
+        {
+            foreach (var pair in previous) Environment.SetEnvironmentVariable(pair.Key, pair.Value);
+            if (Directory.Exists(directory)) Directory.Delete(directory, true);
+        }
     }
 }
+
+[CollectionDefinition("Startup configuration", DisableParallelization = true)]
+public sealed class StartupConfigurationCollection { }
