@@ -245,3 +245,25 @@ USER-05 PR #49 merged `fd730372ae37353e9cf7619d68a34943cee470d8`; PR CI 48979366
 USER-06 PR #50 merged b6f472ba2da818eee4c611f287f7eb55092e569b; PR CI 48979850537, 48979850575, 48979850547 and main CI 48979974197, 48979974171 passed. USER-07 Feature30 validates settings inputs, preserves sync warnings and rejects stale saves. Positive, negative and boundary tests added; CI pending.
 
 13 Dec 2026: USER-07 PR #51 merged c5a64f780e8b18162b3cb31b656f90f8a07ee9bd; PR CI 48980472598, 48980472629, 48980472554 passed. SEC-01 Feature31/authenticated-data-api hardens duplicate and malformed bearer headers, rejects non-string identity claims and malformed nested user envelopes, adds no-store to authenticated data responses and regression tests. CI pending. Actual HTTP endpoint and live connector acceptance remain pending.
+
+## 9. Reconciled merge evidence — 13 Dec 2026
+
+The following PRs were independently confirmed merged with all listed PR workflows successful. This is automated evidence, not final functional or production certification.
+
+| Feature | PR | Merge SHA | Successful workflow IDs | Limitations |
+|---|---|---|---|---|
+| 31 | #52 | 4e3a36c1a2f8e852ab176b25a1d735a37e6e8dde | 49070145704, 49070145712, 49070145713 | Authenticated API hardening; HTTP integration acceptance pending. |
+| 32 | #53 | 64de8e34f54583e925f66330b7c57084afb029cd | 49071371621, 49071371628, 49071371590 | Cosmos partition contract; live Cosmos deferred. |
+| 33 | #54 | 1906831407fcb7a81b2378ef8e3ed5ea8690e6c3 | 49071827948, 49071827970, 49071827959 | JSON persistence; durable single-process hosting acceptance pending. |
+| 34 | #55 | 71e73ca0e6a66989527333c4ddee88a928092377 | 49072285295, 49072285294, 49072285302 | API security and readiness; live acceptance pending. |
+| 35 | #56 | 0f54a05791addeae26689424492a79c44c22137b | 49073018800, 49073018789, 49073018795 | Same-volume backup/restore; independent disaster recovery pending. |
+| 36 | #57 | bcfe3a397d0afed437b98dd6d414a613c0b88dc7 | 49073428461, 49073428491, 49073428469 | Alert core and simulated delivery; authenticated preferences integration pending. |
+| 37 | #58 | 37fbfa15b29367dee71287e3823e1401896dcc4e | 49073982963, 49073983186, 49073983228 | TriSend security and monitoring; live acceptance pending. |
+| 38 | #59 | c4544bfb8306409973531366994849069e64a1bd | 49077206341, 49077206324, 49077206390 | Design system and accessibility; browser testing waived, not passed. |
+| 39 | #60 | dbc46c69110cf58462d75c9840691fda2c4417e7 | 49080524279, 49080524341, 49080524313 | Portfolio workflow; browser acceptance deferred. |
+| 40 | #61 | 3110b75f6eddaad7469dd9343c77863b999dc2a1 | 49095663937, 49095663985, 49095664003, 49095663943 | Android APK artifact 16668965351; website configuration and device acceptance pending. |
+
+### Feature 41 — authenticated alert preferences and history
+JSON mode: real TriSend identity required; preferences default disabled, thresholds validated, revision conflicts protected by separate atomic account store. Worker reads private account preference files using validated identity/filename hashes. History is read-only, account scoped, limited to 200 latest events; actual sends remain disabled. Configure BULLION_ALERT_PREFERENCES_DIR and BULLION_ALERT_HISTORY_DIR to the alert-preferences and alert-history subdirectories of Storage:JsonDirectory on the same durable volume, mutually exclusive with BULLION_ALERT_ACCOUNTS_FILE. No secrets or account records committed. CI pending. UI integration and mocked HTTP endpoint tests remain outstanding. Cosmos mode returns 501 for these new endpoints; no Cosmos migration or deployment acceptance implied.
+
+Functional MVP completion and live production acceptance remain separate; neither is certified at 100%. Browser tests deferred by owner. Budget target ₹0/month unverified.
