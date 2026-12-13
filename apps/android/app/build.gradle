@@ -1,0 +1,23 @@
+plugins { id 'com.android.application' version '8.7.3' }
+def site = providers.gradleProperty('bullionSiteUrl').orElse('').get()
+if (site && !(site ==~ /https:\/\/[A-Za-z0-9.-]+(?::[0-9]+)?(?:\/[A-Za-z0-9._~\/-]*)?/)) {
+    throw new GradleException('bullionSiteUrl must be an HTTPS website URL without credentials, query or fragment')
+}
+android {
+    namespace 'in.rajeevstech.bullioniq'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'in.rajeevstech.bullioniq'
+        minSdk 23
+        targetSdk 35
+        versionCode 1
+        versionName '0.1.0'
+        buildConfigField 'String', 'SITE_URL', '"' + site + '"'
+    }
+    buildFeatures { buildConfig true }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
+dependencies {
+    implementation 'androidx.browser:browser:1.8.0'
+    testImplementation 'junit:junit:4.13.2'
+}
