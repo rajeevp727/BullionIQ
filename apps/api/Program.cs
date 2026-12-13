@@ -82,7 +82,7 @@ app.MapGet("/health", () => Results.Ok(new { status = "healthy" }));
 app.MapGet("/health/ready", async (HttpContext context, IHttpClientFactory clients) =>
 {
     context.Response.Headers["Cache-Control"] = "no-store";
-    var ready = await ApiSecurityPolicy.CheckReadyAsync(async ct =>
+    var storageProbe = ApiSecurityPolicy.CheckReadyAsync(async ct =>
     {
         if (jsonStore is not null) await jsonStore.ProbeAsync(ct);
         else
@@ -91,11 +91,14 @@ app.MapGet("/health/ready", async (HttpContext context, IHttpClientFactory clien
             UserDataPartition.ValidateContainerPath(metadata.Resource.PartitionKeyPath);
         }
     }, context.RequestAborted);
-    var authReady = await ApiSecurityPolicy.CheckReadyAsync(async ct =>
+    var authProbe = ApiSecurityPolicy.CheckReadyAsync(async ct =>
     {
         using var response = await clients.CreateClient("trisend").GetAsync(trisendBase + "/health", ct);
         response.EnsureSuccessStatusCode();
     }, context.RequestAborted);
+    await Task.WhenAll(storageProbe, authProbe);
+    var ready = await storageProbe;
+    var authReady = await authProbe;
     var allReady = ready && authReady;
     return Results.Json(new { status = allReady ? "ready" : "unavailable",
         dependencies = new { storage = ready ? "available" : "unavailable", trisend = authReady ? "available" : "unavailable" } },
