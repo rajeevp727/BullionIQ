@@ -8,8 +8,8 @@ public static class AlertPreferences
 {
     public static JsonObject Defaults() => new()
     {
-        ["gold"] = new JsonObject { ["enabled"] = false, ["dipPct"] = 5 },
-        ["silver"] = new JsonObject { ["enabled"] = false, ["dipPct"] = 5 },
+        ["gold"] = new JsonObject { ["enabled"] = false, ["dipPct"] = 5d },
+        ["silver"] = new JsonObject { ["enabled"] = false, ["dipPct"] = 5d },
         ["monthlyReminder"] = false
     };
 
