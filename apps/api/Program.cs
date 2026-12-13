@@ -57,7 +57,8 @@ app.MapGet("/health/ready", () => Results.Ok(new { status = "ready", dependencie
 app.MapGet("/api/me/data", async (HttpContext context, IHttpClientFactory clients) =>
 {
     var user = await BullionIqIdentityResolver.ResolveAsync(context, clients, trisendBase);
-    if (user is null) return Results.Unauthorized();
+    if (user is null) return Results.Unauthorized(); 
+    context.Response.Headers["Cache-Control"] = "no-store";
     try
     {
         var response = await dataContainer.ReadItemAsync<JsonObject>(user.Value.UserId, new PartitionKey(UserDataPartition.ForUser(user.Value.UserId)));
@@ -80,7 +81,8 @@ app.MapGet("/api/me/data", async (HttpContext context, IHttpClientFactory client
 app.MapPut("/api/me/data", async (HttpContext context, JsonObject payload, IHttpClientFactory clients) =>
 {
     var user = await BullionIqIdentityResolver.ResolveAsync(context, clients, trisendBase);
-    if (user is null) return Results.Unauthorized();
+    if (user is null) return Results.Unauthorized(); 
+    context.Response.Headers["Cache-Control"] = "no-store";
     if (!PurchasePayloadValidator.TryValidate(payload["purchases"] as JsonArray, out var validatedPurchases, out var purchaseError))
         return Results.BadRequest(new { message = purchaseError });
     if (payload["targets"] is not JsonObject targets ||
