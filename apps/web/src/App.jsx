@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { buildOAuthLoginUrl, exchangeAuthCode, logoutAuthSession, readOAuthCallback, requestEmailOtp, signInWithEmailOtp, validateAuthSession } from './auth-client.js';
 import { readTheme, persistTheme, nextTheme, installDialogKeyboard } from './workspace-ui.js';
 import { portfolioTotals } from './portfolio-view.js';
+import AlertPanel from './AlertPanel.jsx';
 import PurchaseTracker from './PurchaseTracker.jsx';
 import PriceHistoryChart from './PriceHistoryChart.jsx';
 import { describeFreshness, sourceLabel } from './market-metadata.js';
@@ -255,7 +256,7 @@ export default function App() {
       <div className="brand"><div className="brand-mark"><Coins size={22}/></div><span>Bullion<span className="brand-accent">IQ</span></span></div>
       <div className="nav-label">WORKSPACE</div>
       <nav aria-label="Workspace navigation">{[['overview', 'Overview', LayoutDashboard], ['market', 'Market analysis', TrendingUp], ['history', 'Price history', History]].map(([id, label, Icon]) => <a key={id} href={`#${id}`} aria-label={label} aria-current={section === id ? 'location' : undefined} className={`nav-item ${section === id ? 'active' : ''}`} onClick={()=>setSection(id)}><Icon size={18} aria-hidden="true"/> {label}</a>)}</nav><button className="nav-item nav-button" onClick={()=>setPanel("purchases")}><Activity size={18}/> Purchase tracker</button>
-      <div className="sidebar-bottom"><button className="nav-item nav-button" onClick={()=>authUser ? signOut() : setPanel('auth')}><Bell size={18}/> {authUser ? 'Sign out' : 'Sign in / account'}</button><button className="nav-item nav-button" onClick={()=>setPanel('settings')}><Settings size={18}/> Settings</button><div className="secure"><ShieldCheck size={16}/><span>Private workspace<br/><small>Your buying data stays yours</small></span></div></div>
+      <div className="sidebar-bottom"><button className="nav-item nav-button" onClick={()=>setPanel(authSession?.accessToken ? "alerts" : "auth")}><Bell size={18}/> Price alerts</button><button className="nav-item nav-button" onClick={()=>authUser ? signOut() : setPanel('auth')}><Bell size={18}/> {authUser ? 'Sign out' : 'Sign in / account'}</button><button className="nav-item nav-button" onClick={()=>setPanel('settings')}><Settings size={18}/> Settings</button><div className="secure"><ShieldCheck size={16}/><span>Private workspace<br/><small>Your buying data stays yours</small></span></div></div>
     </aside>
     <main className="main" id="overview" tabIndex={-1}>
       <header className="header"><div><div className="eyebrow">PERSONAL MARKET INTELLIGENCE</div><h1>Good evening.</h1><p className="subheading">Your gold and silver buying dashboard</p></div><div className="header-actions"><button className="icon-button theme-toggle" aria-label={`Switch to ${nextTheme(theme)} theme`} onClick={()=>setTheme(nextTheme(theme))}>{theme === 'dark' ? '☀' : '☾'}</button><button className="icon-button" onClick={()=>setPanel('settings')} aria-label="Open settings"><Settings size={17}/></button><button className="refresh" onClick={loadData} disabled={loading}><RefreshCw size={16}/> {loading ? 'Loading…' : 'Refresh'}</button></div></header>
@@ -275,6 +276,7 @@ export default function App() {
     </main>
     {panel==='auth' && <AuthPanel initialNotice={authNotice} onClose={()=>{setPanel('');setAuthNotice('');}} onAuthenticated={loadAuthSession}/>}
     {panel==='settings' && <SettingsPanel onClose={()=>setPanel('')} userData={userData} syncError={syncError || (!dataApiUrl ? 'Cloud sync API is not configured yet. Preferences are saved locally until it is deployed.' : '')} onSave={patch=>updateUserData(patch)}/>}
+    {panel==='alerts' && authSession?.accessToken && <AlertPanel key={authUser?.id} apiBase={dataApiUrl} token={authSession.accessToken} onClose={()=>setPanel('')}/>}
     {panel==='purchases' && <PurchaseTracker onClose={()=>setPanel('')} userData={userData} onUserDataChange={updateUserData} syncError={syncError} isSignedIn={Boolean(authSession?.accessToken)} cloudSyncEnabled={Boolean(authSession?.accessToken && dataApiUrl)} marketReport={report}/>}
   </div>;
 }
