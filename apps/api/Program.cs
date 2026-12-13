@@ -26,7 +26,8 @@ if (allowedOrigins.Length == 0 || allowedOrigins.Any(x => !ApiSecurityPolicy.IsO
 
 builder.Services.AddCors(options => options.AddPolicy("frontend", policy =>
     policy.WithOrigins(allowedOrigins).WithHeaders("Authorization", "Content-Type").WithMethods("GET", "PUT")));
-builder.Services.AddHttpClient("trisend", client => client.Timeout = TimeSpan.FromSeconds(8));
+builder.Services.AddHttpClient("trisend", client => client.Timeout = TimeSpan.FromSeconds(8))
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
 if (!useJson) builder.Services.AddSingleton(_ => new CosmosClient(cosmosEndpoint!, cosmosKey!, new CosmosClientOptions
 {
     RequestTimeout = TimeSpan.FromSeconds(8),
@@ -48,6 +49,18 @@ app.Use(async (context, next) =>
     await next();
 });
 app.UseCors("frontend");
+app.Use(async (context, next) =>
+{
+    var started = System.Diagnostics.Stopwatch.GetTimestamp();
+    try { await next(); }
+    finally
+    {
+        var route = (context.GetEndpoint() as Microsoft.AspNetCore.Routing.RouteEndpoint)?.RoutePattern.RawText ?? "unmatched";
+        app.Logger.LogInformation("API {Method} {Route} status {StatusCode} elapsed {ElapsedMs}ms",
+            context.Request.Method, route, context.Response.StatusCode,
+            System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+    }
+});
 
 JsonUserDataStore? jsonStore = null;
 Container? dataContainer = null;
@@ -66,7 +79,7 @@ else
 }
 
 app.MapGet("/health", () => Results.Ok(new { status = "healthy" }));
-app.MapGet("/health/ready", async (HttpContext context) =>
+app.MapGet("/health/ready", async (HttpContext context, IHttpClientFactory clients) =>
 {
     context.Response.Headers["Cache-Control"] = "no-store";
     var ready = await ApiSecurityPolicy.CheckReadyAsync(async ct =>
@@ -78,9 +91,15 @@ app.MapGet("/health/ready", async (HttpContext context) =>
             UserDataPartition.ValidateContainerPath(metadata.Resource.PartitionKeyPath);
         }
     }, context.RequestAborted);
-    return Results.Json(new { status = ready ? "ready" : "unavailable",
-        dependencies = new { storage = ready ? "available" : "unavailable" } },
-        statusCode: ready ? 200 : 503);
+    var authReady = await ApiSecurityPolicy.CheckReadyAsync(async ct =>
+    {
+        using var response = await clients.CreateClient("trisend").GetAsync(trisendBase + "/health", ct);
+        response.EnsureSuccessStatusCode();
+    }, context.RequestAborted);
+    var allReady = ready && authReady;
+    return Results.Json(new { status = allReady ? "ready" : "unavailable",
+        dependencies = new { storage = ready ? "available" : "unavailable", trisend = authReady ? "available" : "unavailable" } },
+        statusCode: allReady ? 200 : 503);
 });
 
 app.MapGet("/api/me/data", async (HttpContext context, IHttpClientFactory clients) =>
