@@ -43,7 +43,7 @@ export default function PurchaseTracker({ onClose, userData, onUserDataChange, s
     URL.revokeObjectURL(url);
   }
 
-  return <div className="purchase-overlay"><section className="purchase-page">
+  return <div className="purchase-overlay" role="dialog" aria-modal="true" aria-label="Purchase tracker" tabIndex={-1}><section className="purchase-page">
     <div className="purchase-heading"><div><div className="eyebrow">PERSONAL LEDGER</div><h2>Purchase tracker</h2><p>Record jeweller invoices and track monthly accumulation.</p></div><button className="text-button" onClick={onClose}><ArrowLeft size={15}/> Back to overview</button></div>
     <div className="notice"><div><strong>{cloudSyncEnabled ? "Cloud sync enabled" : isSignedIn ? "Account-scoped device storage" : "Device storage mode"}</strong><p>{cloudSyncEnabled ? "Purchases are synced to your authenticated private account. Keep CSV backups as an extra precaution." : isSignedIn ? "Your records are stored separately for this signed-in account on this browser until cloud sync is configured." : "Sign in and configure the BullionIQ data API to sync this ledger to Cosmos DB. Until then, records remain in this browser on this device."} {syncError}</p></div></div>
     <div className="purchase-summary"><article><span>Total recorded spend</span><strong>{inr(totals.spend)}</strong></article><article><span>Total gold accumulated</span><strong>{totals.gold.toFixed(3)} g</strong></article><article><span>Total silver accumulated</span><strong>{totals.silver.toFixed(3)} g</strong></article></div>
