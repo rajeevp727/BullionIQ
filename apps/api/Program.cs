@@ -6,6 +6,9 @@ using BullionIQ.Api;
 var builder = WebApplication.CreateBuilder(args);
 builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 1_048_576);
 var trisendBase = (builder.Configuration["TriSend:BaseUrl"] ?? "").TrimEnd('/');
+var provider = builder.Configuration["Storage:Provider"] ?? "Cosmos";
+if (provider is not ("Json" or "Cosmos")) throw new InvalidOperationException("Storage:Provider must be Json or Cosmos.");
+var useJson = provider == "Json";
 var cosmosEndpoint = builder.Configuration["Cosmos:Endpoint"];
 var cosmosKey = builder.Configuration["Cosmos:Key"];
 var databaseId = builder.Configuration["Cosmos:DatabaseId"] ?? "BullionIQ";
@@ -14,9 +17,9 @@ var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get
 
 if (string.IsNullOrWhiteSpace(trisendBase))
     throw new InvalidOperationException("TriSend:BaseUrl is required.");
-if (string.IsNullOrWhiteSpace(cosmosEndpoint))
+if (!useJson && string.IsNullOrWhiteSpace(cosmosEndpoint))
     throw new InvalidOperationException("Cosmos:Endpoint is required.");
-if (string.IsNullOrWhiteSpace(cosmosKey))
+if (!useJson && string.IsNullOrWhiteSpace(cosmosKey))
     throw new InvalidOperationException("Cosmos:Key is required.");
 if (allowedOrigins.Length == 0 || allowedOrigins.Any(x => !Uri.TryCreate(x, UriKind.Absolute, out _)))
     throw new InvalidOperationException("Configure exact absolute origins in Cors:AllowedOrigins.");
@@ -24,7 +27,7 @@ if (allowedOrigins.Length == 0 || allowedOrigins.Any(x => !Uri.TryCreate(x, UriK
 builder.Services.AddCors(options => options.AddPolicy("frontend", policy =>
     policy.WithOrigins(allowedOrigins).AllowAnyHeader().AllowAnyMethod()));
 builder.Services.AddHttpClient("trisend", client => client.Timeout = TimeSpan.FromSeconds(8));
-builder.Services.AddSingleton(_ => new CosmosClient(cosmosEndpoint, cosmosKey, new CosmosClientOptions
+if (!useJson) builder.Services.AddSingleton(_ => new CosmosClient(cosmosEndpoint!, cosmosKey!, new CosmosClientOptions
 {
     RequestTimeout = TimeSpan.FromSeconds(8),
     MaxRetryAttemptsOnRateLimitedRequests = 3,
@@ -46,14 +49,24 @@ app.Use(async (context, next) =>
 });
 app.UseCors("frontend");
 
-var cosmos = app.Services.GetRequiredService<CosmosClient>();
-var dataContainer = cosmos.GetContainer(databaseId, containerId);
-// Deliberately do not create Cosmos resources at startup: provisioning must be an explicit, cost-reviewed operation.
-var containerMetadata = await dataContainer.ReadContainerAsync();
-UserDataPartition.ValidateContainerPath(containerMetadata.Resource.PartitionKeyPath);
+JsonUserDataStore? jsonStore = null;
+Container? dataContainer = null;
+if (useJson)
+{
+    var storagePath = builder.Configuration["Storage:JsonDirectory"]
+        ?? throw new InvalidOperationException("Storage:JsonDirectory is required.");
+    jsonStore = new JsonUserDataStore(storagePath);
+}
+else
+{
+    var cosmos = app.Services.GetRequiredService<CosmosClient>();
+    dataContainer = cosmos.GetContainer(databaseId, containerId);
+    var containerMetadata = await dataContainer.ReadContainerAsync();
+    UserDataPartition.ValidateContainerPath(containerMetadata.Resource.PartitionKeyPath);
+}
 
 app.MapGet("/health", () => Results.Ok(new { status = "healthy" }));
-app.MapGet("/health/ready", () => Results.Ok(new { status = "ready", dependencies = new { cosmos = "connected" } }));
+app.MapGet("/health/ready", () => Results.Ok(new { status = "ready", dependencies = new { storage = provider } }));
 
 app.MapGet("/api/me/data", async (HttpContext context, IHttpClientFactory clients) =>
 {
@@ -62,7 +75,15 @@ app.MapGet("/api/me/data", async (HttpContext context, IHttpClientFactory client
     context.Response.Headers["Cache-Control"] = "no-store";
     try
     {
-        var response = await dataContainer.ReadItemAsync<JsonObject>(user.Value.UserId, new PartitionKey(UserDataPartition.ForUser(user.Value.UserId)));
+        if (jsonStore is not null)
+        {
+            var saved = await jsonStore.ReadAsync(user.Value.UserId, context.RequestAborted);
+            if (saved is not null) return Results.Ok(saved);
+            var initial = NewUserData(user.Value.UserId, user.Value.Email);
+            initial["revision"] = "new";
+            return Results.Ok(initial);
+        }
+        var response = await dataContainer!.ReadItemAsync<JsonObject>(user.Value.UserId, new PartitionKey(UserDataPartition.ForUser(user.Value.UserId)));
         var result = Sanitize(response.Resource);
         result["revision"] = response.ETag;
         return Results.Ok(result);
@@ -73,7 +94,7 @@ app.MapGet("/api/me/data", async (HttpContext context, IHttpClientFactory client
         result["revision"] = "new";
         return Results.Ok(result);
     }
-    catch (CosmosException)
+    catch (Exception ex) when (ex is CosmosException or IOException or UnauthorizedAccessException or JsonException or InvalidOperationException)
     {
         return Results.Problem("User data is temporarily unavailable.", statusCode: 503);
     }
@@ -111,19 +132,25 @@ app.MapPut("/api/me/data", async (HttpContext context, JsonObject payload, IHttp
     };
     try
     {
+        if (jsonStore is not null)
+            return Results.Ok(await jsonStore.SaveAsync(user.Value.UserId, document, revision, context.RequestAborted));
         var partition = new PartitionKey(UserDataPartition.ForUser(user.Value.UserId));
         var response = revision == "new"
-            ? await dataContainer.CreateItemAsync(document, partition)
-            : await dataContainer.ReplaceItemAsync(document, user.Value.UserId, partition, new ItemRequestOptions { IfMatchEtag = revision });
+            ? await dataContainer!.CreateItemAsync(document, partition)
+            : await dataContainer!.ReplaceItemAsync(document, user.Value.UserId, partition, new ItemRequestOptions { IfMatchEtag = revision });
         var result = Sanitize(response.Resource);
         result["revision"] = response.ETag;
         return Results.Ok(result);
+    }
+    catch (UserDataConflictException)
+    {
+        return Results.Conflict(new { message = "Cloud data changed. Retry synchronization." });
     }
     catch (CosmosException ex) when (ex.StatusCode is System.Net.HttpStatusCode.PreconditionFailed or System.Net.HttpStatusCode.Conflict or System.Net.HttpStatusCode.NotFound)
     {
         return Results.Conflict(new { message = "Cloud data changed. Retry synchronization." });
     }
-    catch (CosmosException)
+    catch (Exception ex) when (ex is CosmosException or IOException or UnauthorizedAccessException or JsonException or InvalidOperationException)
     {
         return Results.Problem("Could not save user data. Please retry.", statusCode: 503);
     }

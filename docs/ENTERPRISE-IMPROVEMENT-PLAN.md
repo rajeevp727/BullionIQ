@@ -9,8 +9,8 @@ One feature at a time, sequential Feature{N}/description branches, focused posit
 
 | ID | Work package | Status | Acceptance criteria |
 |---|---|---|---|
-| IMP-01 | Account partition contract | CI pending | Exact /userId Cosmos partition path verified; identity isolation regression tests |
-| IMP-02 | JSON persistence adapter | Pending | Atomic writes, isolated user files, revision conflicts, restart persistence; private directory; optional Cosmos |
+| IMP-01 | Account partition contract | Merged / automated verified | Exact /userId Cosmos partition path verified; identity isolation regression tests |
+| IMP-02 | JSON persistence adapter | CI pending | Atomic writes, isolated user files, revision conflicts, restart persistence; private directory; optional Cosmos |
 | IMP-03 | API security and readiness | Pending | Exact CORS, security headers, fail-closed auth, dependency readiness and safe errors |
 | IMP-04 | Backup and restore | Pending | Validated private backups, restore dry run, rollback and isolation |
 | IMP-05 | Alerts and notification history | Pending | Independent dip rules, preferences, deduplication, scheduled evaluation, mock delivery tests |
@@ -32,3 +32,5 @@ One feature at a time, sequential Feature{N}/description branches, focused posit
 Pending, In progress, CI pending, Merged / automated verified, Blocked / external acceptance. Functional completion requires evidence for every in-scope criterion. Production readiness additionally requires live acceptance and billing verification.
 
 - 13 Dec 2026: Added exact partition path validation at API startup and six positive/negative test cases. CI and live acceptance pending.
+
+- 13 Dec 2026: IMP-01 PR #53 merged as 64de8e34f54583e925f66330b7c57084afb029cd after CI runs 49071371621, 49071371628 and 49071371590 passed. IMP-02 adds opt-in authenticated JSON persistence, hashed account filenames, atomic replacements, process-local revision locking, conflict responses, restart/isolation/corruption/concurrency/cancellation tests and configuration instructions. CI pending; live API acceptance, filesystem backup and readiness checks separate.
