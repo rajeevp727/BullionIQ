@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { buildOAuthLoginUrl, exchangeAuthCode, logoutAuthSession, readOAuthCallback, requestEmailOtp, signInWithEmailOtp, validateAuthSession } from './auth-client.js';
 import { readTheme, persistTheme, nextTheme, installDialogKeyboard } from './workspace-ui.js';
+import { portfolioTotals } from './portfolio-view.js';
 import PurchaseTracker from './PurchaseTracker.jsx';
 import PriceHistoryChart from './PriceHistoryChart.jsx';
 import { describeFreshness, sourceLabel } from './market-metadata.js';
@@ -244,6 +245,7 @@ export default function App() {
     })();
     return () => { cancelled = true; };
   }, []);
+  const holdings = portfolioTotals(userData.purchases || []);
   const goldCount = observations.filter(x => x.metal === 'gold').length;
   const silverCount = observations.filter(x => x.metal === 'silver').length;
   const lastUpdated = report?.generatedAt ? new Date(report.generatedAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) : null;
@@ -257,15 +259,16 @@ export default function App() {
     </aside>
     <main className="main" id="overview" tabIndex={-1}>
       <header className="header"><div><div className="eyebrow">PERSONAL MARKET INTELLIGENCE</div><h1>Good evening.</h1><p className="subheading">Your gold and silver buying dashboard</p></div><div className="header-actions"><button className="icon-button theme-toggle" aria-label={`Switch to ${nextTheme(theme)} theme`} onClick={()=>setTheme(nextTheme(theme))}>{theme === 'dark' ? '☀' : '☾'}</button><button className="icon-button" onClick={()=>setPanel('settings')} aria-label="Open settings"><Settings size={17}/></button><button className="refresh" onClick={loadData} disabled={loading}><RefreshCw size={16}/> {loading ? 'Loading…' : 'Refresh'}</button></div></header>
-      <section className="notice"><div className="notice-icon"><Gauge size={19}/></div><div><strong>{error ? 'Market data not available' : report ? (report.source || 'Verified benchmark data') : 'Market data connection pending'}</strong><p>{error || (report ? `Latest analysis for ${formatDate(report.asOfDate)}. Rates are benchmark values excluding GST and making charges. Last dashboard update: ${lastUpdated}.` : 'BullionIQ only issues BUY or WAIT signals after receiving and validating market prices. No sample prices or fabricated recommendations are shown.')}</p></div></section>
+      <section className="notice" role="status"><div className="notice-icon"><Gauge size={19}/></div><div><strong>{loading ? 'Loading verified market data' : error ? 'Market data not available' : report ? (report.source || 'Verified benchmark data') : 'Market data connection pending'}</strong><p>{error || (report ? `Latest analysis for ${formatDate(report.asOfDate)}. Rates are benchmark values excluding GST and making charges. Last dashboard update: ${lastUpdated}.` : 'BullionIQ only issues BUY or WAIT signals after receiving and validating market prices. No sample prices or fabricated recommendations are shown.')}</p></div></section>
       <section id="market" tabIndex={-1} className="section-heading"><div><div className="eyebrow">TODAY'S SNAPSHOT</div><h2>Metal watchlist</h2></div><span className="asof">{report ? `As of ${formatDate(report.asOfDate)}` : 'No verified observation yet'}</span></section>
-      <div className="metal-grid"><MetalCard name="Gold" purity="24K · 999" unit="INR / gram" data={report?.gold} source={report?.source} asOfDate={report?.asOfDate} icon={Coins}/><MetalCard name="Silver" purity="999" unit="INR / gram" data={report?.silver} source={report?.source} asOfDate={report?.asOfDate} icon={Activity}/></div>
+      {loading ? <div className="dashboard-state" role="status">Loading benchmark prices…</div> : error ? <div className="dashboard-state" role="alert"><p>Market data could not be loaded. No buying signal is available.</p><button className="refresh" onClick={loadData}>Retry market data</button></div> : <div className="metal-grid"><MetalCard name="Gold" purity="24K · 999" unit="INR / gram" data={report?.gold} source={report?.source} asOfDate={report?.asOfDate} icon={Coins}/><MetalCard name="Silver" purity="999" unit="INR / gram" data={report?.silver} source={report?.source} asOfDate={report?.asOfDate} icon={Activity}/></div>}
+      <section className="mini-panel" aria-label="Recorded portfolio"><div className="eyebrow">YOUR RECORDED PORTFOLIO</div><div className="history-stats"><div><span>Total invoice spend</span><strong>{formatINR(holdings.spend)}</strong></div><div><span>Gold weight</span><strong>{holdings.gold.toFixed(3)} g</strong></div><div><span>Silver weight</span><strong>{holdings.silver.toFixed(3)} g</strong></div><div><span>Records</span><strong>{userData.purchases?.length || 0}</strong></div></div><p className="hint">Recorded gross weights and invoice costs, not current market valuation.</p></section>
       <section id="history" tabIndex={-1} className="analysis-panel"><div className="section-heading"><div><div className="eyebrow">PRICE INTELLIGENCE</div><h2>Historical analysis</h2></div><div className="periods">{['7D','30D','90D','1Y'].map(p=><button key={p} aria-pressed={period===p} className={period===p?'selected':''} onClick={()=>setPeriod(p)}>{p}</button>)}</div></div>
         <div className="history-stats"><div><span>Gold observations</span><strong>{goldCount}</strong></div><div><span>Silver observations</span><strong>{silverCount}</strong></div><div><span>Gold 30-day avg.</span><strong>{formatINR(report?.gold?.average30d)}</strong></div><div><span>Silver 30-day avg.</span><strong>{formatINR(report?.silver?.average30d)}</strong></div></div>
-        <div className="price-chart-grid">
+        {loading ? <div className="dashboard-state" role="status">Loading price history…</div> : error ? <div className="dashboard-state">Price history unavailable.</div> : <div className="price-chart-grid">
           <PriceHistoryChart metal="gold" observations={observations} period={period} asOfDate={report?.asOfDate}/>
           <PriceHistoryChart metal="silver" observations={observations} period={period} asOfDate={report?.asOfDate}/>
-        </div>
+        </div>}
       </section>
       <section className="bottom-grid"><article className="mini-panel"><div className="eyebrow">BUYING PLAN</div><h3>Your monthly targets</h3><div className="target-row"><span>Gold</span><strong>{userData.targets.gold} g / month</strong></div><div className="target-row"><span>Silver</span><strong>{userData.targets.silver} g / month</strong></div><p className="hint">Targets can be adjusted in Settings.</p></article><article className="mini-panel"><div className="eyebrow">SIGNAL RULES</div><h3>Independent decisions</h3><p className="rule"><span className="dot gold"></span> Gold gets its own BUY / WAIT assessment.</p><p className="rule"><span className="dot silver"></span> Silver gets its own BUY / WAIT assessment.</p><p className="hint">Stale or missing data always suppresses a BUY signal. Benchmark prices exclude GST and jeweller charges.</p></article></section>
       <footer>BullionIQ <span>·</span> IBJA benchmark via India API <span>·</span> India / INR</footer>

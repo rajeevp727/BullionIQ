@@ -58,6 +58,10 @@ export function getMonthlyProgress(purchases, month, targets = { gold: 2, silver
 
 export function toPurchaseCsv(purchases) {
   const columns = ['date','metal','purity','weightGrams','ratePerGram','metalValue','makingCharges','gstPercent','gstAmount','totalPaid','landedRatePerGram','jeweller','notes'];
-  const quote = value => '"' + String(value ?? '').replaceAll('"', '""') + '"';
+  const quote = value => {
+    let cell = String(value ?? '');
+    if (typeof value === 'string' && (/^[\s\uFEFF]*[=+\-@]/u.test(cell) || /^[\t\r\n]/u.test(cell))) cell = "'" + cell;
+    return '"' + cell.replaceAll('"', '""') + '"';
+  };
   return [columns.join(','), ...purchases.map(p => columns.map(key => quote(p[key])).join(','))].join('\n');
 }
