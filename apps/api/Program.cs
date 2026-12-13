@@ -49,7 +49,8 @@ app.UseCors("frontend");
 var cosmos = app.Services.GetRequiredService<CosmosClient>();
 var dataContainer = cosmos.GetContainer(databaseId, containerId);
 // Deliberately do not create Cosmos resources at startup: provisioning must be an explicit, cost-reviewed operation.
-await dataContainer.ReadContainerAsync();
+var containerMetadata = await dataContainer.ReadContainerAsync();
+UserDataPartition.ValidateContainerPath(containerMetadata.Resource.PartitionKeyPath);
 
 app.MapGet("/health", () => Results.Ok(new { status = "healthy" }));
 app.MapGet("/health/ready", () => Results.Ok(new { status = "ready", dependencies = new { cosmos = "connected" } }));

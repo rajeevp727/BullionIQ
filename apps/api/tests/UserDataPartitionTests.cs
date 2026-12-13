@@ -29,4 +29,21 @@ public class UserDataPartitionTests
 
         Assert.NotEqual(first, second);
     }
+
+    [Fact]
+    public void Accepts_exact_user_partition_path()
+    {
+        UserDataPartition.ValidateContainerPath("/userId");
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("/id")]
+    [InlineData("/UserId")]
+    [InlineData("/userId/")]
+    public void Rejects_incorrect_container_partition_path(string? path)
+    {
+        Assert.Throws<InvalidOperationException>(() => UserDataPartition.ValidateContainerPath(path));
+    }
 }
