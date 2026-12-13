@@ -51,6 +51,7 @@ export function migrateLegacyUserDataOnce(userId, storage = globalThis.localStor
   storage.setItem(reservationKey,userId);
   recordPendingPurchases(userId,existing.purchases,next.purchases,storage);
   if (!raw && (legacy.targets.gold !== 2 || legacy.targets.silver !== 200)) setPendingTargets(userId,true,storage);
+  if (!raw && (legacy.profile.name || legacy.profile.dob)) setPendingProfile(userId,true,storage);
   storage.setItem(accountStorageKey(userId),JSON.stringify(next));
   storage.setItem(LEGACY_MIGRATION_KEY,userId);
   return next;
@@ -89,7 +90,7 @@ function isPurchase(p) {
     Number.isFinite(Number(p.totalPaid)) && Number(p.totalPaid) >= 0;
 }
 
-export function mergeUserData(remote, local, { pendingTargets = false, deletedPurchaseIds = [], pendingPurchaseIds = null } = {}) {
+export function mergeUserData(remote, local, { pendingTargets = false, pendingProfile = undefined, deletedPurchaseIds = [], pendingPurchaseIds = null } = {}) {
   const merged = new Map();
   for (const item of [...(remote?.purchases || []), ...(local?.purchases || []).filter(p => pendingPurchaseIds === null || pendingPurchaseIds.includes(p.id))]) {
     if (isPurchase(item)) merged.set(item.id, item);
@@ -97,7 +98,7 @@ export function mergeUserData(remote, local, { pendingTargets = false, deletedPu
   for (const id of deletedPurchaseIds) merged.delete(id);
   const localHasProfile = Boolean(local?.profile?.name || local?.profile?.dob);
   return normalizeUserData({
-    profile: localHasProfile ? local.profile : remote?.profile,
+    profile: (pendingProfile ?? localHasProfile) ? local?.profile : remote?.profile,
     targets: pendingTargets ? local?.targets : remote?.targets,
     purchases: [...merged.values()].sort((a, b) => b.date.localeCompare(a.date))
   });
@@ -145,6 +146,14 @@ export async function saveUserData(apiUrl, accessToken, data, fetchImpl = fetch)
     throw error;
   }
   return normalizeUserData(body);
+}
+
+export function hasPendingProfile(userId, storage = globalThis.localStorage) {
+  return Boolean(userId && storage?.getItem(accountStorageKey(userId) + ':pending-profile') === '1');
+}
+export function setPendingProfile(userId, pending, storage = globalThis.localStorage) {
+  if (!userId || !storage) return;
+  storage.setItem(accountStorageKey(userId) + ':pending-profile', pending ? '1' : '0');
 }
 
 export function hasPendingTargets(userId, storage = globalThis.localStorage) {
