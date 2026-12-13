@@ -63,12 +63,16 @@ app.Use(async (context, next) =>
 });
 
 JsonUserDataStore? jsonStore = null;
+JsonUserDataStore? alertStore = null;
+string? alertHistoryDirectory = null;
 Container? dataContainer = null;
 if (useJson)
 {
     var storagePath = builder.Configuration["Storage:JsonDirectory"]
         ?? throw new InvalidOperationException("Storage:JsonDirectory is required.");
     jsonStore = new JsonUserDataStore(storagePath);
+    alertStore = new JsonUserDataStore(Path.Combine(storagePath, "alert-preferences"));
+    alertHistoryDirectory = Path.Combine(storagePath, "alert-history");
 }
 else
 {
@@ -233,6 +237,59 @@ app.MapPut("/api/me/backup", async (HttpContext context, JsonObject payload, IHt
     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException)
     {
         return Results.Problem("Backup restoration is unavailable.", statusCode: 503);
+    }
+});
+
+app.MapGet("/api/me/alerts/preferences", async (HttpContext context, IHttpClientFactory clients) =>
+{
+    context.Response.Headers["Cache-Control"] = "no-store";
+    var user = await BullionIqIdentityResolver.ResolveAsync(context, clients, trisendBase);
+    if (user is null) return Results.Unauthorized();
+    if (alertStore is null) return Results.StatusCode(501);
+    try
+    {
+        var saved = await alertStore.ReadAsync(user.Value.UserId, context.RequestAborted);
+        if (saved is null) return Results.Ok(new { revision = "new", preferences = AlertPreferences.Defaults() });
+        return Results.Ok(new { revision = saved["revision"], preferences = saved["preferences"] });
+    }
+    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException)
+    {
+        return Results.Problem("Alert preferences unavailable.", statusCode: 503);
+    }
+});
+
+app.MapPut("/api/me/alerts/preferences", async (HttpContext context, JsonObject payload, IHttpClientFactory clients) =>
+{
+    context.Response.Headers["Cache-Control"] = "no-store";
+    var user = await BullionIqIdentityResolver.ResolveAsync(context, clients, trisendBase);
+    if (user is null) return Results.Unauthorized();
+    if (alertStore is null) return Results.StatusCode(501);
+    if (!AlertPreferences.TryNormalize(payload["preferences"], out var preferences))
+        return Results.BadRequest(new { message = "Provide valid opt-in preferences and dip thresholds above zero and at most 100." });
+    if (payload["revision"] is not JsonValue value || !value.TryGetValue<string>(out var revision) || string.IsNullOrWhiteSpace(revision))
+        return Results.StatusCode(428);
+    try
+    {
+        var saved = await alertStore.SaveAsync(user.Value.UserId, new JsonObject { ["preferences"] = preferences }, revision, context.RequestAborted);
+        return Results.Ok(new { revision = saved["revision"], preferences = saved["preferences"] });
+    }
+    catch (UserDataConflictException) { return Results.Conflict(new { message = "Alert preferences changed. Reload before saving." }); }
+    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException)
+    {
+        return Results.Problem("Alert preferences unavailable.", statusCode: 503);
+    }
+});
+
+app.MapGet("/api/me/alerts/history", async (HttpContext context, IHttpClientFactory clients) =>
+{
+    context.Response.Headers["Cache-Control"] = "no-store";
+    var user = await BullionIqIdentityResolver.ResolveAsync(context, clients, trisendBase);
+    if (user is null) return Results.Unauthorized();
+    if (alertHistoryDirectory is null) return Results.StatusCode(501);
+    try { return Results.Ok(await AlertPreferences.ReadHistoryAsync(alertHistoryDirectory, user.Value.UserId, context.RequestAborted)); }
+    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException)
+    {
+        return Results.Problem("Alert history unavailable.", statusCode: 503);
     }
 });
 
