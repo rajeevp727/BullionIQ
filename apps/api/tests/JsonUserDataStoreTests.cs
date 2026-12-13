@@ -1,0 +1,103 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using BullionIQ.Api;
+using Xunit;
+
+namespace BullionIQ.Api.Tests;
+
+public sealed class JsonUserDataStoreTests : IDisposable
+{
+    private readonly string directory = Path.Combine(Path.GetTempPath(), "bullioniq-tests-" + Guid.NewGuid().ToString("N"));
+    private static JsonObject Payload(string name) => new() { ["profile"] = new JsonObject { ["name"] = name }, ["purchases"] = new JsonArray() };
+    private static string Revision(JsonObject document) => document["revision"]!.GetValue<string>();
+
+    [Fact]
+    public async Task Creates_and_updates_account_across_store_restart()
+    {
+        var store = new JsonUserDataStore(directory);
+        Assert.Null(await store.ReadAsync("a"));
+        var first = await store.SaveAsync("a", Payload("First"), "new");
+        var restarted = new JsonUserDataStore(directory);
+        Assert.Equal(Revision(first), Revision((await restarted.ReadAsync("a"))!));
+        var second = await restarted.SaveAsync("a", Payload("Second"), Revision(first));
+        Assert.NotEqual(Revision(first), Revision(second));
+        Assert.Equal("Second", (await store.ReadAsync("a"))!["profile"]!["name"]!.GetValue<string>());
+        Assert.Single(Directory.GetFiles(directory));
+    }
+
+    [Fact]
+    public async Task Isolates_accounts_and_overrides_spoofed_identity()
+    {
+        var store = new JsonUserDataStore(directory);
+        var payload = Payload("A");
+        payload["id"] = "b";
+        payload["userId"] = "b";
+        var saved = await store.SaveAsync("../a", payload, "new");
+        Assert.Equal("../a", saved["id"]!.GetValue<string>());
+        Assert.Equal("../a", saved["userId"]!.GetValue<string>());
+        Assert.Null(await store.ReadAsync("b"));
+        await store.SaveAsync("b", Payload("B"), "new");
+        Assert.Equal("A", (await store.ReadAsync("../a"))!["profile"]!["name"]!.GetValue<string>());
+        Assert.Equal(2, Directory.GetFiles(directory, "*.json").Length);
+    }
+
+    [Fact]
+    public async Task Rejects_stale_duplicate_and_missing_revisions_without_overwriting()
+    {
+        var store = new JsonUserDataStore(directory);
+        var first = await store.SaveAsync("a", Payload("First"), "new");
+        foreach (var revision in new[] { "new", "", "stale" })
+            await Assert.ThrowsAsync<UserDataConflictException>(() => store.SaveAsync("a", Payload("Wrong"), revision));
+        await Assert.ThrowsAsync<UserDataConflictException>(() => store.SaveAsync("b", Payload("Wrong"), Revision(first)));
+        Assert.Equal(Revision(first), Revision((await store.ReadAsync("a"))!));
+    }
+
+    [Fact]
+    public async Task Only_one_concurrent_writer_can_use_a_revision()
+    {
+        var store = new JsonUserDataStore(directory);
+        var first = await store.SaveAsync("a", Payload("Initial"), "new");
+        async Task<bool> Write(string name)
+        {
+            try { await store.SaveAsync("a", Payload(name), Revision(first)); return true; }
+            catch (UserDataConflictException) { return false; }
+        }
+        var results = await Task.WhenAll(Write("One"), Write("Two"));
+        Assert.Single(results.Where(x => x));
+        Assert.Empty(Directory.GetFiles(directory, "*.tmp"));
+    }
+
+    [Fact]
+    public async Task Corrupt_document_is_not_silently_replaced()
+    {
+        var store = new JsonUserDataStore(directory);
+        await store.SaveAsync("a", Payload("A"), "new");
+        var file = Assert.Single(Directory.GetFiles(directory));
+        await File.WriteAllTextAsync(file, "{");
+        await Assert.ThrowsAnyAsync<JsonException>(() => store.ReadAsync("a"));
+        await Assert.ThrowsAnyAsync<JsonException>(() => store.SaveAsync("a", Payload("New"), "new"));
+        Assert.Equal("{", await File.ReadAllTextAsync(file));
+    }
+
+    [Fact]
+    public async Task Cancelled_write_preserves_existing_document()
+    {
+        var store = new JsonUserDataStore(directory);
+        var first = await store.SaveAsync("a", Payload("A"), "new");
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => store.SaveAsync("a", Payload("B"), Revision(first), cts.Token));
+        Assert.Equal(Revision(first), Revision((await store.ReadAsync("a"))!));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("relative/path")]
+    public void Rejects_non_absolute_storage_directory(string path) =>
+        Assert.Throws<ArgumentException>(() => new JsonUserDataStore(path));
+
+    public void Dispose()
+    {
+        if (Directory.Exists(directory)) Directory.Delete(directory, true);
+    }
+}
