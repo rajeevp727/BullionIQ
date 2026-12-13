@@ -8,7 +8,13 @@ function responseError(body, fallback) {
 
 function requireApiBase(apiBase) {
   if (!apiBase) throw new Error('TriSend API is not configured.');
-  return apiBase.replace(/\/$/, '');
+  let url;
+  try { url = new URL(apiBase); } catch { throw new Error('Invalid TriSend API origin.'); }
+  const local = ['localhost','127.0.0.1','[::1]'].includes(url.hostname);
+  if (!(url.protocol === 'https:' || (url.protocol === 'http:' && local)) ||
+      url.username || url.password || url.pathname !== '/' || url.search || url.hash)
+    throw new Error('Invalid TriSend API origin.');
+  return url.origin;
 }
 
 export function buildOAuthLoginUrl(apiBase, provider, appId, redirectUri) {
@@ -18,7 +24,7 @@ export function buildOAuthLoginUrl(apiBase, provider, appId, redirectUri) {
   let callback;
   try { callback = new URL(redirectUri); }
   catch { throw new Error('A valid OAuth callback URI is required.'); }
-  if (!['https:', 'http:'].includes(callback.protocol)) throw new Error('The OAuth callback URI must use HTTP or HTTPS.');
+  if (!(callback.protocol === 'https:' || (callback.protocol === 'http:' && ['localhost','127.0.0.1','[::1]'].includes(callback.hostname))) || callback.username || callback.password || callback.hash) throw new Error('The OAuth callback URI must use HTTP or HTTPS.');
   const query = new URLSearchParams({ appId: appId.trim(), role: 'BullionIQ', redirectUri: callback.toString() });
   return base + '/auth/' + provider + '/login?' + query.toString();
 }
@@ -107,7 +113,10 @@ export async function validateAuthSession(apiBase, session, fetchImpl = fetch) {
 
   const user = await readResponseBody(response);
   if (!response.ok) throw responseError(user, 'TriSend could not verify this session. Please sign in again.');
-  if (!user.id) throw new Error('TriSend returned an invalid user identity.');
+  if (typeof user.id !== 'string' || !user.id.trim() ||
+      (user.appId !== undefined && user.appId !== 'bullioniq') ||
+      (user.role !== undefined && user.role !== 'BullionIQ'))
+    throw new Error('TriSend returned an invalid user identity.');
   return { session: activeSession, user };
 }
 
