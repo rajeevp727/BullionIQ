@@ -96,6 +96,24 @@ public sealed class JsonUserDataStoreTests : IDisposable
     public void Rejects_non_absolute_storage_directory(string path) =>
         Assert.Throws<ArgumentException>(() => new JsonUserDataStore(path));
 
+    [Fact]
+    public async Task Readiness_probe_preserves_account_and_leaves_no_files()
+    {
+        var store = new JsonUserDataStore(directory);
+        var saved = await store.SaveAsync("a", Payload("A"), "new");
+        await store.ProbeAsync(CancellationToken.None);
+        Assert.Single(Directory.GetFiles(directory));
+        Assert.Equal(Revision(saved), Revision((await store.ReadAsync("a"))!));
+    }
+
+    [Fact]
+    public async Task Missing_directory_fails_readiness()
+    {
+        var store = new JsonUserDataStore(directory);
+        Directory.Delete(directory);
+        Assert.False(await ApiSecurityPolicy.CheckReadyAsync(store.ProbeAsync, CancellationToken.None));
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(directory)) Directory.Delete(directory, true);
