@@ -35,6 +35,82 @@ public sealed class JsonUserDataStore
     private string AccountPath(string userId) => Path.Combine(directory,
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(UserDataPartition.ForUser(userId)))) + ".json");
 
+    private string BackupPath(string userId) => AccountPath(userId) + ".backup";
+
+    private static string Digest(string content) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(content)));
+
+    private async Task WriteAtomicAsync(string file, string content, CancellationToken ct)
+    {
+        var temporary = file + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            await using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                await stream.WriteAsync(Encoding.UTF8.GetBytes(content), ct);
+                stream.Flush(flushToDisk: true);
+            }
+            ct.ThrowIfCancellationRequested();
+            File.Move(temporary, file, overwrite: true);
+        }
+        finally { if (File.Exists(temporary)) File.Delete(temporary); }
+    }
+
+    private async Task<JsonObject?> ReadBackupCoreAsync(string userId, CancellationToken ct)
+    {
+        string raw;
+        try { raw = await File.ReadAllTextAsync(BackupPath(userId), ct); }
+        catch (FileNotFoundException) { return null; }
+        var envelope = JsonNode.Parse(raw) as JsonObject ?? throw new InvalidDataException("Invalid backup.");
+        var content = envelope["content"]?.GetValue<string>() ?? throw new InvalidDataException("Missing backup content.");
+        if (envelope["sha256"]?.GetValue<string>() != Digest(content))
+            throw new InvalidDataException("Backup integrity check failed.");
+        var document = JsonNode.Parse(content) as JsonObject ?? throw new InvalidDataException("Invalid backup document.");
+        if (document["id"]?.GetValue<string>() != userId || document["userId"]?.GetValue<string>() != userId ||
+            string.IsNullOrWhiteSpace(document["revision"]?.GetValue<string>()))
+            throw new InvalidDataException("Backup account mismatch.");
+        return document;
+    }
+
+    public async Task<JsonObject?> PreviewBackupAsync(string userId, CancellationToken ct = default)
+    {
+        await gate.WaitAsync(ct);
+        try { return await ReadBackupCoreAsync(userId, ct); }
+        finally { gate.Release(); }
+    }
+
+    public async Task<JsonObject> RestoreBackupAsync(string userId, string expectedRevision, string expectedBackupRevision, CancellationToken ct = default)
+    {
+        await gate.WaitAsync(ct);
+        try
+        {
+            var current = await ReadCoreAsync(userId, ct);
+            if ((current?["revision"]?.GetValue<string>() ?? "new") != expectedRevision)
+                throw new UserDataConflictException();
+            var backup = await ReadBackupCoreAsync(userId, ct) ?? throw new FileNotFoundException("No account backup exists.");
+            if (backup["revision"]?.GetValue<string>() != expectedBackupRevision)
+                throw new UserDataConflictException();
+            return await SaveCoreAsync(userId, backup, current, ct);
+        }
+        finally { gate.Release(); }
+    }
+
+    private async Task<JsonObject> SaveCoreAsync(string userId, JsonObject payload, JsonObject? existing, CancellationToken ct)
+    {
+        var document = (JsonObject)payload.DeepClone();
+        document["id"] = userId;
+        document["userId"] = userId;
+        document["revision"] = Guid.NewGuid().ToString("N");
+        if (existing is not null)
+        {
+            var content = existing.ToJsonString();
+            var envelope = new JsonObject { ["content"] = content, ["sha256"] = Digest(content) };
+            await WriteAtomicAsync(BackupPath(userId), envelope.ToJsonString(), ct);
+        }
+        await WriteAtomicAsync(AccountPath(userId), document.ToJsonString(), ct);
+        return document;
+    }
+
     private async Task<JsonObject?> ReadCoreAsync(string userId, CancellationToken ct)
     {
         string file = AccountPath(userId);
@@ -60,32 +136,14 @@ public sealed class JsonUserDataStore
     public async Task<JsonObject> SaveAsync(string userId, JsonObject payload, string revision, CancellationToken ct = default)
     {
         await gate.WaitAsync(ct);
-        string? temporary = null;
         try
         {
             var existing = await ReadCoreAsync(userId, ct);
             var currentRevision = existing?["revision"]?.GetValue<string>() ?? "new";
             if (!string.Equals(currentRevision, revision, StringComparison.Ordinal))
                 throw new UserDataConflictException();
-            var document = (JsonObject)payload.DeepClone();
-            document["id"] = userId;
-            document["userId"] = userId;
-            document["revision"] = Guid.NewGuid().ToString("N");
-            var file = AccountPath(userId);
-            temporary = file + "." + Guid.NewGuid().ToString("N") + ".tmp";
-            await using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-            {
-                await stream.WriteAsync(Encoding.UTF8.GetBytes(document.ToJsonString()), ct);
-                stream.Flush(flushToDisk: true);
-            }
-            ct.ThrowIfCancellationRequested();
-            File.Move(temporary, file, overwrite: true);
-            return document;
+            return await SaveCoreAsync(userId, payload, existing, ct);
         }
-        finally
-        {
-            try { if (temporary is not null && File.Exists(temporary)) File.Delete(temporary); }
-            finally { gate.Release(); }
-        }
+        finally { gate.Release(); }
     }
 }

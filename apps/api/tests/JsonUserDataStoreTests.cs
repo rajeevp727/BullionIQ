@@ -22,7 +22,8 @@ public sealed class JsonUserDataStoreTests : IDisposable
         var second = await restarted.SaveAsync("a", Payload("Second"), Revision(first));
         Assert.NotEqual(Revision(first), Revision(second));
         Assert.Equal("Second", (await store.ReadAsync("a"))!["profile"]!["name"]!.GetValue<string>());
-        Assert.Single(Directory.GetFiles(directory));
+        Assert.Single(Directory.GetFiles(directory, "*.json"));
+        Assert.Single(Directory.GetFiles(directory, "*.backup"));
     }
 
     [Fact]
@@ -112,6 +113,68 @@ public sealed class JsonUserDataStoreTests : IDisposable
         var store = new JsonUserDataStore(directory);
         Directory.Delete(directory);
         Assert.False(await ApiSecurityPolicy.CheckReadyAsync(store.ProbeAsync, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Preview_restore_and_rollback_preserve_account_history()
+    {
+        var store = new JsonUserDataStore(directory);
+        var first = await store.SaveAsync("a", Payload("First"), "new");
+        Assert.Null(await store.PreviewBackupAsync("a"));
+        var second = await store.SaveAsync("a", Payload("Second"), Revision(first));
+        var restarted = new JsonUserDataStore(directory);
+        var preview = (await restarted.PreviewBackupAsync("a"))!;
+        Assert.Equal(Revision(first), Revision(preview));
+        Assert.Equal(Revision(second), Revision((await restarted.ReadAsync("a"))!));
+        var restored = await restarted.RestoreBackupAsync("a", Revision(second), Revision(preview));
+        Assert.Equal("First", restored["profile"]!["name"]!.GetValue<string>());
+        Assert.NotEqual(Revision(first), Revision(restored));
+        var rollback = (await restarted.PreviewBackupAsync("a"))!;
+        Assert.Equal(Revision(second), Revision(rollback));
+        var reverted = await restarted.RestoreBackupAsync("a", Revision(restored), Revision(rollback));
+        Assert.Equal("Second", reverted["profile"]!["name"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task Restore_rejects_stale_revisions_and_missing_backup()
+    {
+        var store = new JsonUserDataStore(directory);
+        var first = await store.SaveAsync("a", Payload("First"), "new");
+        await Assert.ThrowsAsync<FileNotFoundException>(() => store.RestoreBackupAsync("a", Revision(first), "missing"));
+        var second = await store.SaveAsync("a", Payload("Second"), Revision(first));
+        await Assert.ThrowsAsync<UserDataConflictException>(() => store.RestoreBackupAsync("a", Revision(first), Revision(first)));
+        await Assert.ThrowsAsync<UserDataConflictException>(() => store.RestoreBackupAsync("a", Revision(second), "stale"));
+        Assert.Equal(Revision(second), Revision((await store.ReadAsync("a"))!));
+    }
+
+    [Fact]
+    public async Task Detects_modified_backup_and_preserves_current_record()
+    {
+        var store = new JsonUserDataStore(directory);
+        var first = await store.SaveAsync("a", Payload("First"), "new");
+        var second = await store.SaveAsync("a", Payload("Second"), Revision(first));
+        var file = Assert.Single(Directory.GetFiles(directory, "*.backup"));
+        var envelope = JsonNode.Parse(await File.ReadAllTextAsync(file))!.AsObject();
+        envelope["sha256"] = "invalid";
+        await File.WriteAllTextAsync(file, envelope.ToJsonString());
+        await Assert.ThrowsAsync<InvalidDataException>(() => store.PreviewBackupAsync("a"));
+        await Assert.ThrowsAsync<InvalidDataException>(() => store.RestoreBackupAsync("a", Revision(second), Revision(first)));
+        Assert.Equal(Revision(second), Revision((await store.ReadAsync("a"))!));
+    }
+
+    [Fact]
+    public async Task Backup_isolation_rejects_copied_account_backup()
+    {
+        var store = new JsonUserDataStore(directory);
+        var first = await store.SaveAsync("a", Payload("A"), "new");
+        await store.SaveAsync("a", Payload("A2"), Revision(first));
+        Assert.Null(await store.PreviewBackupAsync("b"));
+        var source = Assert.Single(Directory.GetFiles(directory, "*.backup"));
+        var other = await store.SaveAsync("b", Payload("B"), "new");
+        var target = Directory.GetFiles(directory, "*.json").Single(path => path + ".backup" != source);
+        File.Copy(source, target + ".backup");
+        await Assert.ThrowsAsync<InvalidDataException>(() => store.PreviewBackupAsync("b"));
+        Assert.Equal(Revision(other), Revision((await store.ReadAsync("b"))!));
     }
 
     public void Dispose()
