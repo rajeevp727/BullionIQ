@@ -15,17 +15,17 @@ var databaseId = builder.Configuration["Cosmos:DatabaseId"] ?? "BullionIQ";
 var containerId = builder.Configuration["Cosmos:ContainerId"] ?? "UserData";
 var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
 
-if (string.IsNullOrWhiteSpace(trisendBase))
-    throw new InvalidOperationException("TriSend:BaseUrl is required.");
+if (!ApiSecurityPolicy.IsOrigin(trisendBase, builder.Environment.IsDevelopment()))
+    throw new InvalidOperationException("TriSend:BaseUrl must be an exact HTTPS origin (loopback HTTP in development only).");
 if (!useJson && string.IsNullOrWhiteSpace(cosmosEndpoint))
     throw new InvalidOperationException("Cosmos:Endpoint is required.");
 if (!useJson && string.IsNullOrWhiteSpace(cosmosKey))
     throw new InvalidOperationException("Cosmos:Key is required.");
-if (allowedOrigins.Length == 0 || allowedOrigins.Any(x => !Uri.TryCreate(x, UriKind.Absolute, out _)))
+if (allowedOrigins.Length == 0 || allowedOrigins.Any(x => !ApiSecurityPolicy.IsOrigin(x, builder.Environment.IsDevelopment())))
     throw new InvalidOperationException("Configure exact absolute origins in Cors:AllowedOrigins.");
 
 builder.Services.AddCors(options => options.AddPolicy("frontend", policy =>
-    policy.WithOrigins(allowedOrigins).AllowAnyHeader().AllowAnyMethod()));
+    policy.WithOrigins(allowedOrigins).WithHeaders("Authorization", "Content-Type").WithMethods("GET", "PUT")));
 builder.Services.AddHttpClient("trisend", client => client.Timeout = TimeSpan.FromSeconds(8));
 if (!useJson) builder.Services.AddSingleton(_ => new CosmosClient(cosmosEndpoint!, cosmosKey!, new CosmosClientOptions
 {
@@ -66,13 +66,28 @@ else
 }
 
 app.MapGet("/health", () => Results.Ok(new { status = "healthy" }));
-app.MapGet("/health/ready", () => Results.Ok(new { status = "ready", dependencies = new { storage = provider } }));
+app.MapGet("/health/ready", async (HttpContext context) =>
+{
+    context.Response.Headers["Cache-Control"] = "no-store";
+    var ready = await ApiSecurityPolicy.CheckReadyAsync(async ct =>
+    {
+        if (jsonStore is not null) await jsonStore.ProbeAsync(ct);
+        else
+        {
+            var metadata = await dataContainer!.ReadContainerAsync(cancellationToken: ct);
+            UserDataPartition.ValidateContainerPath(metadata.Resource.PartitionKeyPath);
+        }
+    }, context.RequestAborted);
+    return Results.Json(new { status = ready ? "ready" : "unavailable",
+        dependencies = new { storage = ready ? "available" : "unavailable" } },
+        statusCode: ready ? 200 : 503);
+});
 
 app.MapGet("/api/me/data", async (HttpContext context, IHttpClientFactory clients) =>
 {
-    var user = await BullionIqIdentityResolver.ResolveAsync(context, clients, trisendBase);
-    if (user is null) return Results.Unauthorized(); 
     context.Response.Headers["Cache-Control"] = "no-store";
+    var user = await BullionIqIdentityResolver.ResolveAsync(context, clients, trisendBase);
+    if (user is null) return Results.Unauthorized();
     try
     {
         if (jsonStore is not null)
