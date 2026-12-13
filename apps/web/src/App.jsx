@@ -6,7 +6,7 @@ import AlertPanel from './AlertPanel.jsx';
 import PurchaseTracker from './PurchaseTracker.jsx';
 import PriceHistoryChart from './PriceHistoryChart.jsx';
 import { describeFreshness, sourceLabel } from './market-metadata.js';
-import { applyPurchaseOperation, reconcileAndSave, loadPendingPurchaseIds, recordPendingPurchases, acknowledgePendingPurchases, applyPurchaseChanges, createAccountSyncQueue, loadAccountUserData, loadDeletedPurchaseIds, recordPurchaseDeletions, acknowledgePurchaseDeletions, DEFAULT_USER_DATA, hasPendingTargets, setPendingTargets, fetchUserData, loadLocalUserData, mergeUserData, migrateLegacyUserDataOnce, saveAccountUserData, saveLocalUserData, saveUserData } from './cloud-data.js';
+import { applyPurchaseOperation, reconcileAndSave, loadPendingPurchaseIds, recordPendingPurchases, acknowledgePendingPurchases, applyPurchaseChanges, createAccountSyncQueue, loadAccountUserData, loadDeletedPurchaseIds, recordPurchaseDeletions, acknowledgePurchaseDeletions, DEFAULT_USER_DATA, hasPendingTargets, setPendingTargets, hasPendingProfile, setPendingProfile, fetchUserData, loadLocalUserData, mergeUserData, migrateLegacyUserDataOnce, saveAccountUserData, saveLocalUserData, saveUserData } from './cloud-data.js';
 import { Activity, Bell, Coins, Gauge, History, LayoutDashboard, RefreshCw, Settings, ShieldCheck, TrendingUp, X, Mail, CalendarDays, UserRound, Chrome, Building2 } from 'lucide-react';
 
 const formatINR = value => value == null ? '—' : new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format(value);
@@ -82,7 +82,7 @@ function SettingsPanel({ onClose, userData, onSave, syncError }) {
     } catch (error) { setMessage(error.message); }
     finally { setBusy(false); }
   }
-  return <div className="modal-backdrop"><section className="modal" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+  return <div className="modal-backdrop"><section className="modal" role="dialog" tabIndex={-1} aria-modal="true" aria-labelledby="settings-title">
     <button className="modal-close" onClick={onClose} aria-label="Close"><X size={18}/></button>
     <div className="eyebrow">ACCOUNT PREFERENCES</div><h2 id="settings-title">Settings</h2><p className="modal-copy">Your personal details and monthly accumulation goals.</p>
     <form onSubmit={submit}>
@@ -92,7 +92,7 @@ function SettingsPanel({ onClose, userData, onSave, syncError }) {
         <label><span>Gold target (grams / month)</span><input type="number" min="0" max="100000" step="0.1" required value={targets.gold} onChange={e=>setTargets({...targets,gold:e.target.value})}/></label>
         <label><span>Silver target (grams / month)</span><input type="number" min="0" max="100000" step="0.1" required value={targets.silver} onChange={e=>setTargets({...targets,silver:e.target.value})}/></label>
       </div>
-      <p className="integration-note" role="status">{[message, syncError].filter(Boolean).join(' ') || 'Sign in to sync these preferences and purchases to your private Cosmos DB account. Without sign-in, they remain on this device.'}</p>
+      <p className="integration-note" role="status">{[message, syncError].filter(Boolean).join(' ') || 'Sign in to sync these preferences and purchases to your private account. Without sign-in, they remain on this device.'}</p>
       <button className="primary-button" disabled={busy}>{busy ? 'Saving…' : 'Save preferences'}</button>
     </form>
     <p className="privacy-note"><ShieldCheck size={14}/> Email address is managed by your verified sign-in provider.</p>
@@ -139,10 +139,10 @@ export default function App() {
 
       const deletedPurchaseIds = loadDeletedPurchaseIds(userId);
       const pendingPurchaseIds = loadPendingPurchaseIds(userId);
-      const saved = await reconcileAndSave(dataApiUrl, session.accessToken, accountLocal, { pendingTargets: hasPendingTargets(userId), deletedPurchaseIds, pendingPurchaseIds });
+      const saved = await reconcileAndSave(dataApiUrl, session.accessToken, accountLocal, { pendingTargets: hasPendingTargets(userId), pendingProfile: hasPendingProfile(userId), deletedPurchaseIds, pendingPurchaseIds });
       acknowledgePurchaseDeletions(userId, deletedPurchaseIds);
       acknowledgePendingPurchases(userId, pendingPurchaseIds);
-      publishData(saveAccountUserData(userId, saved)); setPendingTargets(userId, false); publishError('');
+      publishData(saveAccountUserData(userId, saved)); setPendingTargets(userId, false); setPendingProfile(userId, false); publishError('');
     } catch (error) { publishError(error.message + ' This account\'s local records are preserved on this device.'); }
     });
   }
@@ -168,16 +168,17 @@ export default function App() {
     }
     const local = userId ? saveAccountUserData(userId, next) : saveLocalUserData(next);
     if (userId && patch.targets) setPendingTargets(userId, true);
+    if (userId && patch.profile) setPendingProfile(userId, true);
     publishData(local);
     if (authSession?.accessToken && dataApiUrl && userId) {
       try {
         const deletedPurchaseIds = loadDeletedPurchaseIds(userId);
         const pendingPurchaseIds = loadPendingPurchaseIds(userId);
 
-        const saved = await reconcileAndSave(dataApiUrl, authSession.accessToken, local, { pendingTargets: hasPendingTargets(userId), deletedPurchaseIds, pendingPurchaseIds });
+        const saved = await reconcileAndSave(dataApiUrl, authSession.accessToken, local, { pendingTargets: hasPendingTargets(userId), pendingProfile: hasPendingProfile(userId), deletedPurchaseIds, pendingPurchaseIds });
         acknowledgePurchaseDeletions(userId, deletedPurchaseIds);
       acknowledgePendingPurchases(userId, pendingPurchaseIds);
-        const normalized = saveAccountUserData(userId, saved); publishData(normalized); setPendingTargets(userId, false); publishError('');
+        const normalized = saveAccountUserData(userId, saved); publishData(normalized); setPendingTargets(userId, false); setPendingProfile(userId, false); publishError('');
       } catch (error) {
         publishError(error.message + ' This account\'s local records are preserved on this device.');
         throw error;
