@@ -2,6 +2,7 @@ import { fetchHistory } from './provider.js';
 import { buildReport } from './analysis.js';
 import { upsertObservations, saveReport } from './store.js';
 import { withRetry } from './retry.js';
+import { runConfiguredAlerts } from './run-alerts.js';
 
 const startDate = process.env.ANALYSIS_START_DATE ?? '2026-10-02';
 const timezone = 'Asia/Kolkata';
@@ -19,6 +20,8 @@ const incoming = await withRetry(() => fetchHistory({ startDate, endDate: today 
 const observations = await upsertObservations(incoming);
 const report = buildReport(observations, today);
 await saveReport(report);
+const alerts = await runConfiguredAlerts(report, today);
+if (alerts) console.log(JSON.stringify({ alerts }));
 const summary = {
   collectedAt: new Date().toISOString(),
   startDate,
