@@ -16,6 +16,7 @@ export default function PriceHistoryChart({ metal, observations, period, asOfDat
       <div><div className="eyebrow">{label}</div><strong>{rows.length ? formatINR(rows.at(-1).priceInrPerGram) : '—'}</strong></div>
       <span>{rows.length} observations</span>
     </div>
+    {rows.length > 0 && <div className="chart-range-summary"><span>{period} low: {formatINR(rows.reduce((min,row)=>Math.min(min,row.priceInrPerGram),Infinity))}</span><span>{period} high: {formatINR(rows.reduce((max,row)=>Math.max(max,row.priceInrPerGram),0))}</span><span>INR / gram</span></div>}
     {points.length >= 2 ? <>
       <svg className="price-chart-svg" viewBox="0 0 640 180" role="img" aria-label={`${label} price history for ${period}`}>
         <line x1="18" y1="18" x2="622" y2="18" className="chart-gridline"/>
