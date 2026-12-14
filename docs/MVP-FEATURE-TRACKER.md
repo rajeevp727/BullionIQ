@@ -272,3 +272,6 @@ Functional MVP completion and live production acceptance remain separate; neithe
 
 ### Feature 42 — Profile synchronization correctness
 Track per-account pending profile edits, including intentional clearing of name/DOB, to prevent stale cached profiles overwriting remote updates. Legacy migration marks nonempty profiles pending for the owning account. Existing accounts without a pending marker treat the remote profile as authoritative; pre-upgrade unsynchronized edits cannot reliably be distinguished from stale cache. Added regression coverage for clearing, stale cache, account separation, migration and revision retry. CI pending; cross-device/browser and live provider acceptance remain unverified.
+
+### Feature 43 — Frontend performance
+Lazy-load purchase and alert workspaces, memoize portfolio totals and count observations in one pass. Add isolated error boundary, cancellable accessible loading dialog and focus reattachment on lazy dialog replacement. Three source regression checks added; these are not browser execution tests. CI/build and bundle measurements pending. Browser acceptance deferred by owner; live integrations and cost acceptance remain separate.
