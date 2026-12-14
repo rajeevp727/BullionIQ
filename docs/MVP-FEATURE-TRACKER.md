@@ -275,3 +275,6 @@ Track per-account pending profile edits, including intentional clearing of name/
 
 ### Feature 43 — Frontend performance
 Lazy-load purchase and alert workspaces, memoize portfolio totals and count observations in one pass. Add isolated error boundary, cancellable accessible loading dialog and focus reattachment on lazy dialog replacement. Three source regression checks added; these are not browser execution tests. CI/build and bundle measurements pending. Browser acceptance deferred by owner; live integrations and cost acceptance remain separate.
+
+### Feature 44 — Ledger capacity integrity
+Reject oversized local/account saves, cloud reads and writes, and merged ledgers rather than silently truncating. Four regression groups cover 4999/5000/5001 records, unchanged storage on rejection, deduplication/deletion at capacity and no PUT on reconciliation overflow. CI pending. Existing malformed or oversized cached data recovery is not certified; browser and live acceptance deferred.
