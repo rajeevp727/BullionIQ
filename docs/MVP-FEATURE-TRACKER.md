@@ -278,3 +278,6 @@ Lazy-load purchase and alert workspaces, memoize portfolio totals and count obse
 
 ### Feature 44 — Ledger capacity integrity
 Reject oversized local/account saves, cloud reads and writes, and merged ledgers rather than silently truncating. Four regression groups cover 4999/5000/5001 records, unchanged storage on rejection, deduplication/deletion at capacity and no PUT on reconciliation overflow. CI pending. Existing malformed or oversized cached data recovery is not certified; browser and live acceptance deferred.
+
+### Feature 45 — Non-destructive cache recovery
+Reject unreadable, malformed and oversized caches without overwriting original bytes; block unsafe synchronization, show startup errors, and persist reconciled ledger before acknowledging pending changes. Added automated missing-cache, malformed-cache, legacy migration and 5000/5001 account isolation tests. CI pending. Recovery is fail-closed; manual repair/export workflow is not yet implemented. Browser testing deferred, not passed; live acceptance and cost separate.
