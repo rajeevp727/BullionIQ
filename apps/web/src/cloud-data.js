@@ -136,6 +136,7 @@ export async function fetchUserData(apiUrl, accessToken, fetchImpl = fetch) {
   });
   if (!response.ok) throw new Error(response.status === 401 ? 'Your session expired. Please sign in again.' : 'Could not load your cloud data.');
   const body = await response.json();
+  assertPurchaseLimit(body);
   return { ...normalizeUserData(body), revision: body.revision };
 }
 
@@ -153,6 +154,7 @@ export async function saveUserData(apiUrl, accessToken, data, fetchImpl = fetch)
     error.status = response.status;
     throw error;
   }
+  assertPurchaseLimit(body);
   return normalizeUserData(body);
 }
 
