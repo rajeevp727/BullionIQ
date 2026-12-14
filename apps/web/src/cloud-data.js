@@ -96,6 +96,7 @@ export function mergeUserData(remote, local, { pendingTargets = false, pendingPr
     if (isPurchase(item)) merged.set(item.id, item);
   }
   for (const id of deletedPurchaseIds) merged.delete(id);
+  if (merged.size > 5000) throw new Error('Combined purchases exceed the 5000 record limit. No cloud changes were saved.');
   const localHasProfile = Boolean(local?.profile?.name || local?.profile?.dob);
   return normalizeUserData({
     profile: (pendingProfile ?? localHasProfile) ? local?.profile : remote?.profile,
@@ -104,7 +105,12 @@ export function mergeUserData(remote, local, { pendingTargets = false, pendingPr
   });
 }
 
+function assertPurchaseLimit(data) {
+  if (Array.isArray(data?.purchases) && data.purchases.length > 5000) throw new Error('Purchase limit exceeded (5000 records). No changes were saved.');
+}
+
 export function saveLocalUserData(data, storage = globalThis.localStorage) {
+  assertPurchaseLimit(data);
   const normalized = normalizeUserData(data);
   storage?.setItem(STORAGE_KEY, JSON.stringify(normalized));
   storage?.setItem(PURCHASES_KEY, JSON.stringify(normalized.purchases));
@@ -112,6 +118,7 @@ export function saveLocalUserData(data, storage = globalThis.localStorage) {
 }
 
 export function saveAccountUserData(userId, data, storage = globalThis.localStorage) {
+  assertPurchaseLimit(data);
   if (!userId || !storage) return normalizeUserData(data);
   const normalized = normalizeUserData(data);
   storage.setItem(accountStorageKey(userId), JSON.stringify(normalized));
@@ -134,6 +141,7 @@ export async function fetchUserData(apiUrl, accessToken, fetchImpl = fetch) {
 
 export async function saveUserData(apiUrl, accessToken, data, fetchImpl = fetch) {
   if (!apiUrl || !accessToken) throw new Error('Sign in and configure the BullionIQ data API to sync.');
+  assertPurchaseLimit(data);
   const response = await fetchImpl(apiUrl.replace(/\/$/, '') + '/api/me/data', {
     method: 'PUT',
     headers: { Authorization: 'Bearer ' + accessToken, 'Content-Type': 'application/json' },
