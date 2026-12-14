@@ -9,24 +9,36 @@ export const DEFAULT_USER_DATA = Object.freeze({
   purchases: []
 });
 
+// Reject damaged caches without modifying their original bytes. Missing keys alone
+// are treated as a new ledger.
+function readCachedObject(raw) {
+  if (raw == null) return {};
+  const value = JSON.parse(raw);
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid cached user data.');
+  if ('purchases' in value && (!Array.isArray(value.purchases) || value.purchases.some(p => !isPurchase(p)))) throw new Error('Invalid cached purchases.');
+  assertPurchaseLimit(value);
+  return value;
+}
+function cacheError() {
+  return new Error('Local user data cannot be read safely. Original records were preserved; synchronization is blocked until recovery.');
+}
 export function loadLocalUserData(storage = globalThis.localStorage) {
   try {
-    const raw = JSON.parse(storage?.getItem(STORAGE_KEY) || '{}');
-    const purchases = JSON.parse(storage?.getItem(PURCHASES_KEY) || '[]');
-    return normalizeUserData({ ...raw, purchases: Array.isArray(raw.purchases) ? raw.purchases : purchases });
-  } catch {
-    return structuredClone(DEFAULT_USER_DATA);
-  }
+    const raw = readCachedObject(storage?.getItem(STORAGE_KEY));
+    if (!Array.isArray(raw.purchases)) {
+      const purchases = JSON.parse(storage?.getItem(PURCHASES_KEY) ?? '[]');
+      raw.purchases = purchases;
+      readCachedObject(JSON.stringify(raw));
+    }
+    return normalizeUserData(raw);
+  } catch { throw cacheError(); }
 }
 
 export function loadAccountUserData(userId, storage = globalThis.localStorage) {
   if (!userId) return structuredClone(DEFAULT_USER_DATA);
   try {
-    const raw = storage?.getItem(accountStorageKey(userId));
-    return raw ? normalizeUserData(JSON.parse(raw)) : structuredClone(DEFAULT_USER_DATA);
-  } catch {
-    return structuredClone(DEFAULT_USER_DATA);
-  }
+    return normalizeUserData(readCachedObject(storage?.getItem(accountStorageKey(userId))));
+  } catch { throw cacheError(); }
 }
 
 // Migrate the old, unscoped browser ledger to the first account that signs in
@@ -37,7 +49,7 @@ export function migrateLegacyUserDataOnce(userId, storage = globalThis.localStor
   const migratedTo = storage.getItem(LEGACY_MIGRATION_KEY);
   if (migratedTo && migratedTo !== userId) return loadAccountUserData(userId, storage);
   const raw = storage.getItem(accountStorageKey(userId));
-  const existing = raw ? normalizeUserData(JSON.parse(raw)) : structuredClone(DEFAULT_USER_DATA);
+  const existing = loadAccountUserData(userId, storage);
   if (migratedTo) return existing;
   const legacy = loadLocalUserData(storage);
   const records = new Map(legacy.purchases.map(p => [p.id,p]));
