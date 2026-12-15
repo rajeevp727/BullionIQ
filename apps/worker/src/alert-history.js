@@ -1,7 +1,7 @@
 import { mkdir, readFile, writeFile, rename, rm } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
-import { evaluateAlerts } from './alerts.js';
+import { evaluateAlerts, pendingAlertDisposition } from './alerts.js';
 
 export class AlertHistory {
   #tail = Promise.resolve();
@@ -44,6 +44,26 @@ export class AlertHistory {
       const added = evaluateAlerts({ ...input, history });
       if (added.length) await this.#save(accountId, [...history, ...added]);
       return added;
+    });
+  }
+  // Evaluate and finalize pending events in a single serialized read/write cycle.
+  process(accountId, input, simulate = false) {
+    return this.#serialize(async () => {
+      const events = await this.read(accountId);
+      const added = evaluateAlerts({ ...input, history: events });
+      events.push(...added);
+      let changed = added.length > 0, simulated = 0;
+      for (const event of events) {
+        if (event.deliveryStatus !== 'pending') continue;
+        const disposition = pendingAlertDisposition(event, input.preferences, input.today);
+        const status = disposition !== 'pending' ? disposition : simulate ? 'simulated' : 'pending';
+        if (status === 'pending') continue;
+        event.deliveryStatus = status;
+        changed = true;
+        if (status === 'simulated') simulated++;
+      }
+      if (changed) await this.#save(accountId, events);
+      return {created:added.length,simulated};
     });
   }
   transitionPending(accountId, eventId, status) {
