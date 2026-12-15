@@ -29,22 +29,22 @@ export default function PurchaseTracker({ onClose, userData, onUserDataChange, s
   const monthly = getMonthlyProgress(purchases, currentMonth(), userData?.targets || { gold: 2, silver: 200 });
   const update = (field, value) => setForm(previous => ({ ...previous, [field]: value }));
 
-  function addPurchase(event) {
+  async function addPurchase(event) {
     event.preventDefault();
     try {
       const record = validatePurchase({...form, id: editingId || undefined});
       const next = [record, ...purchases.filter(p => p.id !== editingId)].sort((a, b) => b.date.localeCompare(a.date));
-      if (!isSignedIn) savePurchases(next); setPurchases(next); onUserDataChange?.({ purchaseOperation: { upsert: record } })?.catch?.(e => setError(e.message + ' Your local copy is preserved.'));
+      if (onUserDataChange) await onUserDataChange({ purchaseOperation: { upsert: record } }); else { if (!isSignedIn) savePurchases(next); setPurchases(next); }
       setForm({ date: today(), metal: 'gold', purity: '999', weightGrams: '', ratePerGram: '', gstPercent: '3', makingCharges: '0', jeweller: '', notes: '' });
       setError(''); setShowForm(false); setEditingId(null);
     } catch (e) { setError(e.message); }
   }
-  function removePurchase(id) {
+  async function removePurchase(id) {
     if (deleteId !== id) return;
     setDeleteId(null);
     const next = purchases.filter(p => p.id !== id);
-    try { if (!isSignedIn) savePurchases(next); setPurchases(next); setError(''); onUserDataChange?.({ purchaseOperation: { deleteId: id } })?.catch?.(e => setError(e.message + ' Your local copy is preserved.')); }
-    catch { setError('Could not update browser storage. Export your records before retrying.'); }
+    try { if (onUserDataChange) await onUserDataChange({ purchaseOperation: { deleteId: id } }); else { if (!isSignedIn) savePurchases(next); setPurchases(next); } setError(''); }
+    catch (error) { setError(error.message || 'Could not update browser storage. Export your records before retrying.'); }
   }
   function exportCsv() {
     const blob = new Blob([toPurchaseCsv(purchases)], { type: 'text/csv;charset=utf-8' });
