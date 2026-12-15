@@ -45,3 +45,5 @@ Feature60 PR #81 merged as f77867c5499db14f96186f12307438245d555d82 after CI run
 
 ## Runtime microbenchmarks (Feature62)
 Run npm run benchmark on Node 22 with synthetic 5000-record purchase ledger and 7300 market observations. Warm up each operation, record 100 samples, report median/p95/mean; use batches for fast pagination. Validate outputs and compare optimized merge with a simplified array-membership reference (not the exact historical implementation). Core CI publishes JSON artifact. No timing threshold on shared CI runners; not a browser, network, live API or production load benchmark. CI pending.
+
+Feature62 PR #83 merged as 92c2c878d1fdaf643f01f34099d0f9b4f019c29b after all four CI workflows passed. Benchmark artifact 16846802573 from run 49471745766 is verified as uploaded; numeric values were not inspected. Feature63 publishes timings to CI logs and the run summary in addition to the existing JSON artifact. The reference merge is simplified and must not be interpreted as a controlled historical speedup. Shared runner timings are descriptive, not service-level guarantees.
