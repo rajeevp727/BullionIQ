@@ -45,3 +45,16 @@ Feature60 PR #81 merged as f77867c5499db14f96186f12307438245d555d82 after CI run
 
 ## Runtime microbenchmarks (Feature62)
 Run npm run benchmark on Node 22 with synthetic 5000-record purchase ledger and 7300 market observations. Warm up each operation, record 100 samples, report median/p95/mean; use batches for fast pagination. Validate outputs and compare optimized merge with a simplified array-membership reference (not the exact historical implementation). Core CI publishes JSON artifact. No timing threshold on shared CI runners; not a browser, network, live API or production load benchmark. CI pending.
+
+15 Dec 2026: Feature62 PR #83 merged as 92c2c878d1fdaf643f01f34099d0f9b4f019c29b; CI 49471745781, 49471745718, 49471745766, 49471745621 passed. Downloaded and inspected artifact 16846802573 from exact PR head a3d7e26e747c967594f9b9594487a1f038988f3c. Node v22.23.5 Linux x64; 5000 purchases, 7300 observations, 100 samples per operation.
+
+| Operation | Median ms | P95 ms |
+|---|---:|---:|
+| Reference array-membership merge | 12.640125 | 13.987156 |
+| Optimized account merge | 1.484379 | 1.758943 |
+| Portfolio filtering/sorting | 0.512260 | 0.619118 |
+| Cached page selection | 0.00021222 | 0.00025037 |
+| Portfolio totals | 0.012909 | 0.013520 |
+| Two-metal report | 0.274227 | 0.500462 |
+
+Median reference-to-optimized ratio 8.52x (88.26% lower latency). Reference is a simplified array-membership strategy, not the exact historical implementation; measurements are synthetic CPU timings from one CI runner, not production latency or browser rendering. Cached pagination uses batches of 100 operations; sub-microsecond values are approximate. No live deployment or external integrations certified.
