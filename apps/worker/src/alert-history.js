@@ -46,16 +46,20 @@ export class AlertHistory {
       return added;
     });
   }
-  simulateDelivery(accountId, eventId) {
+  transitionPending(accountId, eventId, status) {
+    if (!['simulated','cancelled','expired'].includes(status)) throw new Error('Invalid delivery status');
     return this.#serialize(async () => {
       const events = await this.read(accountId);
       const event = events.find(item => item.id === eventId);
       if (!event) throw new Error('Unknown alert');
-      if (event.deliveryStatus === 'simulated') return event;
+      if (event.deliveryStatus === status) return event;
       if (event.deliveryStatus !== 'pending') throw new Error('Invalid delivery transition');
-      event.deliveryStatus = 'simulated';
+      event.deliveryStatus = status;
       await this.#save(accountId, events);
       return event;
     });
+  }
+  simulateDelivery(accountId, eventId) {
+    return this.transitionPending(accountId, eventId, 'simulated');
   }
 }
