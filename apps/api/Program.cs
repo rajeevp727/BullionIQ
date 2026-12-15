@@ -19,8 +19,8 @@ var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get
 
 if (!ApiSecurityPolicy.IsOrigin(trisendBase, builder.Environment.IsDevelopment()))
     throw new InvalidOperationException("TriSend:BaseUrl must be an exact HTTPS origin (loopback HTTP in development only).");
-if (!useJson && string.IsNullOrWhiteSpace(cosmosEndpoint))
-    throw new InvalidOperationException("Cosmos:Endpoint is required.");
+if (!useJson && !ApiSecurityPolicy.IsOrigin(cosmosEndpoint?.TrimEnd('/'), builder.Environment.IsDevelopment()))
+    throw new InvalidOperationException("Cosmos:Endpoint must be an exact HTTPS origin.");
 if (!useJson && string.IsNullOrWhiteSpace(cosmosKey))
     throw new InvalidOperationException("Cosmos:Key is required.");
 if (allowedOrigins.Length == 0 || allowedOrigins.Any(x => !ApiSecurityPolicy.IsOrigin(x, builder.Environment.IsDevelopment())))
@@ -75,6 +75,7 @@ if (useJson)
 {
     var storagePath = builder.Configuration["Storage:JsonDirectory"]
         ?? throw new InvalidOperationException("Storage:JsonDirectory is required.");
+    storagePath = PrivateStoragePolicy.Validate(storagePath, app.Environment.ContentRootPath, app.Environment.WebRootPath);
     jsonStore = new JsonUserDataStore(storagePath);
     alertStore = new JsonUserDataStore(Path.Combine(storagePath, "alert-preferences"));
     alertHistoryDirectory = Path.Combine(storagePath, "alert-history");
