@@ -333,7 +333,7 @@ export function clearUncertainRestore(userId,storage=globalThis.localStorage){
 }
 export function commitAccountMutation(userId,current,patch,storage=globalThis.localStorage){
   if(hasUncertainRestore(userId,storage))throw new Error('Restore outcome is uncertain. Sign out and sign in before editing.');
-  recoverAccountMutation(userId,storage);
+  if(storage.getItem(accountStorageKey(userId)+':mutation-journal')!=null)throw new Error('Local update interrupted. Sign out and sign in to recover before editing.');
   const next={...current,...patch};
   assertPurchaseLimit(next);
   const normalized=normalizeUserData(next);
