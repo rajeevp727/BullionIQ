@@ -63,6 +63,7 @@ export function loadAccountUserData(userId, storage = globalThis.localStorage) {
 // into any subsequent account on the same browser.
 export function migrateLegacyUserDataOnce(userId, storage = globalThis.localStorage) {
   if (!userId || !storage) return structuredClone(DEFAULT_USER_DATA);
+  recoverAccountMutation(userId,storage);
   const migratedTo = storage.getItem(LEGACY_MIGRATION_KEY);
   const reservedOwner = storage.getItem(LEGACY_MIGRATION_KEY + ':owner');
   if ([migratedTo, reservedOwner].some(v => v != null && !v.trim())) throw new Error('Invalid legacy migration ownership marker.');
@@ -300,4 +301,52 @@ export function applyPurchaseOperation(purchases, operation) {
   if (upsert && !deleteId) return [upsert, ...purchases.filter(p => p.id !== upsert.id)].sort((a,b)=>b.date.localeCompare(a.date));
   if (deleteId && !upsert) return purchases.filter(p => p.id !== deleteId);
   throw new Error('Invalid purchase operation.');
+}
+
+const mutationSuffixes=['',':pending-purchases',':deleted-purchases',':pending-profile',':pending-targets'];
+export function recoverAccountMutation(userId,storage=globalThis.localStorage) {
+  const key=accountStorageKey(userId),journalKey=key+':mutation-journal';
+  const raw=storage.getItem(journalKey);
+  if(raw==null)return;
+  const journal=JSON.parse(raw);
+  if(journal?.userId!==userId||!Array.isArray(journal.entries)||journal.entries.length!==5||
+    !mutationSuffixes.every((suffix,i)=>journal.entries[i]?.[0]===suffix&&typeof journal.entries[i][1]==='string'))
+    throw new Error('Invalid local mutation journal. Export private records before recovery.');
+  const entries=journal.entries;
+  readCachedObject(entries[0][1]);
+  for(const [,value] of entries.slice(1,3)){
+    const ids=JSON.parse(value);
+    if(!Array.isArray(ids)||ids.some(id=>typeof id!=='string'))throw new Error('Invalid mutation journal IDs.');
+  }
+  if(entries.slice(3).some(([,v])=>!['0','1'].includes(v)))throw new Error('Invalid mutation journal flags.');
+  for(const [suffix,value] of entries)storage.setItem(key+suffix,value);
+  storage.removeItem(journalKey);
+}
+export function hasUncertainRestore(userId,storage=globalThis.localStorage){
+  return storage.getItem(accountStorageKey(userId)+':restore-uncertain')!=null;
+}
+export function markUncertainRestore(userId,storage=globalThis.localStorage){
+  storage.setItem(accountStorageKey(userId)+':restore-uncertain','1');
+}
+export function clearUncertainRestore(userId,storage=globalThis.localStorage){
+  storage.removeItem(accountStorageKey(userId)+':restore-uncertain');
+}
+export function commitAccountMutation(userId,current,patch,storage=globalThis.localStorage){
+  if(hasUncertainRestore(userId,storage))throw new Error('Restore outcome is uncertain. Sign out and sign in before editing.');
+  if(storage.getItem(accountStorageKey(userId)+':mutation-journal')!=null)throw new Error('Local update interrupted. Sign out and sign in to recover before editing.');
+  const next={...current,...patch};
+  assertPurchaseLimit(next);
+  const normalized=normalizeUserData(next);
+  const pending=new Set(loadPendingPurchaseIds(userId,storage));
+  const deleted=new Set(loadDeletedPurchaseIds(userId,storage));
+  if(patch.purchases){
+    const before=new Map(current.purchases.map(p=>[p.id,JSON.stringify(p)]));
+    const remaining=new Set(normalized.purchases.map(p=>p.id));
+    for(const p of current.purchases)if(!remaining.has(p.id)){deleted.add(p.id);pending.delete(p.id);}
+    for(const p of normalized.purchases)if(before.get(p.id)!==JSON.stringify(p)){pending.add(p.id);deleted.delete(p.id);}
+  }
+  const entries=[['',JSON.stringify(normalized)],[':pending-purchases',JSON.stringify([...pending])],[':deleted-purchases',JSON.stringify([...deleted])],[':pending-profile',patch.profile||hasPendingProfile(userId,storage)?'1':'0'],[':pending-targets',patch.targets||hasPendingTargets(userId,storage)?'1':'0']];
+  storage.setItem(accountStorageKey(userId)+':mutation-journal',JSON.stringify({userId,entries}));
+  recoverAccountMutation(userId,storage);
+  return normalized;
 }

@@ -12,11 +12,11 @@ class WorkspaceBoundary extends Component {
 }
 const AlertPanel = lazy(() => import('./AlertPanel.jsx'));
 const BackupPanel = lazy(() => import('./BackupPanel.jsx'));
-import { previewAccountBackup, restoreAccountBackup, assertRestoreReady } from './backup-client.js';
+import { fetchCurrentAccount, previewAccountBackup, restoreAccountBackup, assertRestoreReady } from './backup-client.js';
 const PurchaseTracker = lazy(() => import('./PurchaseTracker.jsx'));
 import PriceHistoryChart from './PriceHistoryChart.jsx';
 import { describeFreshness, sourceLabel } from './market-metadata.js';
-import { applyPurchaseOperation, reconcileAndSave, syncAccountOnSignIn, loadPendingPurchaseIds, recordPendingPurchases, acknowledgePendingPurchases, applyPurchaseChanges, createAccountSyncQueue, loadAccountUserData, loadDeletedPurchaseIds, recordPurchaseDeletions, acknowledgePurchaseDeletions, DEFAULT_USER_DATA, hasPendingTargets, setPendingTargets, hasPendingProfile, setPendingProfile, fetchUserData, loadAnonymousUserData, assertAnonymousWritable, mergeUserData, migrateLegacyUserDataOnce, saveAccountUserData, saveAnonymousUserData, saveUserData } from './cloud-data.js';
+import { commitAccountMutation, hasUncertainRestore, markUncertainRestore, clearUncertainRestore, applyPurchaseOperation, reconcileAndSave, syncAccountOnSignIn, loadPendingPurchaseIds, recordPendingPurchases, acknowledgePendingPurchases, applyPurchaseChanges, createAccountSyncQueue, loadAccountUserData, loadDeletedPurchaseIds, recordPurchaseDeletions, acknowledgePurchaseDeletions, DEFAULT_USER_DATA, hasPendingTargets, setPendingTargets, hasPendingProfile, setPendingProfile, fetchUserData, loadAnonymousUserData, assertAnonymousWritable, mergeUserData, migrateLegacyUserDataOnce, saveAccountUserData, saveAnonymousUserData, saveUserData } from './cloud-data.js';
 import { Activity, Bell, Coins, Gauge, History, LayoutDashboard, RefreshCw, Settings, ShieldCheck, TrendingUp, X, Mail, CalendarDays, UserRound, Chrome, Building2 } from 'lucide-react';
 
 const currencyFormatter = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 });
@@ -164,7 +164,19 @@ export default function App() {
     return enqueueAccountSync(userId, async () => {
     if (activeSessionRef.current !== session) return;
     let accountLocal;
-    try { accountLocal = migrateLegacyUserDataOnce(userId); }
+    try {
+      if(hasUncertainRestore(userId)){
+        if(!dataApiUrl)throw new Error('Restore recovery requires the configured data API.');
+        const authoritative=await fetchCurrentAccount(dataApiUrl,session.accessToken,userId);
+        const persisted=saveAccountUserData(userId,authoritative);
+        acknowledgePendingPurchases(userId,loadPendingPurchaseIds(userId));
+        acknowledgePurchaseDeletions(userId,loadDeletedPurchaseIds(userId));
+        setPendingTargets(userId,false);setPendingProfile(userId,false);
+        clearUncertainRestore(userId);
+        publishData(persisted);publishError('');return;
+      }
+      accountLocal = migrateLegacyUserDataOnce(userId);
+    }
     catch (error) { publishError(error.message); return; }
     publishData(accountLocal);
     if (!dataApiUrl) {
@@ -201,13 +213,9 @@ export default function App() {
       patch = { ...patch, purchases: applyPurchaseChanges(baselinePurchases, patch.purchases, current.purchases) };
     }
     const next = { ...current, ...patch };
-    if (userId && patch.purchases) {
-      recordPurchaseDeletions(userId, current.purchases, patch.purchases);
-      recordPendingPurchases(userId, current.purchases, patch.purchases);
-    }
-    const local = userId ? saveAccountUserData(userId, next) : saveAnonymousUserData(next);
-    if (userId && patch.targets) setPendingTargets(userId, true);
-    if (userId && patch.profile) setPendingProfile(userId, true);
+    let local;
+    try { local=userId ? commitAccountMutation(userId,current,patch) : saveAnonymousUserData(next); }
+    catch(error){publishError(error.message);throw error;}
     publishData(local);
     if (authSession?.accessToken && dataApiUrl && userId) {
       try {
@@ -236,14 +244,17 @@ export default function App() {
     const guard=()=>{if(!id || !session?.accessToken || activeSessionRef.current!==session) throw new Error('Account changed. Reopen backups.');};
     return enqueueAccountSync(id,async()=>{
       guard();
+      if(hasUncertainRestore(id))throw new Error('Restore outcome is uncertain. Sign out and sign in before using backups.');
       if (!preview) { const result=await previewAccountBackup(dataApiUrl,session.accessToken,id);guard();return result; }
       assertRestoreReady(id,preview.current);
       // Persist an explicit empty pending marker before the restore, preventing stale local fallback on the next sign-in.
       acknowledgePendingPurchases(id,[]);
       guard();
+      markUncertainRestore(id);
       try {
         const restored=await restoreAccountBackup(dataApiUrl,session.accessToken,id,preview);
         const normalized=saveAccountUserData(id,restored);
+        clearUncertainRestore(id);
         if(activeSessionRef.current===session){setUserData(normalized);setSyncError('');}
         return normalized;
       } catch(error) {

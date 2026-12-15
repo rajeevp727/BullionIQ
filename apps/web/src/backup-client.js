@@ -34,6 +34,9 @@ async function request(base,token,userId,path,payload,fetchImpl,signal) {
   if(!response.ok) throw new Error('Backup service unavailable. Check the current ledger before retrying.');
   return document(await response.json(),userId);
 }
+export async function fetchCurrentAccount(base,token,userId,fetchImpl=fetch,signal) {
+  return request(base,token,userId,'data',null,fetchImpl,signal);
+}
 export async function previewAccountBackup(base,token,userId,fetchImpl=fetch,signal) {
   const [current,backup]=await Promise.all([request(base,token,userId,'data',null,fetchImpl,signal),request(base,token,userId,'backup',null,fetchImpl,signal)]);
   return {current,backup};

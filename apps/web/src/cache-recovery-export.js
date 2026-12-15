@@ -20,6 +20,8 @@ export function buildCacheRecoveryExport(userId, storage = globalThis.localStora
     read(key, 'account-ledger');
     for (const suffix of PENDING_SUFFIXES) read(key + suffix, suffix.slice(1));
     read(key + ':repair-original', 'repair-original');
+    read(key + ':mutation-journal', 'mutation-journal');
+    read(key + ':restore-uncertain', 'restore-uncertain');
   }
   // Unscoped legacy records must not be exported by another account after
   // migration or a reserved migration, including after sign-out.

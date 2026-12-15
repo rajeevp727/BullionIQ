@@ -19,3 +19,8 @@ No claimed speedup percentage before measurement. Browser runtime profiling waiv
 
 ## OPT-02 — Market aggregation and storage (Feature56)
 Calculate the 7/30/90-observation and calendar-month averages in one traversal, preserving ascending summation order, high/low and existing signal thresholds. Use same-directory atomic replacement for market files and skip byte-identical writes. Serialize observation imports within the worker process, retaining existing validation and ordering. Two regression groups cover exact reference aggregate equivalence across calendar boundaries, concurrent imports, retry after rejection, unchanged file identity and temporary-file cleanup. CI pending. Cross-process writer coordination and transactional publication of the observation/report pair are not provided; no measured latency gain claimed.
+
+15 Dec 2026: OPT-02 PR #77 merged as e6316b43d2ba03ffa2c6b1bfb1dc48afa5beff32; CI 49467746332, 49467746274, 49467746305, 49467746198 passed.
+
+## OPT-03 — Synchronization recovery (Feature57)
+Journal account edits and pending markers before applying them; interrupted writes require sign-in recovery before further edits. Mark uncertain backup restore before network PUT, block edits/retries and recover by validated server GET on sign-in. Include recovery markers in private export. Three regression groups exercise interrupted writes, quota rejection and restore edit guard. CI pending. Journal temporarily duplicates ledger storage, cross-tab coordination remains unsupported, legacy migration and post-sync acknowledgments are not journaled by this change. No browser acceptance claimed.
