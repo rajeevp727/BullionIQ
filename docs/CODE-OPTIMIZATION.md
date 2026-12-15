@@ -37,3 +37,6 @@ Generate npm lockfile from actual registry resolution on CI, run audit and clean
 
 ## Dependency pinning follow-up (Feature60)
 PR #80 merged; generated lockfile artifact 16847205321 imported on this branch. Lockfile v3 has 122 entries; registry URLs and integrity metadata checked. Core CI and dependency audit now use npm ci. Frontend and daily market workflow logs still show npm install; their configuration paths could not be retrieved through available repository search. This PR pins dependencies and verifies core build, not full pipeline standardization. Remaining workflows require follow-up. Temporary import workflow removed before PR.
+
+## Full workflow consistency (Feature61)
+Feature60 PR #81 merged as f77867c5499db14f96186f12307438245d555d82 after CI runs 49470562192, 49470562202, 49470562270, 49470562181 passed. Read-only discovery run 49470836399 identified auth-integration.yml and daily-bullion.yml; all three remaining npm install steps now use npm ci. Temporary discovery workflow removed. PR regression CI pending; scheduled live collection is not exercised by PR checks. No changes to 08:00 IST collection or hosting configuration.

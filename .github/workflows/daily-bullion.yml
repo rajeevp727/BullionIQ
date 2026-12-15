@@ -29,7 +29,7 @@ jobs:
         with:
           node-version: 22
       - name: Install
-        run: npm install
+        run: npm ci
       - name: Worker and web tests
         run: npm test
       - name: Web build
@@ -53,7 +53,7 @@ jobs:
         with:
           node-version: 22
       - name: Install
-        run: npm install
+        run: npm ci
       - name: Run analysis tests
         run: npm test
       - name: Collect history and analyse
