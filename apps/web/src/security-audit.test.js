@@ -30,7 +30,7 @@ test('data and authentication fetches disallow redirects and caching',async()=>{
   const calls=[];
   const fetcher=async(url,options)=>{
     calls.push({url,options});
-    const body=url.endsWith('/verify')?{authCode:'code'}:url.endsWith('/exchange')?{accessToken:'a',refreshToken:'r'}:url.endsWith('/auth/me')?{id:'alice'}:{...DEFAULT_USER_DATA,revision:'r1'};
+    const body=url.endsWith('/verify')?{authCode:'code'}:url.endsWith('/exchange')?{accessToken:'a',refreshToken:'r'}:url.endsWith('/auth/me')?{id:'alice'}:{...DEFAULT_USER_DATA,userId:'alice',revision:'r1'};
     return {ok:true,status:200,json:async()=>body};
   };
   await fetchUserData('https://api.example.test/','a',fetcher);
