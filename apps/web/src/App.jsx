@@ -77,7 +77,8 @@ function AuthPanel({ onClose, onAuthenticated, initialNotice }) {
   </section></div>;
 }
 import { validateSettings } from './settings-validation.js';
-function SettingsPanel({ onClose, userData, onSave, syncError }) {
+import { downloadCacheRecovery } from './cache-recovery-export.js';
+function SettingsPanel({ onClose, userData, onSave, syncError, onExportRecovery }) {
   const [profile, setProfile] = useState(userData.profile);
   const [targets, setTargets] = useState(userData.targets);
   const [message, setMessage] = useState('');
@@ -103,6 +104,7 @@ function SettingsPanel({ onClose, userData, onSave, syncError }) {
       <p className="integration-note" role="status">{[message, syncError].filter(Boolean).join(' ') || 'Sign in to sync these preferences and purchases to your private account. Without sign-in, they remain on this device.'}</p>
       <button className="primary-button" disabled={busy}>{busy ? 'Saving…' : 'Save preferences'}</button>
     </form>
+    <div className="integration-note"><p>Cache recovery: export a private copy of this account's local records, including unreadable records. This does not change or upload your data. Keep the file private.</p><button type="button" className="text-button" onClick={()=>{try { onExportRecovery(); setMessage('Recovery export requested. Keep the file private.'); } catch (error) { setMessage(error.message); }}}>Export private recovery file</button></div>
     <p className="privacy-note"><ShieldCheck size={14}/> Email address is managed by your verified sign-in provider.</p>
   </section></div>;
 }
@@ -308,7 +310,7 @@ export default function App() {
       <footer>BullionIQ <span>·</span> IBJA benchmark via India API <span>·</span> India / INR</footer>
     </main>
     {panel==='auth' && <AuthPanel initialNotice={authNotice} onClose={()=>{setPanel('');setAuthNotice('');}} onAuthenticated={loadAuthSession}/>}
-    {panel==='settings' && <SettingsPanel onClose={()=>setPanel('')} userData={userData} syncError={syncError || (!dataApiUrl ? 'Cloud sync API is not configured yet. Preferences are saved locally until it is deployed.' : '')} onSave={patch=>updateUserData(patch)}/>}
+    {panel==='settings' && <SettingsPanel onClose={()=>setPanel('')} userData={userData} syncError={syncError || (!dataApiUrl ? 'Cloud sync API is not configured yet. Preferences are saved locally until it is deployed.' : '')} onSave={patch=>updateUserData(patch)} onExportRecovery={()=>{if (activeSessionRef.current !== authSession) throw new Error('Account changed. Reopen settings.'); downloadCacheRecovery(authSession?.user?.id ?? null);}}/>}
     <WorkspaceBoundary key={panel} onClose={()=>setPanel('')}><Suspense fallback={<div className="modal-backdrop"><section className="modal" role="dialog" aria-modal="true" aria-label="Loading workspace" tabIndex={-1}><p role="status">Loading workspace…</p><button onClick={()=>setPanel('')}>Cancel</button></section></div>}>
     {panel==='alerts' && authSession?.accessToken && <AlertPanel key={authUser?.id} apiBase={dataApiUrl} token={authSession.accessToken} onClose={()=>setPanel('')}/>}
     {panel==='purchases' && <PurchaseTracker onClose={()=>setPanel('')} userData={userData} onUserDataChange={updateUserData} syncError={syncError} isSignedIn={Boolean(authSession?.accessToken)} cloudSyncEnabled={Boolean(authSession?.accessToken && dataApiUrl)} marketReport={report}/>}
