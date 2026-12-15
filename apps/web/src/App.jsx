@@ -117,7 +117,7 @@ function SettingsPanel({ onClose, userData, onSave, syncError, onExportRecovery,
     <p className="privacy-note"><ShieldCheck size={14}/> Email address is managed by your verified sign-in provider.</p>
   </section></div>;
 }
-const enqueueAccountSync = createAccountSyncQueue();
+const enqueueAccountSync = createAccountSyncQueue({ locks: globalThis.navigator?.locks, requireCrossTab: true });
 export default function App() {
   const [theme, setTheme] = useState(() => readTheme(window));
   const [section, setSection] = useState('overview');
