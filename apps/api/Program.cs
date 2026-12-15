@@ -4,6 +4,8 @@ using Microsoft.Azure.Cosmos;
 using BullionIQ.Api;
 
 var builder = WebApplication.CreateBuilder(args);
+// Return a normal 400 for invalid request bodies in every environment.
+builder.Services.Configure<Microsoft.AspNetCore.Routing.RouteHandlerOptions>(options => options.ThrowOnBadRequest = false);
 builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 1_048_576);
 var trisendBase = (builder.Configuration["TriSend:BaseUrl"] ?? "").TrimEnd('/');
 var provider = builder.Configuration["Storage:Provider"] ?? "Cosmos";
