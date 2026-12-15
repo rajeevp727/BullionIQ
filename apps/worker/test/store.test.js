@@ -93,3 +93,32 @@ test('invalid incoming observations and non-array stores fail without data loss'
     `],{env:{...process.env,BULLION_DATA_FILE:data}});
   } finally { await rm(root,{recursive:true,force:true}); }
 });
+
+test('concurrent imports preserve both observations and unchanged writes preserve file identity',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'bullion-atomic-'));
+ try{
+  const modulePath=join(root,'store.mjs');
+  await copyFile(new URL('../src/store.js',import.meta.url),modulePath);
+  const data=join(root,'observations.json'), report=join(root,'report.json');
+  execFileSync(process.execPath,['--input-type=module','-e',`
+   import assert from 'node:assert/strict';
+   import {stat,readdir} from 'node:fs/promises';
+   import {upsertObservations,readObservations,saveReport} from ${JSON.stringify(pathToFileURL(modulePath).href)};
+   const row={id:'a',metal:'gold',date:'2026-12-01',priceInrPerGram:100};
+   await Promise.all([upsertObservations([row]),upsertObservations([{...row,id:'b',metal:'silver'}])]);
+   assert.equal((await readObservations()).length,2);
+   const first=await stat(process.env.BULLION_DATA_FILE);
+   await upsertObservations([]);
+   const second=await stat(process.env.BULLION_DATA_FILE);
+   assert.equal(first.ino,second.ino);assert.equal(first.mtimeMs,second.mtimeMs);
+   await assert.rejects(upsertObservations([null]));
+   await upsertObservations([{...row,priceInrPerGram:101}]);
+   assert.equal((await readObservations())[0].priceInrPerGram,101);
+   await saveReport({status:'OK'});
+   const r1=await stat(process.env.BULLION_REPORT_FILE);
+   await saveReport({status:'OK'});
+   assert.equal((await stat(process.env.BULLION_REPORT_FILE)).ino,r1.ino);
+   assert.ok(!(await readdir(${JSON.stringify(root)})).some(x=>x.endsWith('.tmp')));
+  `],{env:{...process.env,BULLION_DATA_FILE:data,BULLION_REPORT_FILE:report}});
+ }finally{await rm(root,{recursive:true,force:true});}
+});
