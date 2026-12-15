@@ -29,3 +29,8 @@ Journal account edits and pending markers before applying them; interrupted writ
 
 ## OPT-04 — Build performance guard (Feature58)
 Add automated gzip asset size budget to existing production build: 72 KiB direct HTML JS entry/preloads, 90 KiB total JS, 6 KiB CSS. Tests exercise exact boundary, missing metrics, oversized assets and entry versus lazy assets. Fresh CI pending. Dependency audit remains enabled; committed npm lockfile still absent, reproducible dependency resolution not certified. Browser timing, actual load/latency and cloud billing remain unmeasured. Budget is a size guard, not a runtime benchmark.
+
+15 Dec 2026: OPT-04 PR #79 merged as ef29fade039e849e4b047b3ae53778e0d4682ce6; CI 49469437525, 49469437589, 49469437546, 49469437498 passed. Verified gzip bytes: initial JS 64700, total JS 73514, CSS 4364, all within budget. Frontend 139 and worker 60 tests passed. Four planned optimization phases merged.
+
+## OPT-05 — Dependency reproducibility follow-up (Feature59)
+Generate npm lockfile from actual registry resolution on CI, run audit and clean npm ci against it, retain lockfile artifact for review and committing in a subsequent change. This first step does not yet pin dependencies in Git. Do not claim reproducible builds until the reviewed lockfile is committed and all build/install workflows use it.
