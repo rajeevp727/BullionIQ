@@ -34,6 +34,23 @@ export function loadLocalUserData(storage = globalThis.localStorage) {
   } catch { throw cacheError(); }
 }
 
+// A migrated or reserved legacy ledger belongs to its owning account. Never
+// display it to a signed-out visitor or permit anonymous writes to its keys.
+export function legacyLedgerClaimed(storage = globalThis.localStorage) {
+  return storage?.getItem(LEGACY_MIGRATION_KEY) != null ||
+    storage?.getItem(LEGACY_MIGRATION_KEY + ':owner') != null;
+}
+export function loadAnonymousUserData(storage = globalThis.localStorage) {
+  return legacyLedgerClaimed(storage) ? structuredClone(DEFAULT_USER_DATA) : loadLocalUserData(storage);
+}
+export function assertAnonymousWritable(storage = globalThis.localStorage) {
+  if (legacyLedgerClaimed(storage)) throw new Error('Sign in to edit your private ledger. Local records remain protected.');
+}
+export function saveAnonymousUserData(data, storage = globalThis.localStorage) {
+  assertAnonymousWritable(storage);
+  return saveLocalUserData(data, storage);
+}
+
 export function loadAccountUserData(userId, storage = globalThis.localStorage) {
   if (!userId) return structuredClone(DEFAULT_USER_DATA);
   try {
@@ -47,7 +64,9 @@ export function loadAccountUserData(userId, storage = globalThis.localStorage) {
 export function migrateLegacyUserDataOnce(userId, storage = globalThis.localStorage) {
   if (!userId || !storage) return structuredClone(DEFAULT_USER_DATA);
   const migratedTo = storage.getItem(LEGACY_MIGRATION_KEY);
-  if (migratedTo && migratedTo !== userId) return loadAccountUserData(userId, storage);
+  const reservedOwner = storage.getItem(LEGACY_MIGRATION_KEY + ':owner');
+  if (migratedTo !== null && reservedOwner !== null && migratedTo !== reservedOwner) throw new Error('Legacy migration ownership conflict.');
+  if ((migratedTo && migratedTo !== userId) || (reservedOwner && reservedOwner !== userId)) return loadAccountUserData(userId, storage);
   const raw = storage.getItem(accountStorageKey(userId));
   const existing = loadAccountUserData(userId, storage);
   if (migratedTo) return existing;
