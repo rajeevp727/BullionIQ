@@ -14,6 +14,14 @@ jobs:
           node-version: '22'
       - run: npm install --ignore-scripts --no-audit
       - run: npm audit --audit-level=high
+      - name: Verify clean install from generated lockfile
+        run: npm ci --ignore-scripts --no-audit
+      - uses: actions/upload-artifact@v4
+        with:
+          name: npm-resolved-lockfile
+          path: package-lock.json
+          if-no-files-found: error
+          retention-days: 7
   nuget-audit:
     runs-on: ubuntu-latest
     steps:
