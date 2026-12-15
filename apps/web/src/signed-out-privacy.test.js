@@ -6,7 +6,7 @@ const account=id=>base+':account:'+id;
 const p={id:'p',date:'2026-12-01',metal:'gold',weightGrams:1,totalPaid:100};
 const raw=JSON.stringify({profile:{name:'Private',dob:''},targets:{gold:2,silver:200},purchases:[p]});
 function storage(entries=[]) {
- const map=new Map(entries);return {map,getItem:k=>map.get(k)??null,setItem:(k,v)=>map.set(k,v)};
+ const map=new Map(entries);return {map,getItem:k=>map.get(k)??null,setItem:(k,v)=>map.set(k,v),removeItem:k=>map.delete(k)};
 }
 test('unclaimed legacy remains available and writable until migration',()=>{
  const s=storage([[base,raw]]);
