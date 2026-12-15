@@ -14,7 +14,7 @@ const AlertPanel = lazy(() => import('./AlertPanel.jsx'));
 const PurchaseTracker = lazy(() => import('./PurchaseTracker.jsx'));
 import PriceHistoryChart from './PriceHistoryChart.jsx';
 import { describeFreshness, sourceLabel } from './market-metadata.js';
-import { applyPurchaseOperation, reconcileAndSave, loadPendingPurchaseIds, recordPendingPurchases, acknowledgePendingPurchases, applyPurchaseChanges, createAccountSyncQueue, loadAccountUserData, loadDeletedPurchaseIds, recordPurchaseDeletions, acknowledgePurchaseDeletions, DEFAULT_USER_DATA, hasPendingTargets, setPendingTargets, hasPendingProfile, setPendingProfile, fetchUserData, loadLocalUserData, mergeUserData, migrateLegacyUserDataOnce, saveAccountUserData, saveLocalUserData, saveUserData } from './cloud-data.js';
+import { applyPurchaseOperation, reconcileAndSave, loadPendingPurchaseIds, recordPendingPurchases, acknowledgePendingPurchases, applyPurchaseChanges, createAccountSyncQueue, loadAccountUserData, loadDeletedPurchaseIds, recordPurchaseDeletions, acknowledgePurchaseDeletions, DEFAULT_USER_DATA, hasPendingTargets, setPendingTargets, hasPendingProfile, setPendingProfile, fetchUserData, loadAnonymousUserData, assertAnonymousWritable, mergeUserData, migrateLegacyUserDataOnce, saveAccountUserData, saveAnonymousUserData, saveUserData } from './cloud-data.js';
 import { Activity, Bell, Coins, Gauge, History, LayoutDashboard, RefreshCw, Settings, ShieldCheck, TrendingUp, X, Mail, CalendarDays, UserRound, Chrome, Building2 } from 'lucide-react';
 
 const formatINR = value => value == null ? '—' : new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format(value);
@@ -142,7 +142,7 @@ export default function App() {
   const [authSession, setAuthSession] = useState(null);
   const [authNotice, setAuthNotice] = useState('');
   const [initialCache] = useState(() => {
-    try { return { data: loadLocalUserData(), error: '' }; }
+    try { return { data: loadAnonymousUserData(), error: '' }; }
     catch (error) { return { data: DEFAULT_USER_DATA, error: error.message }; }
   });
   const [userData, setUserData] = useState(initialCache.data);
@@ -188,7 +188,7 @@ export default function App() {
     const operation = async () => {
     if (activeSessionRef.current !== session) throw new Error('Account changed. Please reopen settings or purchases.');
     let current;
-    try { current = userId ? loadAccountUserData(userId) : loadLocalUserData(); }
+    try { if (!userId) assertAnonymousWritable(); current = userId ? loadAccountUserData(userId) : loadAnonymousUserData(); }
     catch (error) { publishError(error.message); throw error; }
     if (patch.purchaseOperation) {
       const { purchaseOperation, ...rest } = patch;
@@ -201,7 +201,7 @@ export default function App() {
       recordPurchaseDeletions(userId, current.purchases, patch.purchases);
       recordPendingPurchases(userId, current.purchases, patch.purchases);
     }
-    const local = userId ? saveAccountUserData(userId, next) : saveLocalUserData(next);
+    const local = userId ? saveAccountUserData(userId, next) : saveAnonymousUserData(next);
     if (userId && patch.targets) setPendingTargets(userId, true);
     if (userId && patch.profile) setPendingProfile(userId, true);
     publishData(local);
