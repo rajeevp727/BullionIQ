@@ -16,7 +16,7 @@ import { fetchCurrentAccount, previewAccountBackup, restoreAccountBackup, assert
 const PurchaseTracker = lazy(() => import('./PurchaseTracker.jsx'));
 import PriceHistoryChart from './PriceHistoryChart.jsx';
 import { describeFreshness, sourceLabel } from './market-metadata.js';
-import { commitAccountMutation, hasUncertainRestore, markUncertainRestore, clearUncertainRestore, applyPurchaseOperation, reconcileAndSave, syncAccountOnSignIn, loadPendingPurchaseIds, recordPendingPurchases, acknowledgePendingPurchases, applyPurchaseChanges, createAccountSyncQueue, loadAccountUserData, loadDeletedPurchaseIds, recordPurchaseDeletions, acknowledgePurchaseDeletions, DEFAULT_USER_DATA, hasPendingTargets, setPendingTargets, hasPendingProfile, setPendingProfile, fetchUserData, loadAnonymousUserData, assertAnonymousWritable, mergeUserData, migrateLegacyUserDataOnce, saveAccountUserData, saveAnonymousUserData, saveUserData } from './cloud-data.js';
+import { commitSyncAcknowledgement, commitAccountMutation, hasUncertainRestore, markUncertainRestore, clearUncertainRestore, applyPurchaseOperation, reconcileAndSave, syncAccountOnSignIn, loadPendingPurchaseIds, recordPendingPurchases, acknowledgePendingPurchases, applyPurchaseChanges, createAccountSyncQueue, loadAccountUserData, loadDeletedPurchaseIds, recordPurchaseDeletions, acknowledgePurchaseDeletions, DEFAULT_USER_DATA, hasPendingTargets, setPendingTargets, hasPendingProfile, setPendingProfile, fetchUserData, loadAnonymousUserData, assertAnonymousWritable, mergeUserData, migrateLegacyUserDataOnce, saveAccountUserData, saveAnonymousUserData, saveUserData } from './cloud-data.js';
 import { Activity, Bell, Coins, Gauge, History, LayoutDashboard, RefreshCw, Settings, ShieldCheck, TrendingUp, X, Mail, CalendarDays, UserRound, Chrome, Building2 } from 'lucide-react';
 
 const currencyFormatter = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 });
@@ -188,10 +188,8 @@ export default function App() {
       const deletedPurchaseIds = loadDeletedPurchaseIds(userId);
       const pendingPurchaseIds = loadPendingPurchaseIds(userId);
       const saved = await syncAccountOnSignIn(dataApiUrl, session.accessToken, accountLocal, { userId, pendingTargets: hasPendingTargets(userId), pendingProfile: hasPendingProfile(userId), deletedPurchaseIds, pendingPurchaseIds });
-      const persisted = saveAccountUserData(userId, saved);
-      acknowledgePurchaseDeletions(userId, deletedPurchaseIds);
-      acknowledgePendingPurchases(userId, pendingPurchaseIds);
-      publishData(persisted); setPendingTargets(userId, false); setPendingProfile(userId, false); publishError('');
+      const persisted = commitSyncAcknowledgement(userId, saved, { deletedPurchaseIds, pendingPurchaseIds, profile:true, targets:true });
+      publishData(persisted); publishError('');
     } catch (error) { publishError(error.message + ' This account\'s local records are preserved on this device.'); }
     });
   }
@@ -223,10 +221,8 @@ export default function App() {
         const pendingPurchaseIds = loadPendingPurchaseIds(userId);
 
         const saved = await reconcileAndSave(dataApiUrl, authSession.accessToken, local, { userId, pendingTargets: hasPendingTargets(userId), pendingProfile: hasPendingProfile(userId), deletedPurchaseIds, pendingPurchaseIds });
-        const normalized = saveAccountUserData(userId, saved);
-        acknowledgePurchaseDeletions(userId, deletedPurchaseIds);
-        acknowledgePendingPurchases(userId, pendingPurchaseIds);
-        publishData(normalized); setPendingTargets(userId, false); setPendingProfile(userId, false); publishError('');
+        const normalized = commitSyncAcknowledgement(userId, saved, { deletedPurchaseIds, pendingPurchaseIds, profile:true, targets:true });
+        publishData(normalized); publishError('');
       } catch (error) {
         publishError(error.message + ' This account\'s local records are preserved on this device.');
         // Purchase form must not retry a committed local mutation as a new invoice.
