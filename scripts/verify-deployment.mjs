@@ -11,8 +11,9 @@ export async function verifyDeployment(web, api, request = fetch) {
   async function probe(name, url, validate, headers = {}, method = 'GET') {
     try {
       const response = await request(url, { method, headers, redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(10000) });
-      checks.push({ name, passed: Boolean(validate(response)) });
+      const passed = Boolean(validate(response));
       await response.body?.cancel();
+      checks.push({ name, passed });
     } catch { checks.push({ name, passed: false }); }
   }
   const secure = r => r.status === 200 && /(?:^|,)\s*no-store\s*(?:,|$)/i.test(r.headers.get('cache-control') || '') && r.headers.get('x-frame-options')?.toUpperCase() === 'DENY' && !r.headers.has('server') ;
