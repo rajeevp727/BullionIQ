@@ -12,10 +12,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: npm install --ignore-scripts --no-audit
+      - run: npm ci --ignore-scripts --no-audit
       - run: npm audit --audit-level=high
-      - name: Verify clean install from generated lockfile
-        run: npm ci --ignore-scripts --no-audit
       - uses: actions/upload-artifact@v4
         with:
           name: npm-resolved-lockfile
