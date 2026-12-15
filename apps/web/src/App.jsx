@@ -11,10 +11,12 @@ class WorkspaceBoundary extends Component {
   }
 }
 const AlertPanel = lazy(() => import('./AlertPanel.jsx'));
+const BackupPanel = lazy(() => import('./BackupPanel.jsx'));
+import { previewAccountBackup, restoreAccountBackup, assertRestoreReady } from './backup-client.js';
 const PurchaseTracker = lazy(() => import('./PurchaseTracker.jsx'));
 import PriceHistoryChart from './PriceHistoryChart.jsx';
 import { describeFreshness, sourceLabel } from './market-metadata.js';
-import { applyPurchaseOperation, reconcileAndSave, loadPendingPurchaseIds, recordPendingPurchases, acknowledgePendingPurchases, applyPurchaseChanges, createAccountSyncQueue, loadAccountUserData, loadDeletedPurchaseIds, recordPurchaseDeletions, acknowledgePurchaseDeletions, DEFAULT_USER_DATA, hasPendingTargets, setPendingTargets, hasPendingProfile, setPendingProfile, fetchUserData, loadAnonymousUserData, assertAnonymousWritable, mergeUserData, migrateLegacyUserDataOnce, saveAccountUserData, saveAnonymousUserData, saveUserData } from './cloud-data.js';
+import { applyPurchaseOperation, reconcileAndSave, syncAccountOnSignIn, loadPendingPurchaseIds, recordPendingPurchases, acknowledgePendingPurchases, applyPurchaseChanges, createAccountSyncQueue, loadAccountUserData, loadDeletedPurchaseIds, recordPurchaseDeletions, acknowledgePurchaseDeletions, DEFAULT_USER_DATA, hasPendingTargets, setPendingTargets, hasPendingProfile, setPendingProfile, fetchUserData, loadAnonymousUserData, assertAnonymousWritable, mergeUserData, migrateLegacyUserDataOnce, saveAccountUserData, saveAnonymousUserData, saveUserData } from './cloud-data.js';
 import { Activity, Bell, Coins, Gauge, History, LayoutDashboard, RefreshCw, Settings, ShieldCheck, TrendingUp, X, Mail, CalendarDays, UserRound, Chrome, Building2 } from 'lucide-react';
 
 const formatINR = value => value == null ? '—' : new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format(value);
@@ -171,7 +173,7 @@ export default function App() {
 
       const deletedPurchaseIds = loadDeletedPurchaseIds(userId);
       const pendingPurchaseIds = loadPendingPurchaseIds(userId);
-      const saved = await reconcileAndSave(dataApiUrl, session.accessToken, accountLocal, { pendingTargets: hasPendingTargets(userId), pendingProfile: hasPendingProfile(userId), deletedPurchaseIds, pendingPurchaseIds });
+      const saved = await syncAccountOnSignIn(dataApiUrl, session.accessToken, accountLocal, { pendingTargets: hasPendingTargets(userId), pendingProfile: hasPendingProfile(userId), deletedPurchaseIds, pendingPurchaseIds });
       const persisted = saveAccountUserData(userId, saved);
       acknowledgePurchaseDeletions(userId, deletedPurchaseIds);
       acknowledgePendingPurchases(userId, pendingPurchaseIds);
@@ -225,6 +227,28 @@ export default function App() {
     return local;
     };
     return enqueueAccountSync(userId || 'anonymous', operation);
+  }
+  async function runBackupAction(preview) {
+    const session=authSession;
+    const id=String(session?.user?.id ?? '');
+    const guard=()=>{if(!id || !session?.accessToken || activeSessionRef.current!==session) throw new Error('Account changed. Reopen backups.');};
+    return enqueueAccountSync(id,async()=>{
+      guard();
+      if (!preview) { const result=await previewAccountBackup(dataApiUrl,session.accessToken,id);guard();return result; }
+      assertRestoreReady(id,preview.current);
+      // Persist an explicit empty pending marker before the restore, preventing stale local fallback on the next sign-in.
+      acknowledgePendingPurchases(id,[]);
+      guard();
+      try {
+        const restored=await restoreAccountBackup(dataApiUrl,session.accessToken,id,preview);
+        const normalized=saveAccountUserData(id,restored);
+        if(activeSessionRef.current===session){setUserData(normalized);setSyncError('');}
+        return normalized;
+      } catch(error) {
+        if(activeSessionRef.current===session) setSyncError('Restore not confirmed on this device. Sign out and sign in to refresh the server ledger before retrying.');
+        throw new Error(error.message+' Check the current server ledger before retrying.');
+      }
+    });
   }
   const rawTrisendBase = import.meta.env.VITE_TRISEND_API_URL || '';
   const trisendBase = rawTrisendBase.endsWith('/') ? rawTrisendBase.slice(0, -1) : rawTrisendBase;
@@ -298,7 +322,7 @@ export default function App() {
       <div className="brand"><div className="brand-mark"><Coins size={22}/></div><span>Bullion<span className="brand-accent">IQ</span></span></div>
       <div className="nav-label">WORKSPACE</div>
       <nav aria-label="Workspace navigation">{[['overview', 'Overview', LayoutDashboard], ['market', 'Market analysis', TrendingUp], ['history', 'Price history', History]].map(([id, label, Icon]) => <a key={id} href={`#${id}`} aria-label={label} aria-current={section === id ? 'location' : undefined} className={`nav-item ${section === id ? 'active' : ''}`} onClick={()=>setSection(id)}><Icon size={18} aria-hidden="true"/> {label}</a>)}</nav><button className="nav-item nav-button" onClick={()=>setPanel("purchases")}><Activity size={18}/> Purchase tracker</button>
-      <div className="sidebar-bottom"><button className="nav-item nav-button" onClick={()=>setPanel(authSession?.accessToken ? "alerts" : "auth")}><Bell size={18}/> Price alerts</button><button className="nav-item nav-button" onClick={()=>authUser ? signOut() : setPanel('auth')}><Bell size={18}/> {authUser ? 'Sign out' : 'Sign in / account'}</button><button className="nav-item nav-button" onClick={()=>setPanel('settings')}><Settings size={18}/> Settings</button><div className="secure"><ShieldCheck size={16}/><span>Private workspace<br/><small>Your buying data stays yours</small></span></div></div>
+      <div className="sidebar-bottom"><button className="nav-item nav-button" onClick={()=>setPanel(authSession?.accessToken ? "alerts" : "auth")}><Bell size={18}/> Price alerts</button><button className="nav-item nav-button" onClick={()=>authUser ? signOut() : setPanel('auth')}><Bell size={18}/> {authUser ? 'Sign out' : 'Sign in / account'}</button><button className="nav-item nav-button" onClick={()=>setPanel(authSession?.accessToken ? 'backups' : 'auth')}><ShieldCheck size={18}/> Backups</button><button className="nav-item nav-button" onClick={()=>setPanel('settings')}><Settings size={18}/> Settings</button><div className="secure"><ShieldCheck size={16}/><span>Private workspace<br/><small>Your buying data stays yours</small></span></div></div>
     </aside>
     <main className="main" id="overview" tabIndex={-1}>
       <header className="header"><div><div className="eyebrow">PERSONAL MARKET INTELLIGENCE</div><h1>Good evening.</h1><p className="subheading">Your gold and silver buying dashboard</p></div><div className="header-actions"><button className="icon-button theme-toggle" aria-label={`Switch to ${nextTheme(theme)} theme`} onClick={()=>setTheme(nextTheme(theme))}>{theme === 'dark' ? '☀' : '☾'}</button><button className="icon-button" onClick={()=>setPanel('settings')} aria-label="Open settings"><Settings size={17}/></button><button className="refresh" onClick={loadData} disabled={loading}><RefreshCw size={16}/> {loading ? 'Loading…' : 'Refresh'}</button></div></header>
@@ -319,6 +343,7 @@ export default function App() {
     {panel==='auth' && <AuthPanel initialNotice={authNotice} onClose={()=>{setPanel('');setAuthNotice('');}} onAuthenticated={loadAuthSession}/>}
     {panel==='settings' && <SettingsPanel onClose={()=>setPanel('')} userData={userData} syncError={syncError || (!dataApiUrl ? 'Cloud sync API is not configured yet. Preferences are saved locally until it is deployed.' : '')} onSave={patch=>updateUserData(patch)} onExportRecovery={()=>{if (activeSessionRef.current !== authSession) throw new Error('Account changed. Reopen settings.'); downloadCacheRecovery(authSession?.user?.id ?? null);}} onOpenRepair={authSession?.user?.id ? ()=>{if(activeSessionRef.current!==authSession) throw new Error('Account changed.');return openAccountRepair(String(authSession.user.id));} : undefined} onApplyRepair={async(snapshot, corrected)=>{const session=authSession;const id=String(session?.user?.id ?? '');return enqueueAccountSync(id,()=>{if(!id || activeSessionRef.current!==session) throw new Error('Account changed.');const next=applyAccountRepair(id,snapshot,corrected);setUserData(next);setSyncError('Local cache repaired. Sign out and sign back in to resume synchronization.');return next;});}}/>}
     <WorkspaceBoundary key={panel} onClose={()=>setPanel('')}><Suspense fallback={<div className="modal-backdrop"><section className="modal" role="dialog" aria-modal="true" aria-label="Loading workspace" tabIndex={-1}><p role="status">Loading workspace…</p><button onClick={()=>setPanel('')}>Cancel</button></section></div>}>
+    {panel==='backups' && authSession?.accessToken && <BackupPanel key={authUser?.id} configured={Boolean(dataApiUrl)} onClose={()=>setPanel('')} onPreview={()=>runBackupAction()} onRestore={runBackupAction}/>}
     {panel==='alerts' && authSession?.accessToken && <AlertPanel key={authUser?.id} apiBase={dataApiUrl} token={authSession.accessToken} onClose={()=>setPanel('')}/>}
     {panel==='purchases' && <PurchaseTracker onClose={()=>setPanel('')} userData={userData} onUserDataChange={updateUserData} syncError={syncError} isSignedIn={Boolean(authSession?.accessToken)} cloudSyncEnabled={Boolean(authSession?.accessToken && dataApiUrl)} marketReport={report}/>}
     </Suspense></WorkspaceBoundary>

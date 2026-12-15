@@ -262,6 +262,15 @@ export function acknowledgePendingPurchases(userId, ids, storage = globalThis.lo
   storage.setItem(accountStorageKey(userId) + ':pending-purchases', JSON.stringify(loadPendingPurchaseIds(userId, storage).filter(id => !ids.includes(id))));
 }
 
+// A clean sign-in must not rotate the server's previous-version backup.
+export async function syncAccountOnSignIn(apiUrl, token, local, options, fetchImpl = fetch) {
+  if (options.pendingProfile === false && options.pendingTargets === false &&
+      Array.isArray(options.pendingPurchaseIds) && options.pendingPurchaseIds.length === 0 &&
+      Array.isArray(options.deletedPurchaseIds) && options.deletedPurchaseIds.length === 0)
+    return fetchUserData(apiUrl, token, fetchImpl);
+  return reconcileAndSave(apiUrl, token, local, options, fetchImpl);
+}
+
 export async function reconcileAndSave(apiUrl, token, local, options, fetchImpl = fetch) {
   for (let attempt = 0; attempt < 3; attempt++) {
     const remote = await fetchUserData(apiUrl, token, fetchImpl);
