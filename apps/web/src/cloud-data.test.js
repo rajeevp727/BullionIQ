@@ -32,7 +32,7 @@ test('cloud requests require bearer token and send user data', async () => {
   let request;
   const fetchImpl = async (url, options) => {
     request = { url, options };
-    return { ok: true, json: async () => ({ ...DEFAULT_USER_DATA }) };
+    return { ok: true, json: async () => ({ ...DEFAULT_USER_DATA, userId:'a', revision:'r1' }) };
   };
   await fetchUserData('https://api.example/', 'token', fetchImpl);
   assert.equal(request.url, 'https://api.example/api/me/data');
@@ -148,7 +148,7 @@ test('profile cloud roundtrip sends normalized data and rejects unauthorized acc
  let stored;
  const mock=async(url,options)=>{
  if(options.method==='PUT') stored=JSON.parse(options.body);
- return {ok:true,json:async()=>stored};
+ return {ok:true,json:async()=>({...stored,userId:'a',revision:'r1'})};
  };
  await saveUserData('https://api.example','token',{...DEFAULT_USER_DATA,profile},mock);
  assert.deepEqual((await fetchUserData('https://api.example','token',mock)).profile,profile);
@@ -281,12 +281,12 @@ test('conditional save retries with fresh revision and preserves remote addition
  const b={...a,id:'b'};
  let reads=0,writes=0;
  const mock=async(url,options)=>{
-  if(options.method!=='PUT'){reads++;return new Response(JSON.stringify({...DEFAULT_USER_DATA,revision:'r'+reads,purchases:reads===1?[]:[b]}));}
+  if(options.method!=='PUT'){reads++;return new Response(JSON.stringify({...DEFAULT_USER_DATA,userId:'a',revision:'r'+reads,purchases:reads===1?[]:[b]}));}
   const body=JSON.parse(options.body);writes++;
   assert.equal(body.revision,'r'+reads);
   if(writes===1)return new Response('{}',{status:409});
   assert.deepEqual(body.purchases,[b,a]);
-  return new Response(JSON.stringify(body));
+  return new Response(JSON.stringify({...body,userId:'a',revision:'saved'}));
  };
  const result=await reconcileAndSave('https://example.test','token',{...DEFAULT_USER_DATA,purchases:[a]},{pendingPurchaseIds:['a']},mock);
  assert.equal(result.purchases.length,2);assert.equal(writes,2);
@@ -295,7 +295,7 @@ test('conditional save stops after three conflicts and does not retry unauthoriz
  const {reconcileAndSave}=await import('./cloud-data.js');
  for(const status of [409,401]){
   let writes=0;
-  const mock=async(url,options)=>options.method==='PUT'?(writes++,new Response('{}',{status})):new Response(JSON.stringify({...DEFAULT_USER_DATA,revision:'r1'}));
+  const mock=async(url,options)=>options.method==='PUT'?(writes++,new Response('{}',{status})):new Response(JSON.stringify({...DEFAULT_USER_DATA,userId:'a',revision:'r1'}));
   await assert.rejects(reconcileAndSave('https://example.test','token',DEFAULT_USER_DATA,{},mock),error=>error.status===status);
   assert.equal(writes,status===409?3:1);
  }
@@ -354,3 +354,19 @@ test('account storage isolates identical purchase IDs and profile data',async()=
  assert.equal(loadAccountUserData('a',storage).profile.name,'A');
  assert.deepEqual(loadAccountUserData('unknown',storage),DEFAULT_USER_DATA);
 });
+
+ test('rejects incomplete, cross-account, duplicate and malformed cloud ledgers',async()=>{
+ const good={...DEFAULT_USER_DATA,userId:'a',revision:'r1',purchases:[purchase('p')]};
+ for(const bad of [null,{}, {...good,userId:'b'}, {...good,revision:''}, {...good,purchases:[purchase('p'),purchase('p')]}, {...good,purchases:[{...purchase('p'),weightGrams:'1'}]}, {...good,profile:null}, {...good,targets:{gold:1}}, {...good,purchases:[{...purchase('p'),date:'2026-02-30'}]}]){
+ await assert.rejects(fetchUserData('https://api.example','token',async()=>({ok:true,json:async()=>bad}),'a'),/Invalid cloud data response/);
+ }
+ assert.equal((await fetchUserData('https://api.example','token',async()=>({ok:true,json:async()=>good}),'a')).revision,'r1');
+ });
+ test('rejects invalid successful save acknowledgements and avoids writing after malformed GET',async()=>{
+ const {reconcileAndSave}=await import('./cloud-data.js');
+ const good={...DEFAULT_USER_DATA,userId:'a',revision:'r1'};
+ let writes=0;
+ await assert.rejects(reconcileAndSave('https://api.example','token',DEFAULT_USER_DATA,{userId:'a'},async(url,opts)=>{if(opts.method==='PUT')writes++;return new Response('{}');}),/Invalid cloud data response/);
+ assert.equal(writes,0);
+ for(const bad of [{},null,{...good,userId:'b'},{...good,revision:'new'}])await assert.rejects(saveUserData('https://api.example','token',good,async()=>({ok:true,json:async()=>bad}),'a'),/Invalid cloud data response/);
+ });

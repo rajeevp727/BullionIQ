@@ -172,7 +172,31 @@ function privateApiOrigin(value) {
     throw new Error('Invalid data API origin.');
   return url.origin;
 }
-export async function fetchUserData(apiUrl, accessToken, fetchImpl = fetch) {
+// Cloud documents are authoritative: never silently repair or truncate a response.
+export function validateCloudDocument(body, expectedUserId, { saved = false } = {}) {
+  const object = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+  const invalid = () => { throw new Error('Invalid cloud data response. Local changes remain pending.'); };
+  if (!object(body) || typeof body.userId !== 'string' || !body.userId.trim() ||
+      (expectedUserId !== undefined && body.userId !== expectedUserId) ||
+      typeof body.revision !== 'string' || !body.revision.trim() || (saved && body.revision === 'new') ||
+      !object(body.profile) || !object(body.targets) || !Array.isArray(body.purchases)) invalid();
+  if (typeof body.profile.name !== 'string' || body.profile.name.length > 100 ||
+      !(body.profile.dob === null || body.profile.dob === '' || validProfileDate(body.profile.dob))) invalid();
+  for (const metal of ['gold','silver']) if (validTarget(body.targets[metal], null) === null) invalid();
+  assertPurchaseLimit(body);
+  const ids = new Set();
+  for (const p of body.purchases) {
+    if (!object(p) || !isPurchase(p) || !p.id.trim() || p.id.trim() !== p.id || p.id.length > 100 ||
+        ids.has(p.id) || !validProfileDate(p.date) || typeof p.weightGrams !== 'number' ||
+        p.weightGrams < .001 || p.weightGrams > 100000 ||
+        Math.abs(p.weightGrams*1000-Math.round(p.weightGrams*1000)) > .000001 ||
+        typeof p.totalPaid !== 'number' || p.totalPaid > 1000000000) invalid();
+    ids.add(p.id);
+  }
+  return { ...normalizeUserData(body), revision: body.revision };
+}
+
+export async function fetchUserData(apiUrl, accessToken, fetchImpl = fetch, expectedUserId) {
   if (!apiUrl || !accessToken) throw new Error('Sign in and configure the BullionIQ data API to sync.');
   const response = await fetchImpl(privateApiOrigin(apiUrl) + '/api/me/data', {
     redirect: 'error', cache: 'no-store',
@@ -180,11 +204,10 @@ export async function fetchUserData(apiUrl, accessToken, fetchImpl = fetch) {
   });
   if (!response.ok) throw new Error(response.status === 401 ? 'Your session expired. Please sign in again.' : 'Could not load your cloud data.');
   const body = await response.json();
-  assertPurchaseLimit(body);
-  return { ...normalizeUserData(body), revision: body.revision };
+  return validateCloudDocument(body, expectedUserId);
 }
 
-export async function saveUserData(apiUrl, accessToken, data, fetchImpl = fetch) {
+export async function saveUserData(apiUrl, accessToken, data, fetchImpl = fetch, expectedUserId) {
   if (!apiUrl || !accessToken) throw new Error('Sign in and configure the BullionIQ data API to sync.');
   assertPurchaseLimit(data);
   const response = await fetchImpl(privateApiOrigin(apiUrl) + '/api/me/data', {
@@ -194,12 +217,11 @@ export async function saveUserData(apiUrl, accessToken, data, fetchImpl = fetch)
   });
   const body = await response.json().catch(() => ({}));
   if (!response.ok) {
-    const error = new Error(body.message || 'Could not save your cloud data.');
+    const error = new Error(body?.message || 'Could not save your cloud data.');
     error.status = response.status;
     throw error;
   }
-  assertPurchaseLimit(body);
-  return normalizeUserData(body);
+  return validateCloudDocument(body, expectedUserId, { saved: true });
 }
 
 export function hasPendingProfile(userId, storage = globalThis.localStorage) {
@@ -280,16 +302,16 @@ export async function syncAccountOnSignIn(apiUrl, token, local, options, fetchIm
   if (options.pendingProfile === false && options.pendingTargets === false &&
       Array.isArray(options.pendingPurchaseIds) && options.pendingPurchaseIds.length === 0 &&
       Array.isArray(options.deletedPurchaseIds) && options.deletedPurchaseIds.length === 0)
-    return fetchUserData(apiUrl, token, fetchImpl);
+    return fetchUserData(apiUrl, token, fetchImpl, options.userId);
   return reconcileAndSave(apiUrl, token, local, options, fetchImpl);
 }
 
 export async function reconcileAndSave(apiUrl, token, local, options, fetchImpl = fetch) {
   for (let attempt = 0; attempt < 3; attempt++) {
-    const remote = await fetchUserData(apiUrl, token, fetchImpl);
+    const remote = await fetchUserData(apiUrl, token, fetchImpl, options.userId);
     const merged = mergeUserData(remote, local, options);
     try {
-      return await saveUserData(apiUrl, token, { ...merged, revision: remote.revision }, fetchImpl);
+      return await saveUserData(apiUrl, token, { ...merged, revision: remote.revision }, fetchImpl, options.userId);
     } catch (error) {
       if (error.status !== 409 || attempt === 2) throw error;
     }

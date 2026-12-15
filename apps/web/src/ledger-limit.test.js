@@ -17,13 +17,13 @@ test('merged ledger rejects overflow but permits deduplication and deletion at c
  assert.equal(mergeUserData(ledger(5000),ledger(1,5000),{deletedPurchaseIds:['0']}).purchases.length,5000);
 });
 test('oversized cloud reads and writes fail without truncation',async()=>{
- const fetcher=async()=>({ok:true,json:async()=>ledger(5001)});
+ const fetcher=async()=>({ok:true,json:async()=>({profile:{name:'',dob:null},targets:{gold:2,silver:200},userId:'alice',revision:'r1',...ledger(5001)})});
  await assert.rejects(fetchUserData('https://api.example.test','token',fetcher),/limit/i);
  await assert.rejects(saveUserData('https://api.example.test','token',ledger(5001),()=>{throw Error('unexpected request');}),/limit/i);
  await assert.rejects(saveUserData('https://api.example.test','token',ledger(1),fetcher),/limit/i);
 });
 test('reconciliation overflow does not issue PUT',async()=>{
  let calls=0;
- await assert.rejects(reconcileAndSave('https://api.example.test','token',ledger(1,5000),{},async(_,opts)=>{calls++;assert.notEqual(opts.method,'PUT');return {ok:true,json:async()=>({...ledger(5000),revision:'r1'})};}),/limit/i);
+ await assert.rejects(reconcileAndSave('https://api.example.test','token',ledger(1,5000),{},async(_,opts)=>{calls++;assert.notEqual(opts.method,'PUT');return {ok:true,json:async()=>({profile:{name:'',dob:null},targets:{gold:2,silver:200},userId:'alice',...ledger(5000),revision:'r1'})};}),/limit/i);
  assert.equal(calls,1);
 });

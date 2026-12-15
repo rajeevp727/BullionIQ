@@ -187,7 +187,7 @@ export default function App() {
 
       const deletedPurchaseIds = loadDeletedPurchaseIds(userId);
       const pendingPurchaseIds = loadPendingPurchaseIds(userId);
-      const saved = await syncAccountOnSignIn(dataApiUrl, session.accessToken, accountLocal, { pendingTargets: hasPendingTargets(userId), pendingProfile: hasPendingProfile(userId), deletedPurchaseIds, pendingPurchaseIds });
+      const saved = await syncAccountOnSignIn(dataApiUrl, session.accessToken, accountLocal, { userId, pendingTargets: hasPendingTargets(userId), pendingProfile: hasPendingProfile(userId), deletedPurchaseIds, pendingPurchaseIds });
       const persisted = saveAccountUserData(userId, saved);
       acknowledgePurchaseDeletions(userId, deletedPurchaseIds);
       acknowledgePendingPurchases(userId, pendingPurchaseIds);
@@ -222,7 +222,7 @@ export default function App() {
         const deletedPurchaseIds = loadDeletedPurchaseIds(userId);
         const pendingPurchaseIds = loadPendingPurchaseIds(userId);
 
-        const saved = await reconcileAndSave(dataApiUrl, authSession.accessToken, local, { pendingTargets: hasPendingTargets(userId), pendingProfile: hasPendingProfile(userId), deletedPurchaseIds, pendingPurchaseIds });
+        const saved = await reconcileAndSave(dataApiUrl, authSession.accessToken, local, { userId, pendingTargets: hasPendingTargets(userId), pendingProfile: hasPendingProfile(userId), deletedPurchaseIds, pendingPurchaseIds });
         const normalized = saveAccountUserData(userId, saved);
         acknowledgePurchaseDeletions(userId, deletedPurchaseIds);
         acknowledgePendingPurchases(userId, pendingPurchaseIds);

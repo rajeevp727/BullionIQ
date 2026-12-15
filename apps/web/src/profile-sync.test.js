@@ -32,12 +32,12 @@ test('legacy migration marks nonempty profile only for owning account', () => {
 test('reconciliation preserves deliberate profile clearing across revision retry', async () => {
   let reads=0, writes=0;
   const fetcher=async (_,options)=>{
-    if(options.method !== 'PUT') return {ok:true,json:async()=>({...profile('Remote'),revision:'r'+(++reads)})};
+    if(options.method !== 'PUT') return {ok:true,json:async()=>({...profile('Remote'),userId:'alice',revision:'r'+(++reads)})};
     const body=JSON.parse(options.body);
     assert.deepEqual(body.profile,{name:'',dob:''});
     assert.equal(body.revision,'r'+reads);
     if(++writes===1) return {ok:false,status:409,json:async()=>({message:'Conflict'})};
-    return {ok:true,json:async()=>body};
+    return {ok:true,json:async()=>({...body,userId:'alice',revision:'saved'})};
   };
   const saved=await reconcileAndSave('https://api.example.test','token',profile(''),{pendingProfile:true},fetcher);
   assert.equal(writes,2);
