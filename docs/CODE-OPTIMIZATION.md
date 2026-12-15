@@ -14,3 +14,8 @@ OPT-02: market history traversal and collector atomicity; verify numerical equiv
 OPT-03: account synchronization failure recovery, uncertain restores and pending markers; preserve existing data.
 OPT-04: dependency reproducibility, build size and performance budget, documentation and final regression.
 No claimed speedup percentage before measurement. Browser runtime profiling waived/not measured; live load testing and actual hosting cost remain unverified.
+
+15 Dec 2026: OPT-01 PR #76 merged as 5752b6a001c71a071b335f06f005738fcb3e22fa; CI 49467475253, 49467475462, 49467475357, 49467475421 passed.
+
+## OPT-02 — Market aggregation and storage (Feature56)
+Calculate the 7/30/90-observation and calendar-month averages in one traversal, preserving ascending summation order, high/low and existing signal thresholds. Use same-directory atomic replacement for market files and skip byte-identical writes. Serialize observation imports within the worker process, retaining existing validation and ordering. Two regression groups cover exact reference aggregate equivalence across calendar boundaries, concurrent imports, retry after rejection, unchanged file identity and temporary-file cleanup. CI pending. Cross-process writer coordination and transactional publication of the observation/report pair are not provided; no measured latency gain claimed.

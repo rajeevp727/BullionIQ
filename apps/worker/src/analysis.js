@@ -1,4 +1,4 @@
-const mean = values => values.length ? values.reduce((a, b) => a + b, 0) / values.length : null;
+const mean = (sum,count) => count ? sum / count : null;
 const pct = (current, reference) => reference ? ((current - reference) / reference) * 100 : null;
 
 export function analyseMetal(metal, observations, asOfDate) {
@@ -9,27 +9,30 @@ export function analyseMetal(metal, observations, asOfDate) {
   if (!latest) return { metal, signal: 'WAIT', status: 'NO_DATA', reasons: ['No verified price observation is available.'] };
 
   const prior = rows.at(-2);
-  const last7 = rows.slice(-7).map(x => x.priceInrPerGram);
-  const last30 = rows.slice(-30).map(x => x.priceInrPerGram);
-  const last90 = rows.slice(-90).map(x => x.priceInrPerGram);
-  const currentMonth = rows.filter(x => x.date.slice(0, 7) === asOfDate.slice(0, 7)).map(x => x.priceInrPerGram);
   const previousMonthKey = (() => { const d = new Date(`${asOfDate}T00:00:00Z`); d.setUTCDate(1); d.setUTCDate(0); return d.toISOString().slice(0, 7); })();
-  const previousMonth = rows.filter(x => x.date.slice(0, 7) === previousMonthKey).map(x => x.priceInrPerGram);
+  const currentMonthKey = asOfDate.slice(0,7);
+  const count7=Math.min(rows.length,7), count30=Math.min(rows.length,30), count90=Math.min(rows.length,90);
+  let sum7=0,sum30=0,sum90=0,monthSum=0,monthCount=0,previousSum=0,previousCount=0;
+  let windowLow30=Infinity,windowHigh30=-Infinity;
+  // Ascending accumulation preserves the original floating-point summation order.
+  for(let i=0;i<rows.length;i++){
+    const row=rows[i],price=row.priceInrPerGram,month=row.date.slice(0,7),remaining=rows.length-i;
+    if(remaining<=90)sum90+=price;
+    if(remaining<=30){sum30+=price;windowLow30=Math.min(windowLow30,price);windowHigh30=Math.max(windowHigh30,price);}
+    if(remaining<=7)sum7+=price;
+    if(month===currentMonthKey){monthSum+=price;monthCount++;}
+    else if(month===previousMonthKey){previousSum+=price;previousCount++;}
+  }
   const ageDays = Math.floor((Date.parse(`${asOfDate}T00:00:00Z`) - Date.parse(`${latest.date}T00:00:00Z`)) / 86400000);
   const stale = ageDays > 4;
-  const average7 = mean(last7);
-  const average30 = mean(last30);
-  const average90 = mean(last90);
-  const monthAverage = mean(currentMonth);
-  const previousMonthAverage = mean(previousMonth);
-  const windowLow30 = last30.length ? Math.min(...last30) : null;
-  const windowHigh30 = last30.length ? Math.max(...last30) : null;
+  const average7=mean(sum7,count7),average30=mean(sum30,count30),average90=mean(sum90,count90);
+  const monthAverage=mean(monthSum,monthCount),previousMonthAverage=mean(previousSum,previousCount);
   const drawdownFrom30dHigh = windowHigh30 ? pct(latest.priceInrPerGram, windowHigh30) : null;
   const reasons = [];
   let score = 0;
 
   if (stale) reasons.push(`Latest provider observation is ${ageDays} days old; signal suppressed.`);
-  if (last30.length < 10) reasons.push('Fewer than 10 observations are available; more history is needed.');
+  if (count30 < 10) reasons.push('Fewer than 10 observations are available; more history is needed.');
   if (prior) {
     const dayMove = pct(latest.priceInrPerGram, prior.priceInrPerGram);
     if (dayMove <= -1) { score += 1; reasons.push(`Down ${Math.abs(dayMove).toFixed(2)}% versus the previous observation.`); }
@@ -43,7 +46,7 @@ export function analyseMetal(metal, observations, asOfDate) {
   if (previousMonthAverage && monthAverage && monthAverage > previousMonthAverage * 1.03) reasons.push('Month-to-date average is more than 3% above the previous calendar-month average.');
   if (!reasons.length) reasons.push('No meaningful discount condition has been detected.');
 
-  const enoughHistory = last30.length >= 10 && average30 !== null;
+  const enoughHistory = count30 >= 10 && average30 !== null;
   const signal = !stale && enoughHistory && score >= 2 ? 'BUY' : 'WAIT';
   return {
     metal, signal, status: stale ? 'STALE_DATA' : enoughHistory ? 'OK' : 'INSUFFICIENT_HISTORY',
