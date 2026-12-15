@@ -317,3 +317,8 @@ Authenticated Backups workspace loads current and previous server ledger, displa
 
 ### Feature 51 — Alert lifecycle verification
 Pending events are rechecked against current opt-in preferences and thresholds. Disabled or no-longer-eligible notifications become cancelled; price events older than four days and monthly reminders outside their calendar month expire. Terminal states cannot transition to simulated, and deduplication survives worker restart. Six new test groups exercise configured preference files, two-account isolation, opt-out, expiry boundaries, invalid account configuration, storage failure and retry, and terminal transition safety. Real email delivery remains disabled. CI pending; single-worker operation required; concurrent preference changes during a run and live scheduled execution are not certified. Browser testing deferred.
+
+15 Dec 2026: Feature51 PR #72 squash-merged as 6d42556b932cb489ffa82bef97af01ec44b553aa; CI workflows 49465206264, 49465206189, 49465206123 passed.
+
+### Feature 52 — Configuration and deployment safety
+Validate private JSON root before API storage initialization: reject relative paths, application/repository/web-root overlap, normalized traversal and existing directory symlinks/reparse points. Validate optional Cosmos origin. Three test groups cover directory boundaries, worktree markers, prefix handling and symbolic links. Reconcile README and frontend environment template, document JSON-first deployment, readiness, real TriSend, private worker configuration, 08:00 IST and cost acceptance. CI pending; OS permissions, runtime mount changes, actual durable hosting and billing require operator verification. Browser testing remains deferred.

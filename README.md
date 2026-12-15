@@ -9,7 +9,7 @@ Personal gold and silver buying intelligence for India.
 - IBJA benchmark rate history provider via India API.
 - Independent 24K/999 gold and 999 silver analysis.
 - Idempotent observation storage in `data/observations.json`.
-- Daily GitHub Actions workflow at 09:00 IST, plus manual dispatch.
+- Daily GitHub Actions workflow at 08:00 IST, plus manual dispatch.
 - Automated tests for missing, stale and insufficient-history safeguards.
 - Email OTP and Google/Microsoft sign-in call TriSend directly from the browser over HTTPS; no BullionIQ .NET BFF is required.
 
@@ -25,7 +25,7 @@ TriSend must allow the exact BullionIQ frontend origin in `Cors:AllowedOrigins`,
 
 The browser calls `POST /auth/email-otp/request`, `POST /auth/email-otp/verify`, `POST /auth/exchange`, `GET /auth/me`, `POST /auth/refresh` and `POST /auth/logout` directly. Google and Microsoft use TriSend's authorization-code + PKCE routes; BullionIQ exchanges the returned one-time auth code directly with TriSend. Access and refresh tokens are held in React memory only, never localStorage/sessionStorage. Reloading the page ends the local session and requires another sign-in. This is less secure than a BFF with HttpOnly cookies; use only over HTTPS and protect the frontend against XSS. The TriSend API must enforce exact CORS origins and rate limits.
 
-See [CTO decisions and deployment checklist](docs/CTO-DECISIONS.md) for OAuth registration, browser security headers, the zero-billing data policy, and production readiness requirements.\n\n## Market-data basis
+See [JSON-first deployment guide](docs/JSON-DEPLOYMENT.md) and [CTO decisions and deployment checklist](docs/CTO-DECISIONS.md) for OAuth registration, browser security headers, the zero-billing data policy, and production readiness requirements.\n\n## Market-data basis
 
 The collector uses the India API bullion history endpoint, whose published source is IBJA. Gold 999 is quoted per 10 grams and silver 999 per kilogram; the worker normalises both to INR per gram. These benchmark rates exclude GST and making charges.
 
@@ -50,7 +50,7 @@ Set `ANALYSIS_START_DATE=2026-10-02` to choose the first day to import. Default 
 
 ## Data persistence and cost
 
-The market collector persists observations in the repository JSON store and commits through GitHub Actions. User data persistence is implemented in the .NET 10 API with server-side Cosmos credentials and per-user partitioning. This is not a live cloud sync until the API is deployed, an existing Cosmos database/container is provisioned, TriSend is reachable, and the frontend API URL is configured. Do not put a Cosmos DB account key in browser code. Azure Cosmos DB free tier may cover limited provisioned throughput and storage when eligible, but it is not a blanket guarantee of zero billing; serverless consumption can incur charges. No cloud resources are provisioned by this repository.
+The market collector persists observations in the repository JSON store and commits through GitHub Actions. User data persistence is implemented in the .NET 10 API with a private JSON adapter and optional server-side Cosmos credentials and per-user partitioning. This is not a live cloud sync until the API is deployed, durable JSON storage (or Cosmos) is configured, TriSend is reachable, and the frontend API URL is configured. Do not put a Cosmos DB account key in browser code. Azure Cosmos DB free tier may cover limited provisioned throughput and storage when eligible, but it is not a blanket guarantee of zero billing; serverless consumption can incur charges. No cloud resources are provisioned by this repository.
 
 ## Signal policy
 
@@ -60,13 +60,13 @@ These are transparent heuristic signals, not guaranteed predictions or personali
 
 ## User data persistence
 
-The authenticated data API is in `apps/api` (.NET 10). It validates each bearer token by calling TriSend `GET /auth/me`, derives the user ID from that response, and reads/writes one user-partitioned Cosmos DB document containing profile preferences, monthly gold/silver targets and purchase records. The React client migrates the existing browser purchase ledger into the account on first successful sign-in and retains a local backup. Cosmos credentials are server-only. See [Cosmos setup](docs/COSMOS-SETUP.md).
+The authenticated data API is in `apps/api` (.NET 10). It validates each bearer token by calling TriSend `GET /auth/me`, derives the user ID from that response, and reads/writes one private JSON or user-partitioned Cosmos DB document containing profile preferences, monthly gold/silver targets and purchase records. The React client migrates the existing browser purchase ledger into the account on first successful sign-in and retains a local backup. Cosmos credentials are server-only. See [Cosmos setup](docs/COSMOS-SETUP.md).
 
-The code is not a live cloud sync until the API is deployed, Cosmos DB resources are provisioned, TriSend is reachable, and `VITE_BULLIONIQ_DATA_API_URL` is configured. No Azure resource is provisioned by the repository change.
+The code is not a live cloud sync until the API is deployed, durable JSON storage (or Cosmos) is configured, TriSend is reachable, and `VITE_BULLIONIQ_DATA_API_URL` is configured. No Azure resource is provisioned by the repository change.
 
 ## Not yet enabled
 
 - Official IBJA commercial API credentials.
-- Retail/jeweller quote capture, GST and making-charge comparison.
+- Live retail/jeweller quote feeds (manual invoice entry, GST and making-charge calculations are implemented).
 - Email notifications (no email is sent by this implementation).
 - Production deployment and live end-to-end cloud sync verification.
