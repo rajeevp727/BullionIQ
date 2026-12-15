@@ -24,3 +24,8 @@ Calculate the 7/30/90-observation and calendar-month averages in one traversal, 
 
 ## OPT-03 — Synchronization recovery (Feature57)
 Journal account edits and pending markers before applying them; interrupted writes require sign-in recovery before further edits. Mark uncertain backup restore before network PUT, block edits/retries and recover by validated server GET on sign-in. Include recovery markers in private export. Three regression groups exercise interrupted writes, quota rejection and restore edit guard. CI pending. Journal temporarily duplicates ledger storage, cross-tab coordination remains unsupported, legacy migration and post-sync acknowledgments are not journaled by this change. No browser acceptance claimed.
+
+15 Dec 2026: OPT-03 PR #78 merged as e0c6a44230abd78ba8c7666b98dc69bc94ea37a3; CI 49468361736, 49468361644, 49468361717, 49468361758 passed. 309 tests passed (60 worker, 137 frontend, 112 API), no failures. Build 1.58 s; initial JS 64.70 kB gzip versus baseline 64.06 kB, a small increase from recovery safeguards. No runtime speed improvement inferred from CI build timings.
+
+## OPT-04 — Build performance guard (Feature58)
+Add automated gzip asset size budget to existing production build: 72 KiB direct HTML JS entry/preloads, 90 KiB total JS, 6 KiB CSS. Tests exercise exact boundary, missing metrics, oversized assets and entry versus lazy assets. Fresh CI pending. Dependency audit remains enabled; committed npm lockfile still absent, reproducible dependency resolution not certified. Browser timing, actual load/latency and cloud billing remain unmeasured. Budget is a size guard, not a runtime benchmark.
