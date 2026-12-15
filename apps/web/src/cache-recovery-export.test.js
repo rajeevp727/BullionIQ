@@ -37,3 +37,9 @@ test('missing and denied storage fail without fabricating exports',()=>{
   assert.throws(()=>buildCacheRecoveryExport('a',null),/unavailable/);
   assert.throws(()=>buildCacheRecoveryExport('a',{getItem:()=>{throw new Error('denied')}}),/denied/);
 });
+
+test('retained repair original is exported only for the affected account',()=>{
+  const s=storage([[account('a')+':repair-original','damaged original'],[account('b'),'other']]);
+  assert.deepEqual(buildCacheRecoveryExport('a',s).entries,[{label:'repair-original',raw:'damaged original'}]);
+  assert.deepEqual(buildCacheRecoveryExport('b',s).entries,[{label:'account-ledger',raw:'other'}]);
+});
