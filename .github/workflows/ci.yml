@@ -21,7 +21,11 @@ jobs:
       - run: npm test
       - run: npm run build
       - name: Measure synthetic application hot paths
-        run: node scripts/benchmark.mjs > benchmark-results.json
+        run: |
+          set -o pipefail
+          node scripts/benchmark.mjs | tee benchmark-results.json
+          echo '### Synthetic runtime benchmark (milliseconds)' >> "$GITHUB_STEP_SUMMARY"
+          node --input-type=module -e 'import fs from "node:fs"; const report=JSON.parse(fs.readFileSync("benchmark-results.json","utf8")); console.log("| Operation | Median | p95 | Mean |\\n|---|---:|---:|---:|"); for(const r of report.results) console.log(`| ${r.name} | ${r.medianMs.toFixed(4)} | ${r.p95Ms.toFixed(4)} | ${r.meanMs.toFixed(4)} |`);' >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
           name: bullioniq-benchmark
