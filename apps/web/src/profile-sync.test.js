@@ -5,7 +5,7 @@ import { mergeUserData, hasPendingProfile, setPendingProfile, migrateLegacyUserD
 const profile = (name, dob = '') => ({ profile: { name, dob }, targets: { gold: 2, silver: 200 }, purchases: [] });
 function storage() {
   const map = new Map();
-  return { getItem: k => map.get(k) ?? null, setItem: (k,v) => map.set(k,String(v)) };
+  return { getItem: k => map.get(k) ?? null, setItem: (k,v) => map.set(k,String(v)), removeItem: k => map.delete(k) };
 }
 test('explicit profile edit can clear both name and date of birth', () => {
   assert.deepEqual(mergeUserData(profile('Remote','2000-01-01'), profile(''), { pendingProfile: true }).profile, { name:'', dob:'' });
