@@ -177,6 +177,25 @@ public sealed class JsonUserDataStoreTests : IDisposable
         Assert.Equal(Revision(other), Revision((await store.ReadAsync("b"))!));
     }
 
+    [Fact]
+    public async Task Parallel_accounts_preserve_revisions_and_private_backups()
+    {
+        var store = new JsonUserDataStore(directory);
+        var ids = Enumerable.Range(0, 80).Select(i => "account-" + i).ToArray();
+        var initial = await Task.WhenAll(ids.Select(id => store.SaveAsync(id, Payload(id), "new")));
+        await Task.WhenAll(ids.Select((id, i) => store.SaveAsync(id, Payload(id + "-updated"), Revision(initial[i]))));
+        await Task.WhenAll(ids.Select(async (id, i) =>
+        {
+            var current = (await store.ReadAsync(id))!;
+            var backup = (await store.PreviewBackupAsync(id))!;
+            Assert.Equal(id, current["userId"]!.GetValue<string>());
+            Assert.Equal(id + "-updated", current["profile"]!["name"]!.GetValue<string>());
+            Assert.Equal(Revision(initial[i]), Revision(backup));
+            Assert.Equal(id, backup["profile"]!["name"]!.GetValue<string>());
+        }));
+        Assert.Empty(Directory.GetFiles(directory, "*.tmp"));
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(directory)) Directory.Delete(directory, true);
