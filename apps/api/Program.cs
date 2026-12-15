@@ -6,7 +6,7 @@ using BullionIQ.Api;
 var builder = WebApplication.CreateBuilder(args);
 // Return a normal 400 for invalid request bodies in every environment.
 builder.Services.Configure<Microsoft.AspNetCore.Routing.RouteHandlerOptions>(options => options.ThrowOnBadRequest = false);
-builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 1_048_576);
+builder.WebHost.ConfigureKestrel(options => { options.Limits.MaxRequestBodySize = 1_048_576; options.AddServerHeader = false; });
 var trisendBase = (builder.Configuration["TriSend:BaseUrl"] ?? "").TrimEnd('/');
 var provider = builder.Configuration["Storage:Provider"] ?? "Cosmos";
 if (provider is not ("Json" or "Cosmos")) throw new InvalidOperationException("Storage:Provider must be Json or Cosmos.");
@@ -43,10 +43,11 @@ app.UseHttpsRedirection();
 app.Use(async (context, next) =>
 {
     // Also protect responses generated before endpoint binding, including malformed JSON.
-    if (context.Request.Path.StartsWithSegments("/api/me"))
+    if (context.Request.Path.StartsWithSegments("/api") || context.Request.Path.StartsWithSegments("/health"))
         context.Response.Headers["Cache-Control"] = "no-store";
     context.Response.Headers["X-Content-Type-Options"] = "nosniff";
     context.Response.Headers["Referrer-Policy"] = "no-referrer";
+    context.Response.Headers["X-Frame-Options"] = "DENY";
     context.Response.Headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()";
     context.Response.Headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'";
     if (context.Request.IsHttps)

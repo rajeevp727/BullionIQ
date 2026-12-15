@@ -336,3 +336,8 @@ Feature53 first dependency audit 49466040005: NuGet job passed; npm ci failed be
 
 ### Feature54 — Functional MVP acceptance
 See [MVP acceptance](MVP-ACCEPTANCE.md) for current scope, baseline evidence, demo and connector checklist. Historical inventory statuses above are retained as baseline, not current results. Final CI and merge pending; browser waived, live production acceptance not certified.
+
+
+### Feature 67 — Production security/configuration review (15 Dec 2026)
+F66 PR #90 merged 7e9f1b4fcef789b4b0ae4eb80874f90e42a2d2b3; PR CI 49477784493, 49477784527, 49477784633, 49477784586 passed. Browser execution deferred; older tabs not coordinated.
+F67 extends API no-store to all API and health paths, adds explicit frame denial and disables Kestrel server header. Six HTTP test cases cover success/error headers and exact-origin CORS preflight, including deceptive suffix and null origin. CI pending. Kestrel/proxy wire headers, frontend hosting CSP, TLS, rate limits and deployed configuration require live acceptance; no SAST/DAST claimed. F79 SAST, F80 DAST, F81 final certification remain mandatory.

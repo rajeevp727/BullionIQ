@@ -108,6 +108,38 @@ public sealed class UserDataHttpTests
         }
     }
 
+    [Theory]
+    [InlineData("/health", HttpStatusCode.OK)]
+    [InlineData("/api/me/data", HttpStatusCode.Unauthorized)]
+    [InlineData("/api/unknown", HttpStatusCode.NotFound)]
+    public Task Security_headers_cover_success_and_error_responses(string path, HttpStatusCode status) => Run(async (client, _) =>
+    {
+        using var response = await client.GetAsync(path);
+        Assert.Equal(status, response.StatusCode);
+        Assert.True(response.Headers.CacheControl?.NoStore == true);
+        Assert.Equal("DENY", Assert.Single(response.Headers.GetValues("X-Frame-Options")));
+        Assert.Equal("nosniff", Assert.Single(response.Headers.GetValues("X-Content-Type-Options")));
+        Assert.Equal("no-referrer", Assert.Single(response.Headers.GetValues("Referrer-Policy")));
+        Assert.Contains("frame-ancestors 'none'", Assert.Single(response.Headers.GetValues("Content-Security-Policy")));
+        Assert.Contains("max-age=31536000", Assert.Single(response.Headers.GetValues("Strict-Transport-Security")));
+    });
+
+    [Theory]
+    [InlineData("https://app.example.test", true)]
+    [InlineData("https://app.example.test.evil.test", false)]
+    [InlineData("null", false)]
+    public Task Cors_preflight_only_allows_configured_origin(string origin, bool allowed) => Run(async (client, _) =>
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Options, Data);
+        request.Headers.TryAddWithoutValidation("Origin", origin);
+        request.Headers.Add("Access-Control-Request-Method", "PUT");
+        request.Headers.Add("Access-Control-Request-Headers", "authorization,content-type");
+        using var response = await client.SendAsync(request);
+        Assert.Equal(allowed, response.Headers.TryGetValues("Access-Control-Allow-Origin", out var values));
+        if (allowed) Assert.Equal(origin, Assert.Single(values!));
+        Assert.False(response.Headers.Contains("Access-Control-Allow-Credentials"));
+    });
+
     [Fact]
     public Task Private_routes_reject_unauthenticated_requests_and_do_not_cache_errors() => Run(async (client, _) =>
     {
