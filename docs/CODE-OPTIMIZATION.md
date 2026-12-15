@@ -40,3 +40,8 @@ PR #80 merged; generated lockfile artifact 16847205321 imported on this branch. 
 
 ## Full workflow consistency (Feature61)
 Feature60 PR #81 merged as f77867c5499db14f96186f12307438245d555d82 after CI runs 49470562192, 49470562202, 49470562270, 49470562181 passed. Read-only discovery run 49470836399 identified auth-integration.yml and daily-bullion.yml; all three remaining npm install steps now use npm ci. Temporary discovery workflow removed. PR regression CI pending; scheduled live collection is not exercised by PR checks. No changes to 08:00 IST collection or hosting configuration.
+
+15 Dec 2026: Feature61 PR #82 merged as 6b4d57760eba4602152fde1e9e145d4f1be8f5cd; CI 49470970741, 49470970847, 49470971126, 49470970855 passed. All identified workflow install steps now use npm ci.
+
+## Runtime microbenchmarks (Feature62)
+Run npm run benchmark on Node 22 with synthetic 5000-record purchase ledger and 7300 market observations. Warm up each operation, record 100 samples, report median/p95/mean; use batches for fast pagination. Validate outputs and compare optimized merge with a simplified array-membership reference (not the exact historical implementation). Core CI publishes JSON artifact. No timing threshold on shared CI runners; not a browser, network, live API or production load benchmark. CI pending.
