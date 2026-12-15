@@ -281,3 +281,10 @@ Reject oversized local/account saves, cloud reads and writes, and merged ledgers
 
 ### Feature 45 — Non-destructive cache recovery
 Reject unreadable, malformed and oversized caches without overwriting original bytes; block unsafe synchronization, show startup errors, and persist reconciled ledger before acknowledging pending changes. Added automated missing-cache, malformed-cache, legacy migration and 5000/5001 account isolation tests. CI pending. Recovery is fail-closed; manual repair/export workflow is not yet implemented. Browser testing deferred, not passed; live acceptance and cost separate.
+
+15 Dec 2026: Feature45 PR #66 squash-merged as 1c6457e9e8c21cee9addbddc86bdea3ed859ddbc; workflows 49415351546, 49415351568, 49415351565 passed.
+
+### Feature 46 — Private cache recovery export
+Settings provides an explicit local JSON download of exact cached bytes and pending markers for the active validated account, or unclaimed legacy data before migration. Migrated/reserved legacy bytes are restricted to their owner; conflicting markers fail closed. No writes, automatic reset, network request or token export. Five automated test groups cover malformed bytes, missing/denied storage, account isolation, conflicting ownership and legacy migration. CI pending; browser download behavior deferred by owner.
+
+Recovery procedure: sign in to the affected account, open Settings, and choose Export private recovery file. For unclaimed legacy data, export before sign-in. Keep the JSON private (it may contain purchases and personal details). Retain the original file unmodified and use a separate copy for manual inspection. Do not clear browser storage or overwrite the ledger merely because an export was created. An in-app validated repair/import and automatic resynchronization workflow is not implemented by this feature; unresolved records remain fail-closed. No production acceptance or cost claims.
