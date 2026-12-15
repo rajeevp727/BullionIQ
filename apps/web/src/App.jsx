@@ -134,8 +134,12 @@ export default function App() {
   const [authUser, setAuthUser] = useState(null);
   const [authSession, setAuthSession] = useState(null);
   const [authNotice, setAuthNotice] = useState('');
-  const [userData, setUserData] = useState(() => loadLocalUserData());
-  const [syncError, setSyncError] = useState('');
+  const [initialCache] = useState(() => {
+    try { return { data: loadLocalUserData(), error: '' }; }
+    catch (error) { return { data: DEFAULT_USER_DATA, error: error.message }; }
+  });
+  const [userData, setUserData] = useState(initialCache.data);
+  const [syncError, setSyncError] = useState(initialCache.error);
   const activeSessionRef = useRef(null);
   const authAttemptRef = useRef(0);
   const dataApiUrl = (import.meta.env.VITE_BULLIONIQ_DATA_API_URL || '').replace(/\/$/, '');
@@ -161,9 +165,10 @@ export default function App() {
       const deletedPurchaseIds = loadDeletedPurchaseIds(userId);
       const pendingPurchaseIds = loadPendingPurchaseIds(userId);
       const saved = await reconcileAndSave(dataApiUrl, session.accessToken, accountLocal, { pendingTargets: hasPendingTargets(userId), pendingProfile: hasPendingProfile(userId), deletedPurchaseIds, pendingPurchaseIds });
+      const persisted = saveAccountUserData(userId, saved);
       acknowledgePurchaseDeletions(userId, deletedPurchaseIds);
       acknowledgePendingPurchases(userId, pendingPurchaseIds);
-      publishData(saveAccountUserData(userId, saved)); setPendingTargets(userId, false); setPendingProfile(userId, false); publishError('');
+      publishData(persisted); setPendingTargets(userId, false); setPendingProfile(userId, false); publishError('');
     } catch (error) { publishError(error.message + ' This account\'s local records are preserved on this device.'); }
     });
   }
@@ -175,7 +180,9 @@ export default function App() {
     const publishError = error => { if (activeSessionRef.current === session) setSyncError(error); };
     const operation = async () => {
     if (activeSessionRef.current !== session) throw new Error('Account changed. Please reopen settings or purchases.');
-    const current = userId ? loadAccountUserData(userId) : loadLocalUserData();
+    let current;
+    try { current = userId ? loadAccountUserData(userId) : loadLocalUserData(); }
+    catch (error) { publishError(error.message); throw error; }
     if (patch.purchaseOperation) {
       const { purchaseOperation, ...rest } = patch;
       patch = { ...rest, purchases: applyPurchaseOperation(current.purchases, purchaseOperation) };
@@ -197,9 +204,10 @@ export default function App() {
         const pendingPurchaseIds = loadPendingPurchaseIds(userId);
 
         const saved = await reconcileAndSave(dataApiUrl, authSession.accessToken, local, { pendingTargets: hasPendingTargets(userId), pendingProfile: hasPendingProfile(userId), deletedPurchaseIds, pendingPurchaseIds });
+        const normalized = saveAccountUserData(userId, saved);
         acknowledgePurchaseDeletions(userId, deletedPurchaseIds);
-      acknowledgePendingPurchases(userId, pendingPurchaseIds);
-        const normalized = saveAccountUserData(userId, saved); publishData(normalized); setPendingTargets(userId, false); setPendingProfile(userId, false); publishError('');
+        acknowledgePendingPurchases(userId, pendingPurchaseIds);
+        publishData(normalized); setPendingTargets(userId, false); setPendingProfile(userId, false); publishError('');
       } catch (error) {
         publishError(error.message + ' This account\'s local records are preserved on this device.');
         throw error;
