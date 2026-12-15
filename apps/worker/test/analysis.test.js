@@ -260,3 +260,22 @@ test('analysis preserves per-metal source, source URL and retrieval timestamp', 
   assert.equal(result.retrievedAt, '2026-11-10T08:00:00.000Z');
   assert.equal(result.asOf, rows.at(-1).date);
 });
+
+test('optimized averages match reference array calculations across month and year boundaries',()=>{
+  const history=Array.from({length:400},(_,i)=>({id:String(i),metal:i%2?'gold':'silver',date:new Date(Date.UTC(2026,0,1+i)).toISOString().slice(0,10),priceInrPerGram:100+Math.sin(i)*10+i/100}));
+  const shuffled=[...history].reverse();
+  for(const day of ['2026-01-01','2026-02-01','2026-12-31','2027-01-01','2027-02-04'])for(const metal of ['gold','silver']){
+    const rows=history.filter(x=>x.metal===metal&&x.date<=day);
+    const actual=analyseMetal(metal,shuffled,day);
+    if(!rows.length){assert.equal(actual.status,'NO_DATA');continue;}
+    const mean=rows=>rows.length?rows.reduce((s,x)=>s+x.priceInrPerGram,0)/rows.length:null;
+    const prev=new Date(day+'T00:00:00Z');prev.setUTCDate(0);
+    assert.equal(actual.average7d,mean(rows.slice(-7)));
+    assert.equal(actual.average30d,mean(rows.slice(-30)));
+    assert.equal(actual.average90d,mean(rows.slice(-90)));
+    assert.equal(actual.currentMonthAverage,mean(rows.filter(x=>x.date.startsWith(day.slice(0,7)))));
+    assert.equal(actual.previousMonthAverage,mean(rows.filter(x=>x.date.startsWith(prev.toISOString().slice(0,7)))));
+    assert.equal(actual.low30d,Math.min(...rows.slice(-30).map(x=>x.priceInrPerGram)));
+    assert.equal(actual.high30d,Math.max(...rows.slice(-30).map(x=>x.priceInrPerGram)));
+  }
+});
