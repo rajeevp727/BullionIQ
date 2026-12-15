@@ -34,3 +34,6 @@ Add automated gzip asset size budget to existing production build: 72 KiB direct
 
 ## OPT-05 — Dependency reproducibility follow-up (Feature59)
 Generate npm lockfile from actual registry resolution on CI, run audit and clean npm ci against it, retain lockfile artifact for review and committing in a subsequent change. This first step does not yet pin dependencies in Git. Do not claim reproducible builds until the reviewed lockfile is committed and all build/install workflows use it.
+
+## Dependency pinning follow-up (Feature60)
+PR #80 merged; generated lockfile artifact 16847205321 imported on this branch. Lockfile v3 has 122 entries; registry URLs and integrity metadata checked. Core CI and dependency audit now use npm ci. Frontend and daily market workflow logs still show npm install; their configuration paths could not be retrieved through available repository search. This PR pins dependencies and verifies core build, not full pipeline standardization. Remaining workflows require follow-up. Temporary import workflow removed before PR.
