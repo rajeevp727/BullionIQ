@@ -271,11 +271,17 @@ export function acknowledgePurchaseDeletions(userId, acknowledged, storage = glo
   storage.setItem(accountStorageKey(userId) + ':deleted-purchases', JSON.stringify(ids));
 }
 
-export function createAccountSyncQueue() {
+export function createAccountSyncQueue({ locks = null, requireCrossTab = false } = {}) {
   const tails = new Map();
   return function enqueue(userId, operation) {
     const previous = tails.get(userId) || Promise.resolve();
-    const result = previous.catch(() => {}).then(operation);
+    const result = previous.catch(() => {}).then(() => {
+      // One origin-wide lock also protects shared legacy ownership across accounts.
+      if (locks && typeof locks.request === 'function')
+        return locks.request('bullioniq:private-ledger:v1', { mode:'exclusive' }, operation);
+      if (requireCrossTab) throw new Error('Safe ledger coordination is unavailable in this browser. Use a supported secure browser.');
+      return operation();
+    });
     const tail = result.catch(() => {});
     tails.set(userId, tail);
     tail.then(() => { if (tails.get(userId) === tail) tails.delete(userId); });
