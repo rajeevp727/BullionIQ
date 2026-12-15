@@ -2,9 +2,9 @@
 
 **Repository:** `rajeevp727/BullionIQ`  
 **Product:** Personal gold and silver buying intelligence for India  
-**Current stack (repository baseline):** React + Vite, JavaScript market-data worker, .NET 10 data API, TriSend authentication, Azure Cosmos DB  
+**Current stack (repository baseline):** React + Vite, JavaScript market-data worker, .NET 10 data API, TriSend authentication, JSON persistence with optional Azure Cosmos DB  
 **Budget objective:** ₹0/month. This is a target, not a verified billing guarantee.  
-**Last updated:** 12 December 2026
+**Last updated:** 15 December 2026
 
 ## 1. Working agreement
 
@@ -331,3 +331,8 @@ Corrected malformed legacy ownership markers (empty/whitespace must not authoriz
 Feature53 audit extension: add read-only PR dependency audit workflow for npm and NuGet (including transitive dependencies); high/critical findings block acceptance, audit-source failures must not be treated as clean. Fresh CI required. Lower-severity findings must be reviewed separately. No actual vulnerability audit result claimed before workflow completion.
 
 Feature53 first dependency audit 49466040005: NuGet job passed; npm ci failed before scanning because no committed lockfile exists. Corrected audit installation to npm install --ignore-scripts --no-audit, followed by the same high/critical audit gate. Added explicit API vulnerability listing. Fresh checks required. Dependency resolution remains non-reproducible until a lockfile is committed; audit applies only to the resolved tree in each run.
+
+15 Dec 2026: Feature53 PR #74 merged as 185b4d40004629e745a07fdbf17ac69f8d3aac9a. Final CI 49466182900, 49466182836, 49466182826, 49466182818 passed; 300 automated tests passed, npm and NuGet reported no vulnerabilities for scanned dependencies.
+
+### Feature54 — Functional MVP acceptance
+See [MVP acceptance](MVP-ACCEPTANCE.md) for current scope, baseline evidence, demo and connector checklist. Historical inventory statuses above are retained as baseline, not current results. Final CI and merge pending; browser waived, live production acceptance not certified.
