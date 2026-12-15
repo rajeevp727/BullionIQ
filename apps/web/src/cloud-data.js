@@ -372,3 +372,21 @@ export function commitAccountMutation(userId,current,patch,storage=globalThis.lo
   recoverAccountMutation(userId,storage);
   return normalized;
 }
+
+// Commit the authoritative ledger and acknowledgement metadata as one replayable local transaction.
+export function commitSyncAcknowledgement(userId, data, acknowledged, storage=globalThis.localStorage) {
+  if (!userId || !storage) throw new Error('Account storage is required.');
+  const key=accountStorageKey(userId), journalKey=key+':mutation-journal';
+  if(storage.getItem(journalKey)!=null) throw new Error('Local update interrupted. Sign out and sign in to recover before editing.');
+  assertPurchaseLimit(data);
+  const normalized=normalizeUserData(data);
+  const pending=new Set(acknowledged.pendingPurchaseIds), deleted=new Set(acknowledged.deletedPurchaseIds);
+  const entries=[['',JSON.stringify(normalized)],
+    [':pending-purchases',JSON.stringify(loadPendingPurchaseIds(userId,storage).filter(id=>!pending.has(id)))],
+    [':deleted-purchases',JSON.stringify(loadDeletedPurchaseIds(userId,storage).filter(id=>!deleted.has(id)))],
+    [':pending-profile',acknowledged.profile?'0':hasPendingProfile(userId,storage)?'1':'0'],
+    [':pending-targets',acknowledged.targets?'0':hasPendingTargets(userId,storage)?'1':'0']];
+  storage.setItem(journalKey,JSON.stringify({userId,entries}));
+  recoverAccountMutation(userId,storage);
+  return normalized;
+}
