@@ -20,6 +20,14 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+      - name: Measure synthetic application hot paths
+        run: node scripts/benchmark.mjs > benchmark-results.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bullioniq-benchmark
+          path: benchmark-results.json
+          if-no-files-found: error
+          retention-days: 14
       - name: Validate deployment and restore scripts
         run: |
           node --check scripts/deployment-smoke.mjs
