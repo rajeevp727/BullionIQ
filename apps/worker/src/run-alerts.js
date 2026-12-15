@@ -2,7 +2,6 @@ import { readFile, readdir } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { AlertHistory } from './alert-history.js';
-import { pendingAlertDisposition } from './alerts.js';
 
 export async function runAlerts({ report, accounts, history, today, simulate = false }) {
   if (!Array.isArray(accounts)) throw new Error('Expected private account configuration array');
@@ -14,17 +13,9 @@ export async function runAlerts({ report, accounts, history, today, simulate = f
   }
   let created = 0, simulated = 0;
   for (const account of accounts) {
-    created += (await history.evaluate(account.id, { report, preferences: account.preferences, today })).length;
-    for (const event of await history.read(account.id)) {
-      if (event.deliveryStatus !== 'pending') continue;
-      const disposition = pendingAlertDisposition(event, account.preferences, today);
-      if (disposition !== 'pending') {
-        await history.transitionPending(account.id, event.id, disposition);
-      } else if (simulate) {
-        await history.simulateDelivery(account.id, event.id);
-        simulated++;
-      }
-    }
+    const result = await history.process(account.id, { report, preferences: account.preferences, today }, simulate);
+    created += result.created;
+    simulated += result.simulated;
   }
   return { accounts: accounts.length, created, simulated };
 }

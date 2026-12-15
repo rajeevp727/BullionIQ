@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useState, useRef } from 'react';
 import { ArrowLeft, Download, Plus, Trash2, Pencil } from 'lucide-react';
 import { getMonthlyProgress, loadPurchases, savePurchases, toPurchaseCsv, validatePurchase } from './purchase-ledger.js';
-import { portfolioView, portfolioTotals } from './portfolio-view.js';
+import { filterPortfolio, paginatePortfolio, portfolioTotals } from './portfolio-view.js';
 import { compareInvoiceToBenchmark } from './invoice-benchmark.js';
 
-const inr = value => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format(value || 0);
-const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+const inrFormatter = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 });
+const inr = value => inrFormatter.format(value || 0);
+const dateFormatter = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' });
+const today = () => dateFormatter.format(new Date());
 const currentMonth = () => today().slice(0, 7);
 
 export default function PurchaseTracker({ onClose, userData, onUserDataChange, syncError, isSignedIn, cloudSyncEnabled, marketReport }) {
@@ -24,11 +26,14 @@ export default function PurchaseTracker({ onClose, userData, onUserDataChange, s
   const [sort, setSort] = useState('newest');
   const [page, setPage] = useState(1);
   const [deleteId, setDeleteId] = useState(null);
-  const view = useMemo(()=>portfolioView(purchases,{query,metal:metalFilter,sort,page}),[purchases,query,metalFilter,sort,page]);
+  const filtered = useMemo(()=>filterPortfolio(purchases,{query,metal:metalFilter,sort}),[purchases,query,metalFilter,sort]);
+  const view = useMemo(()=>paginatePortfolio(filtered,page),[filtered,page]);
   useEffect(()=>{ if(page!==view.page) setPage(view.page); },[page,view.page]);
   function editPurchase(record) { setEditingId(record.id); setForm({...record}); setError(''); setShowForm(true); }
   const totals = useMemo(() => portfolioTotals(purchases), [purchases]);
-  const monthly = getMonthlyProgress(purchases, currentMonth(), userData?.targets || { gold: 2, silver: 200 });
+  const month = currentMonth();
+  const goldTarget = userData?.targets?.gold ?? 2, silverTarget = userData?.targets?.silver ?? 200;
+  const monthly = useMemo(()=>getMonthlyProgress(purchases,month,{gold:goldTarget,silver:silverTarget}),[purchases,month,goldTarget,silverTarget]);
   const update = (field, value) => setForm(previous => ({ ...previous, [field]: value }));
 
   async function addPurchase(event) {
@@ -62,7 +67,7 @@ export default function PurchaseTracker({ onClose, userData, onUserDataChange, s
 
   return <div className="purchase-overlay" role="dialog" aria-modal="true" aria-label="Purchase tracker" tabIndex={-1}><section className="purchase-page">
     <div className="purchase-heading"><div><div className="eyebrow">PERSONAL LEDGER</div><h2>Purchase tracker</h2><p>Record jeweller invoices and track monthly accumulation.</p></div><button className="text-button" onClick={onClose}><ArrowLeft size={15}/> Back to overview</button></div>
-    <div className="notice"><div><strong>{cloudSyncEnabled ? "Cloud sync enabled" : isSignedIn ? "Account-scoped device storage" : "Device storage mode"}</strong><p>{cloudSyncEnabled ? "Purchases are synced to your authenticated private account. Keep CSV backups as an extra precaution." : isSignedIn ? "Your records are stored separately for this signed-in account on this browser until cloud sync is configured." : "Sign in and configure the BullionIQ data API to sync this ledger to Cosmos DB. Until then, records remain in this browser on this device."} {syncError}</p></div></div>
+    <div className="notice"><div><strong>{cloudSyncEnabled ? "Cloud sync enabled" : isSignedIn ? "Account-scoped device storage" : "Device storage mode"}</strong><p>{cloudSyncEnabled ? "Purchases are synced to your authenticated private account. Keep CSV backups as an extra precaution." : isSignedIn ? "Your records are stored separately for this signed-in account on this browser until cloud sync is configured." : "Sign in and configure the BullionIQ data API to sync this ledger to your private account. Until then, records remain in this browser on this device."} {syncError}</p></div></div>
     <div className="purchase-summary"><article><span>Total recorded spend</span><strong>{inr(totals.spend)}</strong></article><article><span>Total gold accumulated</span><strong>{totals.gold.toFixed(3)} g</strong></article><article><span>Total silver accumulated</span><strong>{totals.silver.toFixed(3)} g</strong></article></div>
     <div className="section-heading"><div><div className="eyebrow">MONTHLY TARGETS</div><h2>Accumulation progress</h2></div><span className="asof">{currentMonth()}</span></div>
     <div className="purchase-summary target-summary">{['gold','silver'].map(metal => <article key={metal}><span>{metal === 'gold' ? `Gold · target ${userData?.targets?.gold ?? 2}g` : `Silver · target ${userData?.targets?.silver ?? 200}g`}</span><strong>{monthly[metal].grams} / {monthly[metal].target} g</strong><div className="progress-track"><div style={{ width: Math.min(100, monthly[metal].percent) + '%' }}/></div><small>{monthly[metal].percent.toFixed(1)}% achieved</small></article>)}</div>

@@ -1,0 +1,23 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, rm, stat } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createHash } from 'node:crypto';
+import { AlertHistory } from '../src/alert-history.js';
+const today='2026-12-05';
+const row={status:'OK',signal:'BUY',asOf:today,priceInrPerGram:100,drawdownFrom30dHighPct:-5};
+const input={today,report:{asOfDate:today,gold:row,silver:row},preferences:{gold:{enabled:true,dipPct:5},silver:{enabled:true,dipPct:5},monthlyReminder:true}};
+test('batch evaluation uses one read per account and does not rewrite unchanged history',async t=>{
+ const dir=await mkdtemp(join(tmpdir(),'bullion-opt-'));t.after(()=>rm(dir,{recursive:true,force:true}));
+ const store=new AlertHistory(dir);
+ let reads=0;const read=store.read.bind(store);store.read=async id=>{reads++;return read(id)};
+ assert.deepEqual(await store.process('a',input,true),{created:3,simulated:3});assert.equal(reads,1);
+ const path=join(dir,createHash('sha256').update('a').digest('hex')+'.alerts.json');
+ const first=await stat(path);
+ assert.deepEqual(await store.process('a',input,true),{created:0,simulated:0});assert.equal(reads,2);
+ const second=await stat(path);assert.equal(first.ino,second.ino);assert.equal(first.mtimeMs,second.mtimeMs);
+ const [x,y]=await Promise.all([store.process('b',input,true),store.process('b',input,true)]);
+ assert.equal(x.created+y.created,3);assert.equal(x.simulated+y.simulated,3);
+ assert.equal((await new AlertHistory(dir).read('b')).length,3);
+});

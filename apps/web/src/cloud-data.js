@@ -124,8 +124,12 @@ function isPurchase(p) {
 
 export function mergeUserData(remote, local, { pendingTargets = false, pendingProfile = undefined, deletedPurchaseIds = [], pendingPurchaseIds = null } = {}) {
   const merged = new Map();
-  for (const item of [...(remote?.purchases || []), ...(local?.purchases || []).filter(p => pendingPurchaseIds === null || pendingPurchaseIds.includes(p.id))]) {
+  const pending = pendingPurchaseIds === null ? null : new Set(pendingPurchaseIds);
+  for (const item of remote?.purchases || []) {
     if (isPurchase(item)) merged.set(item.id, item);
+  }
+  for (const item of local?.purchases || []) {
+    if (isPurchase(item) && (pending === null || pending.has(item.id))) merged.set(item.id, item);
   }
   for (const id of deletedPurchaseIds) merged.delete(id);
   if (merged.size > 5000) throw new Error('Combined purchases exceed the 5000 record limit. No cloud changes were saved.');

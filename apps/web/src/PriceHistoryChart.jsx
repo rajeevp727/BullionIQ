@@ -1,13 +1,17 @@
+import { useMemo } from 'react';
 import { buildChartPath, buildChartPoints, selectHistory } from './history-chart.js';
 
-const formatINR = value => new Intl.NumberFormat('en-IN', {
+const formatter = new Intl.NumberFormat('en-IN', {
   style: 'currency', currency: 'INR', maximumFractionDigits: 2
-}).format(value);
+});
+const formatINR = value => formatter.format(value);
 
 export default function PriceHistoryChart({ metal, observations, period, asOfDate }) {
-  const rows = selectHistory(observations, metal, period, asOfDate);
-  const points = buildChartPoints(rows);
-  const path = buildChartPath(points);
+  const {rows,points,path} = useMemo(()=>{
+    const rows=selectHistory(observations,metal,period,asOfDate);
+    const points=buildChartPoints(rows);
+    return {rows,points,path:buildChartPath(points)};
+  },[observations,metal,period,asOfDate]);
   const isGold = metal === 'gold';
   const label = isGold ? 'Gold · 24K / 999' : 'Silver · 999';
 

@@ -9,7 +9,9 @@ public sealed class UserDataConflictException : Exception { }
 public sealed class JsonUserDataStore
 {
     private readonly string directory;
-    private readonly SemaphoreSlim gate = new(1, 1);
+    // Bounded striped locks: distinct accounts can proceed independently without an unbounded lock dictionary.
+    private readonly SemaphoreSlim[] gates = Enumerable.Range(0, 64).Select(_ => new SemaphoreSlim(1, 1)).ToArray();
+    private SemaphoreSlim Gate(string userId) => gates[(int)((uint)StringComparer.Ordinal.GetHashCode(UserDataPartition.ForUser(userId)) % (uint)gates.Length)];
 
     public JsonUserDataStore(string directory)
     {
@@ -45,7 +47,7 @@ public sealed class JsonUserDataStore
         var temporary = file + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
-            await using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            await using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.Asynchronous))
             {
                 await stream.WriteAsync(Encoding.UTF8.GetBytes(content), ct);
                 stream.Flush(flushToDisk: true);
@@ -74,6 +76,7 @@ public sealed class JsonUserDataStore
 
     public async Task<JsonObject?> PreviewBackupAsync(string userId, CancellationToken ct = default)
     {
+        var gate = Gate(userId);
         await gate.WaitAsync(ct);
         try { return await ReadBackupCoreAsync(userId, ct); }
         finally { gate.Release(); }
@@ -81,6 +84,7 @@ public sealed class JsonUserDataStore
 
     public async Task<JsonObject> RestoreBackupAsync(string userId, string expectedRevision, string expectedBackupRevision, CancellationToken ct = default)
     {
+        var gate = Gate(userId);
         await gate.WaitAsync(ct);
         try
         {
@@ -128,6 +132,7 @@ public sealed class JsonUserDataStore
 
     public async Task<JsonObject?> ReadAsync(string userId, CancellationToken ct = default)
     {
+        var gate = Gate(userId);
         await gate.WaitAsync(ct);
         try { return await ReadCoreAsync(userId, ct); }
         finally { gate.Release(); }
@@ -135,6 +140,7 @@ public sealed class JsonUserDataStore
 
     public async Task<JsonObject> SaveAsync(string userId, JsonObject payload, string revision, CancellationToken ct = default)
     {
+        var gate = Gate(userId);
         await gate.WaitAsync(ct);
         try
         {
