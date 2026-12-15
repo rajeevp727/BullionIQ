@@ -29,3 +29,19 @@ export function evaluateAlerts({ report, preferences, history = [], today }) {
     add({ id: `monthly:${today.slice(0,7)}`, type: 'monthly-reminder' });
   return events;
 }
+
+ // Pending alerts are rechecked against current opt-in settings and expiry
+ // before simulation. Never deliver a historical event outside its window.
+export function pendingAlertDisposition(event, preferences, today) {
+  if (!validDate(today) || !validDate(event?.createdDate) || event.createdDate > today) return 'cancelled';
+  if (event.type === 'monthly-reminder') {
+    if (preferences?.monthlyReminder !== true) return 'cancelled';
+    return event.createdDate.slice(0,7) === today.slice(0,7) ? 'pending' : 'expired';
+  }
+  if (event.type !== 'price-dip' || !metals.includes(event.metal) || !validDate(event.observationDate) || event.observationDate > today) return 'cancelled';
+  const rule = preferences?.[event.metal];
+  if (rule?.enabled !== true || !Number.isFinite(rule.dipPct) || rule.dipPct <= 0 || rule.dipPct > 100 ||
+      !Number.isFinite(event.dipPct) || event.dipPct < rule.dipPct || event.dipPct > 100 ||
+      !Number.isFinite(event.priceInrPerGram) || event.priceInrPerGram <= 0) return 'cancelled';
+  return Date.parse(today) - Date.parse(event.observationDate) > 4 * 86400000 ? 'expired' : 'pending';
+}
