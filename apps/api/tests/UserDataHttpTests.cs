@@ -1,0 +1,196 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text;
+using System.Text.Json.Nodes;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Xunit;
+
+namespace BullionIQ.Api.Tests;
+
+[Collection("Startup configuration")]
+public sealed class UserDataHttpTests
+{
+    private sealed class IdentityHandler : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            var token = request.Headers.Authorization?.Parameter;
+            if (request.RequestUri?.AbsolutePath != "/auth/me" || token is not ("alice" or "bob"))
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Unauthorized));
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = JsonContent.Create(new { userId = token, email = token + "@example.test", appId = "bullioniq", role = "BullionIQ" })
+            });
+        }
+    }
+
+    private sealed class Factory(string directory) : WebApplicationFactory<Program>
+    {
+        protected override void ConfigureWebHost(IWebHostBuilder builder)
+        {
+            builder.UseEnvironment("Development");
+            builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Storage:Provider"] = "Json",
+                ["Storage:JsonDirectory"] = directory,
+                ["TriSend:BaseUrl"] = "https://identity.example.test",
+                ["Cors:AllowedOrigins:0"] = "https://app.example.test"
+            }));
+            builder.ConfigureServices(services => services.AddHttpClient("trisend")
+                .ConfigurePrimaryHttpMessageHandler(() => new IdentityHandler()));
+        }
+    }
+
+    private const string Data = "/api/me/data";
+    private const string Backup = "/api/me/backup";
+    private static JsonObject Payload(string? revision, string name = "Alice", int count = 1)
+    {
+        var purchases = new JsonArray();
+        for (var i = 0; i < count; i++)
+            purchases.Add(new JsonObject
+            {
+                ["id"] = "p" + i, ["metal"] = i % 2 == 0 ? "gold" : "silver",
+                ["date"] = "2026-12-01", ["weightGrams"] = 1.125m, ["totalPaid"] = 12500m
+            });
+        return new JsonObject
+        {
+            ["revision"] = revision, ["id"] = "bob", ["userId"] = "bob", ["email"] = "spoof@example.test",
+            ["profile"] = new JsonObject { ["name"] = name, ["dob"] = "1996-12-04" },
+            ["targets"] = new JsonObject { ["gold"] = 2, ["silver"] = 200 },
+            ["purchases"] = purchases
+        };
+    }
+
+    private static async Task<JsonObject> Read(HttpClient client, string path = Data)
+        => (await client.GetFromJsonAsync<JsonObject>(path))!;
+    private static string Revision(JsonObject value) => value["revision"]!.GetValue<string>();
+    private static async Task<JsonObject> Put(HttpClient client, JsonObject payload, string path = Data)
+    {
+        using var response = await client.PutAsJsonAsync(path, payload);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.True(response.Headers.CacheControl?.NoStore == true);
+        return (await response.Content.ReadFromJsonAsync<JsonObject>())!;
+    }
+    private static async Task Expect(HttpResponseMessage response, HttpStatusCode code)
+    {
+        using (response)
+        {
+            Assert.Equal(code, response.StatusCode);
+            Assert.True(response.Headers.CacheControl?.NoStore == true);
+            await response.Content.ReadAsStringAsync();
+        }
+    }
+
+    private static async Task Run(Func<HttpClient, string, Task> test)
+    {
+        var directory = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        var settings = new Dictionary<string, string>
+        {
+            ["Storage__Provider"] = "Json", ["Storage__JsonDirectory"] = directory,
+            ["TriSend__BaseUrl"] = "https://identity.example.test",
+            ["Cors__AllowedOrigins__0"] = "https://app.example.test"
+        };
+        var previous = settings.Keys.ToDictionary(key => key, Environment.GetEnvironmentVariable);
+        try
+        {
+            foreach (var pair in settings) Environment.SetEnvironmentVariable(pair.Key, pair.Value);
+            using var factory = new Factory(directory);
+            using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), AllowAutoRedirect = false });
+            await test(client, directory);
+        }
+        finally
+        {
+            foreach (var pair in previous) Environment.SetEnvironmentVariable(pair.Key, pair.Value);
+            if (Directory.Exists(directory)) Directory.Delete(directory, true);
+        }
+    }
+
+    [Fact]
+    public Task Private_routes_reject_unauthenticated_requests_and_do_not_cache_errors() => Run(async (client, _) =>
+    {
+        await Expect(await client.GetAsync(Data), HttpStatusCode.Unauthorized);
+        await Expect(await client.PutAsJsonAsync(Data, Payload("new")), HttpStatusCode.Unauthorized);
+        await Expect(await client.GetAsync(Backup), HttpStatusCode.Unauthorized);
+        await Expect(await client.PutAsJsonAsync(Backup, new { revision = "new", backupRevision = "x" }), HttpStatusCode.Unauthorized);
+        client.DefaultRequestHeaders.Authorization = new("Bearer", "invalid");
+        await Expect(await client.GetAsync(Data), HttpStatusCode.Unauthorized);
+        client.DefaultRequestHeaders.Authorization = new("Bearer", "alice");
+        using var badJson = new StringContent("{", Encoding.UTF8, "application/json");
+        await Expect(await client.PutAsync(Data, badJson), HttpStatusCode.BadRequest);
+    });
+
+    [Fact]
+    public Task Two_accounts_cannot_spoof_identity_and_purchase_lifecycle_is_revision_safe() => Run(async (client, _) =>
+    {
+        client.DefaultRequestHeaders.Authorization = new("Bearer", "alice");
+        client.DefaultRequestHeaders.Add("X-User-Id", "bob");
+        Assert.Equal("new", Revision(await Read(client)));
+        var first = await Put(client, Payload("new", count: 2), Data + "?userId=bob");
+        Assert.Equal("alice", first["userId"]!.GetValue<string>());
+        Assert.Equal("alice@example.test", first["email"]!.GetValue<string>());
+        Assert.Equal(2, first["purchases"]!.AsArray().Count);
+        await Expect(await client.PutAsJsonAsync(Data, Payload("new")), HttpStatusCode.Conflict);
+        var edit = Payload(Revision(first), "Updated", 2);
+        edit["purchases"]![0]!["weightGrams"] = 2.250m;
+        var updated = await Put(client, edit);
+        Assert.Equal(2.250m, updated["purchases"]![0]!["weightGrams"]!.GetValue<decimal>());
+        var deleted = await Put(client, Payload(Revision(updated), "Updated", 0));
+        Assert.Empty(deleted["purchases"]!.AsArray());
+        client.DefaultRequestHeaders.Authorization = new("Bearer", "bob");
+        var other = await Read(client);
+        Assert.Equal("new", Revision(other));
+        Assert.Empty(other["purchases"]!.AsArray());
+        await Expect(await client.PutAsJsonAsync(Data, Payload(Revision(deleted))), HttpStatusCode.Conflict);
+        var bob = await Put(client, Payload("new", "Bob"));
+        Assert.Equal("bob", bob["id"]!.GetValue<string>());
+        client.DefaultRequestHeaders.Authorization = new("Bearer", "alice");
+        var again = await Read(client);
+        Assert.Equal("Updated", again["profile"]!["name"]!.GetValue<string>());
+        Assert.Empty(again["purchases"]!.AsArray());
+    });
+
+    [Fact]
+    public Task Invalid_payloads_never_change_saved_revision() => Run(async (client, _) =>
+    {
+        client.DefaultRequestHeaders.Authorization = new("Bearer", "alice");
+        var saved = await Put(client, Payload("new"));
+        var rev = Revision(saved);
+        await Expect(await client.PutAsJsonAsync(Data, Payload(null)), (HttpStatusCode)428);
+        var invalid = Payload(rev);
+        invalid["targets"]!["gold"] = 100001;
+        await Expect(await client.PutAsJsonAsync(Data, invalid), HttpStatusCode.BadRequest);
+        invalid = Payload(rev);
+        invalid["purchases"]![0]!["weightGrams"] = 0.0001m;
+        await Expect(await client.PutAsJsonAsync(Data, invalid), HttpStatusCode.BadRequest);
+        invalid = Payload(rev, count: 2);
+        invalid["purchases"]![1]!["id"] = "p0";
+        await Expect(await client.PutAsJsonAsync(Data, invalid), HttpStatusCode.BadRequest);
+        Assert.Equal(rev, Revision(await Read(client)));
+    });
+
+    [Fact]
+    public Task Backup_preview_restore_and_rollback_are_scoped_to_authenticated_account() => Run(async (client, _) =>
+    {
+        client.DefaultRequestHeaders.Authorization = new("Bearer", "alice");
+        await Expect(await client.GetAsync(Backup), HttpStatusCode.NotFound);
+        var first = await Put(client, Payload("new", "Original", 2));
+        var second = await Put(client, Payload(Revision(first), "Changed", 0));
+        var backup = await Read(client, Backup);
+        Assert.Equal(Revision(first), Revision(backup));
+        Assert.Equal(2, backup["purchases"]!.AsArray().Count);
+        client.DefaultRequestHeaders.Authorization = new("Bearer", "bob");
+        await Expect(await client.GetAsync(Backup), HttpStatusCode.NotFound);
+        await Expect(await client.PutAsJsonAsync(Backup, new { revision = Revision(second), backupRevision = Revision(first) }), HttpStatusCode.Conflict);
+        client.DefaultRequestHeaders.Authorization = new("Bearer", "alice");
+        await Expect(await client.PutAsJsonAsync(Backup, new { revision = Revision(first), backupRevision = Revision(first) }), HttpStatusCode.Conflict);
+        var restored = await Put(client, new JsonObject { ["revision"] = Revision(second), ["backupRevision"] = Revision(first) }, Backup);
+        Assert.Equal("Original", restored["profile"]!["name"]!.GetValue<string>());
+        Assert.Equal(2, restored["purchases"]!.AsArray().Count);
+        Assert.NotEqual(Revision(second), Revision(restored));
+        Assert.Equal(Revision(second), Revision(await Read(client, Backup)));
+        Assert.Equal(Revision(restored), Revision(await Read(client)));
+    });
+}

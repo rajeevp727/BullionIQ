@@ -4,6 +4,8 @@ using Microsoft.Azure.Cosmos;
 using BullionIQ.Api;
 
 var builder = WebApplication.CreateBuilder(args);
+// Return a normal 400 for invalid request bodies in every environment.
+builder.Services.Configure<Microsoft.AspNetCore.Routing.RouteHandlerOptions>(options => options.ThrowOnBadRequest = false);
 builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 1_048_576);
 var trisendBase = (builder.Configuration["TriSend:BaseUrl"] ?? "").TrimEnd('/');
 var provider = builder.Configuration["Storage:Provider"] ?? "Cosmos";
@@ -40,6 +42,9 @@ var app = builder.Build();
 app.UseHttpsRedirection();
 app.Use(async (context, next) =>
 {
+    // Also protect responses generated before endpoint binding, including malformed JSON.
+    if (context.Request.Path.StartsWithSegments("/api/me"))
+        context.Response.Headers["Cache-Control"] = "no-store";
     context.Response.Headers["X-Content-Type-Options"] = "nosniff";
     context.Response.Headers["Referrer-Policy"] = "no-referrer";
     context.Response.Headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()";

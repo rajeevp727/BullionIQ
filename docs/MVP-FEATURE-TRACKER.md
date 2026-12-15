@@ -302,3 +302,8 @@ Feature47 review: initial head 109d8ac2a4bb2e7ebe50b3f2534bf939da26c220 passed 4
 
 ### Feature 48 — Signed-out data privacy
 Hide migrated/reserved legacy ledger on anonymous startup, deny anonymous mutations of claimed legacy storage, and check migration ownership before parsing legacy data. Conflicting ownership markers fail closed. Four test groups cover unclaimed use, reservation, isolation and conflicts. Signed-out visitors after migration must sign in to edit; no new anonymous ledger is created. Original bytes remain intact. CI pending. Browser tests deferred; localStorage is not encrypted and this is application-level account isolation, not protection against device-level access.
+
+15 Dec 2026: Feature48 PR #69 squash-merged as e3d40c8e973997ac1a7649091897e6cbd63104e3; workflows 49463532732, 49463532749, 49463532711 passed.
+
+### Feature 49 — Authenticated API integration
+Four HTTP integration test groups use WebApplicationFactory with a test-only TriSend handler and actual temporary JSON storage. Cover anonymous/invalid token rejection, malformed request bodies, spoofed account IDs, independent accounts, gold/silver purchase create/update/delete, stale revisions, invalid targets/weights/duplicate IDs, and backup preview/restore/rollback isolation. Apply no-store to private routes before binding and consistent malformed-body 400 handling in all environments. CI pending; no live TriSend, Cosmos, browser or deployed endpoint acceptance claimed.
