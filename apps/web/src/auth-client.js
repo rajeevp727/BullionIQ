@@ -41,7 +41,7 @@ export async function requestEmailOtp(apiBase, email, appId, fetchImpl = fetch) 
   const base = requireApiBase(apiBase);
   if (!email?.trim() || !appId) throw new Error('An email address and application ID are required.');
   const response = await fetchImpl(base + '/auth/email-otp/request', {
-    method: 'POST',
+    method: 'POST', redirect: 'error', cache: 'no-store',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email: email.trim(), appId })
   });
@@ -54,7 +54,7 @@ export async function exchangeAuthCode(apiBase, code, fetchImpl = fetch) {
   const base = requireApiBase(apiBase);
   if (!code) throw new Error('A TriSend authorization code is required.');
   const response = await fetchImpl(base + '/auth/exchange', {
-    method: 'POST',
+    method: 'POST', redirect: 'error', cache: 'no-store',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ code, replaceOldest: false })
   });
@@ -71,7 +71,7 @@ export async function signInWithEmailOtp(apiBase, { email, appId, otp }, fetchIm
   }
 
   const verificationResponse = await fetchImpl(base + '/auth/email-otp/verify', {
-    method: 'POST',
+    method: 'POST', redirect: 'error', cache: 'no-store',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email: email.trim(), appId, otp })
   });
@@ -91,12 +91,13 @@ export async function validateAuthSession(apiBase, session, fetchImpl = fetch) {
 
   let activeSession = session;
   let response = await fetchImpl(base + '/auth/me', {
+    redirect: 'error', cache: 'no-store',
     headers: { Authorization: 'Bearer ' + activeSession.accessToken }
   });
 
   if (response.status === 401 && activeSession.refreshToken) {
     const refreshResponse = await fetchImpl(base + '/auth/refresh', {
-      method: 'POST',
+      method: 'POST', redirect: 'error', cache: 'no-store',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ refreshToken: activeSession.refreshToken })
     });
@@ -107,7 +108,8 @@ export async function validateAuthSession(apiBase, session, fetchImpl = fetch) {
     }
     activeSession = refreshed;
     response = await fetchImpl(base + '/auth/me', {
-      headers: { Authorization: 'Bearer ' + activeSession.accessToken }
+      redirect: 'error', cache: 'no-store',
+    headers: { Authorization: 'Bearer ' + activeSession.accessToken }
     });
   }
 
@@ -124,7 +126,7 @@ export async function logoutAuthSession(apiBase, session, fetchImpl = fetch) {
   if (!session?.accessToken) return false;
   const base = requireApiBase(apiBase);
   const response = await fetchImpl(base + '/auth/logout', {
-    method: 'POST',
+    method: 'POST', redirect: 'error', cache: 'no-store',
     headers: { Authorization: 'Bearer ' + session.accessToken }
   });
   const body = await readResponseBody(response);

@@ -322,3 +322,12 @@ Pending events are rechecked against current opt-in preferences and thresholds. 
 
 ### Feature 52 — Configuration and deployment safety
 Validate private JSON root before API storage initialization: reject relative paths, application/repository/web-root overlap, normalized traversal and existing directory symlinks/reparse points. Validate optional Cosmos origin. Three test groups cover directory boundaries, worktree markers, prefix handling and symbolic links. Reconcile README and frontend environment template, document JSON-first deployment, readiness, real TriSend, private worker configuration, 08:00 IST and cost acceptance. CI pending; OS permissions, runtime mount changes, actual durable hosting and billing require operator verification. Browser testing remains deferred.
+
+15 Dec 2026: Feature52 PR #73 squash-merged as 902ef1cbf33743c0c6d93c0fea179e6637fbaad2; workflows 49465718404, 49465718431, 49465718405 passed.
+
+### Feature 53 — Security and quality audit
+Corrected malformed legacy ownership markers (empty/whitespace must not authorize migration or export), enforced exact safe data API origins, and disabled fetch redirect following and caching for private data and authentication requests. Added three targeted regression groups. Full CI pending. Review remaining dependency audit and certification evidence separately; no live penetration test, browser acceptance or production certification claimed.
+
+Feature53 audit extension: add read-only PR dependency audit workflow for npm and NuGet (including transitive dependencies); high/critical findings block acceptance, audit-source failures must not be treated as clean. Fresh CI required. Lower-severity findings must be reviewed separately. No actual vulnerability audit result claimed before workflow completion.
+
+Feature53 first dependency audit 49466040005: NuGet job passed; npm ci failed before scanning because no committed lockfile exists. Corrected audit installation to npm install --ignore-scripts --no-audit, followed by the same high/critical audit gate. Added explicit API vulnerability listing. Fresh checks required. Dependency resolution remains non-reproducible until a lockfile is committed; audit applies only to the resolved tree in each run.

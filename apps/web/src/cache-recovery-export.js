@@ -23,7 +23,7 @@ export function buildCacheRecoveryExport(userId, storage = globalThis.localStora
   }
   // Unscoped legacy records must not be exported by another account after
   // migration or a reserved migration, including after sign-out.
-  if (id === null ? !migrated && !owner : (migrated === id || owner === id) && (!migrated || migrated === id) && (!owner || owner === id)) {
+  if (id === null ? migrated == null && owner == null : (migrated === id || owner === id) && (migrated == null || migrated === id) && (owner == null || owner === id)) {
     read(LEGACY_KEY, 'legacy-ledger');
     read(PURCHASES_KEY, 'legacy-purchases');
   }

@@ -65,8 +65,9 @@ export function migrateLegacyUserDataOnce(userId, storage = globalThis.localStor
   if (!userId || !storage) return structuredClone(DEFAULT_USER_DATA);
   const migratedTo = storage.getItem(LEGACY_MIGRATION_KEY);
   const reservedOwner = storage.getItem(LEGACY_MIGRATION_KEY + ':owner');
+  if ([migratedTo, reservedOwner].some(v => v != null && !v.trim())) throw new Error('Invalid legacy migration ownership marker.');
   if (migratedTo !== null && reservedOwner !== null && migratedTo !== reservedOwner) throw new Error('Legacy migration ownership conflict.');
-  if ((migratedTo && migratedTo !== userId) || (reservedOwner && reservedOwner !== userId)) return loadAccountUserData(userId, storage);
+  if ((migratedTo != null && migratedTo !== userId) || (reservedOwner != null && reservedOwner !== userId)) return loadAccountUserData(userId, storage);
   const raw = storage.getItem(accountStorageKey(userId));
   const existing = loadAccountUserData(userId, storage);
   if (migratedTo) return existing;
@@ -78,7 +79,7 @@ export function migrateLegacyUserDataOnce(userId, storage = globalThis.localStor
   // Reserve ownership before writing, so a failed migration cannot leak to another account.
   const reservationKey = LEGACY_MIGRATION_KEY + ':owner';
   const owner = storage.getItem(reservationKey);
-  if (owner && owner !== userId) return existing;
+  if (owner != null && owner !== userId) return existing;
   storage.setItem(reservationKey,userId);
   recordPendingPurchases(userId,existing.purchases,next.purchases,storage);
   if (!raw && (legacy.targets.gold !== 2 || legacy.targets.silver !== 200)) setPendingTargets(userId,true,storage);
@@ -160,9 +161,16 @@ function accountStorageKey(userId) {
   return ACCOUNT_STORAGE_PREFIX + encodeURIComponent(String(userId));
 }
 
+function privateApiOrigin(value) {
+  const url = new URL(value);
+  if (!(url.protocol === 'https:' || (url.protocol === 'http:' && ['localhost','127.0.0.1','[::1]'].includes(url.hostname))) || url.username || url.password || url.pathname !== '/' || url.search || url.hash)
+    throw new Error('Invalid data API origin.');
+  return url.origin;
+}
 export async function fetchUserData(apiUrl, accessToken, fetchImpl = fetch) {
   if (!apiUrl || !accessToken) throw new Error('Sign in and configure the BullionIQ data API to sync.');
-  const response = await fetchImpl(apiUrl.replace(/\/$/, '') + '/api/me/data', {
+  const response = await fetchImpl(privateApiOrigin(apiUrl) + '/api/me/data', {
+    redirect: 'error', cache: 'no-store',
     headers: { Authorization: 'Bearer ' + accessToken }
   });
   if (!response.ok) throw new Error(response.status === 401 ? 'Your session expired. Please sign in again.' : 'Could not load your cloud data.');
@@ -174,8 +182,8 @@ export async function fetchUserData(apiUrl, accessToken, fetchImpl = fetch) {
 export async function saveUserData(apiUrl, accessToken, data, fetchImpl = fetch) {
   if (!apiUrl || !accessToken) throw new Error('Sign in and configure the BullionIQ data API to sync.');
   assertPurchaseLimit(data);
-  const response = await fetchImpl(apiUrl.replace(/\/$/, '') + '/api/me/data', {
-    method: 'PUT',
+  const response = await fetchImpl(privateApiOrigin(apiUrl) + '/api/me/data', {
+    method: 'PUT', redirect: 'error', cache: 'no-store',
     headers: { Authorization: 'Bearer ' + accessToken, 'Content-Type': 'application/json' },
     body: JSON.stringify({ ...normalizeUserData(data), revision: data.revision })
   });
