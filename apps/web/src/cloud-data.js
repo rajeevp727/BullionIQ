@@ -82,11 +82,16 @@ export function migrateLegacyUserDataOnce(userId, storage = globalThis.localStor
   const owner = storage.getItem(reservationKey);
   if (owner != null && owner !== userId) return existing;
   storage.setItem(reservationKey,userId);
-  recordPendingPurchases(userId,existing.purchases,next.purchases,storage);
-  if (!raw && (legacy.targets.gold !== 2 || legacy.targets.silver !== 200)) setPendingTargets(userId,true,storage);
-  if (!raw && (legacy.profile.name || legacy.profile.dob)) setPendingProfile(userId,true,storage);
-  storage.setItem(accountStorageKey(userId),JSON.stringify(next));
-  storage.setItem(LEGACY_MIGRATION_KEY,userId);
+  const pending = new Set(loadPendingPurchaseIds(userId,storage));
+  const baseline = new Map(existing.purchases.map(p=>[p.id,JSON.stringify(p)]));
+  for (const p of next.purchases) if (baseline.get(p.id)!==JSON.stringify(p)) pending.add(p.id);
+  const entries = [['',JSON.stringify(next)],
+    [':pending-purchases',JSON.stringify([...pending])],
+    [':deleted-purchases',JSON.stringify(loadDeletedPurchaseIds(userId,storage))],
+    [':pending-profile',hasPendingProfile(userId,storage)||(!raw && (legacy.profile.name || legacy.profile.dob))?'1':'0'],
+    [':pending-targets',hasPendingTargets(userId,storage)||(!raw && (legacy.targets.gold!==2 || legacy.targets.silver!==200))?'1':'0']];
+  storage.setItem(accountStorageKey(userId)+':mutation-journal',JSON.stringify({userId,entries,legacyMigration:true}));
+  recoverAccountMutation(userId,storage);
   return next;
 }
 
@@ -224,8 +229,15 @@ export async function saveUserData(apiUrl, accessToken, data, fetchImpl = fetch,
   return validateCloudDocument(body, expectedUserId, { saved: true });
 }
 
+function readPendingFlag(userId,suffix,storage) {
+  if (!userId) return false;
+  const value=storage?.getItem(accountStorageKey(userId)+suffix);
+  if (value==null || value==='0') return false;
+  if (value==='1') return true;
+  throw new Error('Invalid pending settings metadata. Original records were preserved.');
+}
 export function hasPendingProfile(userId, storage = globalThis.localStorage) {
-  return Boolean(userId && storage?.getItem(accountStorageKey(userId) + ':pending-profile') === '1');
+  return readPendingFlag(userId,':pending-profile',storage);
 }
 export function setPendingProfile(userId, pending, storage = globalThis.localStorage) {
   if (!userId || !storage) return;
@@ -233,7 +245,7 @@ export function setPendingProfile(userId, pending, storage = globalThis.localSto
 }
 
 export function hasPendingTargets(userId, storage = globalThis.localStorage) {
-  return Boolean(userId && storage?.getItem(accountStorageKey(userId) + ':pending-targets') === '1');
+  return readPendingFlag(userId,':pending-targets',storage);
 }
 export function setPendingTargets(userId, pending, storage = globalThis.localStorage) {
   if (!userId || !storage) return;
@@ -242,7 +254,7 @@ export function setPendingTargets(userId, pending, storage = globalThis.localSto
 
 export function loadDeletedPurchaseIds(userId, storage = globalThis.localStorage) {
   if (!userId) return [];
-  const ids = JSON.parse(storage?.getItem(accountStorageKey(userId) + ':deleted-purchases') || '[]');
+  const ids = JSON.parse(storage?.getItem(accountStorageKey(userId) + ':deleted-purchases') ?? '[]');
   if (!Array.isArray(ids) || ids.some(id => typeof id !== 'string')) throw new Error('Invalid pending purchase deletions.');
   return ids;
 }
@@ -341,7 +353,14 @@ export function recoverAccountMutation(userId,storage=globalThis.localStorage) {
     if(!Array.isArray(ids)||ids.some(id=>typeof id!=='string'))throw new Error('Invalid mutation journal IDs.');
   }
   if(entries.slice(3).some(([,v])=>!['0','1'].includes(v)))throw new Error('Invalid mutation journal flags.');
+  if (journal.legacyMigration !== undefined && journal.legacyMigration !== true) throw new Error('Invalid migration journal.');
+  if (journal.legacyMigration) {
+    const owner=storage.getItem(LEGACY_MIGRATION_KEY+':owner');
+    const completed=storage.getItem(LEGACY_MIGRATION_KEY);
+    if(owner!==userId || (completed!==null && completed!==userId)) throw new Error('Legacy migration ownership conflict.');
+  }
   for(const [suffix,value] of entries)storage.setItem(key+suffix,value);
+  if(journal.legacyMigration)storage.setItem(LEGACY_MIGRATION_KEY,userId);
   storage.removeItem(journalKey);
 }
 export function hasUncertainRestore(userId,storage=globalThis.localStorage){
