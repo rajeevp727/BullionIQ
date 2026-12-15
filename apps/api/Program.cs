@@ -40,6 +40,9 @@ var app = builder.Build();
 app.UseHttpsRedirection();
 app.Use(async (context, next) =>
 {
+    // Also protect responses generated before endpoint binding, including malformed JSON.
+    if (context.Request.Path.StartsWithSegments("/api/me"))
+        context.Response.Headers["Cache-Control"] = "no-store";
     context.Response.Headers["X-Content-Type-Options"] = "nosniff";
     context.Response.Headers["Referrer-Policy"] = "no-referrer";
     context.Response.Headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()";
