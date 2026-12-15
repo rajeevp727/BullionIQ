@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, useRef } from 'react';
 import { ArrowLeft, Download, Plus, Trash2, Pencil } from 'lucide-react';
 import { getMonthlyProgress, loadPurchases, savePurchases, toPurchaseCsv, validatePurchase } from './purchase-ledger.js';
 import { portfolioView, portfolioTotals } from './portfolio-view.js';
@@ -15,6 +15,8 @@ export default function PurchaseTracker({ onClose, userData, onUserDataChange, s
   }, [userData?.purchases]);
   const [form, setForm] = useState({ date: today(), metal: 'gold', purity: '999', weightGrams: '', ratePerGram: '', gstPercent: '3', makingCharges: '0', jeweller: '', notes: '' });
   const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [query, setQuery] = useState('');
@@ -31,6 +33,8 @@ export default function PurchaseTracker({ onClose, userData, onUserDataChange, s
 
   async function addPurchase(event) {
     event.preventDefault();
+    if (savingRef.current) return;
+    savingRef.current = true; setSaving(true);
     try {
       const record = validatePurchase({...form, id: editingId || undefined});
       const next = [record, ...purchases.filter(p => p.id !== editingId)].sort((a, b) => b.date.localeCompare(a.date));
@@ -38,13 +42,16 @@ export default function PurchaseTracker({ onClose, userData, onUserDataChange, s
       setForm({ date: today(), metal: 'gold', purity: '999', weightGrams: '', ratePerGram: '', gstPercent: '3', makingCharges: '0', jeweller: '', notes: '' });
       setError(''); setShowForm(false); setEditingId(null);
     } catch (e) { setError(e.message); }
+    finally { savingRef.current = false; setSaving(false); }
   }
   async function removePurchase(id) {
-    if (deleteId !== id) return;
+    if (deleteId !== id || savingRef.current) return;
+    savingRef.current = true; setSaving(true);
     setDeleteId(null);
     const next = purchases.filter(p => p.id !== id);
     try { if (onUserDataChange) await onUserDataChange({ purchaseOperation: { deleteId: id } }); else { if (!isSignedIn) savePurchases(next); setPurchases(next); } setError(''); }
     catch (error) { setError(error.message || 'Could not update browser storage. Export your records before retrying.'); }
+    finally { savingRef.current = false; setSaving(false); }
   }
   function exportCsv() {
     const blob = new Blob([toPurchaseCsv(purchases)], { type: 'text/csv;charset=utf-8' });
@@ -70,11 +77,11 @@ export default function PurchaseTracker({ onClose, userData, onUserDataChange, s
       <label>Making charges (₹)<input type="number" min="0" step="0.01" value={form.makingCharges} onChange={e=>update('makingCharges',e.target.value)}/></label>
       <label>Jeweller (optional)<input maxLength="100" value={form.jeweller} onChange={e=>update('jeweller',e.target.value)}/></label>
       <label className="wide-field">Notes (optional)<textarea maxLength="500" value={form.notes} onChange={e=>update('notes',e.target.value)}/></label>
-      <div className="purchase-form-actions"><button type="button" className="text-button" onClick={()=>{setShowForm(false);setEditingId(null);setError('')}}>Cancel</button><button className="primary-button">{editingId ? 'Update purchase' : 'Save purchase'}</button></div>
+      <div className="purchase-form-actions"><button type="button" className="text-button" onClick={()=>{setShowForm(false);setEditingId(null);setError('')}}>Cancel</button><button className="primary-button" disabled={saving}>{saving ? 'Saving…' : editingId ? 'Update purchase' : 'Save purchase'}</button></div>
     </form>}
     {error && <p className="integration-note" role="alert">{error}</p>}
     {purchases.length > 0 && <div className="portfolio-controls"><label>Search purchases<input type="search" value={query} onChange={e=>{setQuery(e.target.value);setPage(1);}} placeholder="Jeweller, date, purity or notes"/></label><label>Metal<select value={metalFilter} onChange={e=>{setMetalFilter(e.target.value);setPage(1);}}><option value="all">All metals</option><option value="gold">Gold</option><option value="silver">Silver</option></select></label><label>Sort<select value={sort} onChange={e=>{setSort(e.target.value);setPage(1);}}><option value="newest">Newest first</option><option value="oldest">Oldest first</option><option value="highest">Highest invoice</option><option value="lowest">Lowest invoice</option></select></label></div>}
-    {deleteId && <div className="integration-note" role="group" aria-label="Confirm purchase deletion"><p>Delete the purchase dated {purchases.find(p=>p.id===deleteId)?.date}? This removes it from your ledger.</p><button className="text-button" onClick={()=>setDeleteId(null)}>Cancel</button><button className="refresh" onClick={()=>removePurchase(deleteId)}>Confirm deletion</button></div>}
+    {deleteId && <div className="integration-note" role="group" aria-label="Confirm purchase deletion"><p>Delete the purchase dated {purchases.find(p=>p.id===deleteId)?.date}? This removes it from your ledger.</p><button className="text-button" onClick={()=>setDeleteId(null)}>Cancel</button><button className="refresh" disabled={saving} onClick={()=>removePurchase(deleteId)}>Confirm deletion</button></div>}
     {!purchases.length ? <div className="empty-chart"><strong>No purchases recorded yet</strong><p>Add your first gold or silver purchase to see landed cost and monthly progress.</p></div> : !view.count ? <div className="empty-chart"><strong>No matching purchases</strong><button className="text-button" onClick={()=>{setQuery('');setMetalFilter('all');setPage(1);}}>Clear filters</button></div> : <div className="purchase-table-wrap"><table className="purchase-table"><thead><tr><th>Date / jeweller</th><th>Metal</th><th>Weight</th><th>Invoice total</th><th>Landed / g</th><th>Vs IBJA benchmark</th><th></th></tr></thead><tbody>{view.rows.map(p=>{ const benchmarkData = marketReport?.[p.metal]; const reference = benchmarkData?.status === 'OK' ? benchmarkData.priceInrPerGram : null; let comparison = null; try { comparison = compareInvoiceToBenchmark({ metal: p.metal, purity: p.purity, benchmarkRatePerGram: reference, landedRatePerGram: p.landedRatePerGram }); } catch { comparison = null; } return <tr key={p.id}><td>{p.date}<small>{p.jeweller || '—'}</small></td><td>{p.metal} · {p.purity}</td><td>{p.weightGrams} g</td><td>{inr(p.totalPaid)}<small>GST {inr(p.gstAmount)} · Making {inr(p.makingCharges)}</small></td><td>{inr(p.landedRatePerGram)}</td><td>{comparison ? <><strong>{comparison.assessment}</strong><small>{inr(Math.abs(comparison.differencePerGram))}/g {comparison.differencePerGram >= 0 ? 'above' : 'below'} · {comparison.premiumPercent.toFixed(2)}% · purity-adjusted</small><small>IBJA {benchmarkData.asOf || marketReport.asOfDate}</small></> : <span className="muted">No verified benchmark</span>}</td><td><button className="text-button" aria-label={'Edit purchase on '+p.date} onClick={()=>editPurchase(p)}><Pencil size={15}/></button><button className="delete-purchase" aria-label={'Delete purchase on '+p.date} onClick={()=>setDeleteId(p.id)}><Trash2 size={15}/></button></td></tr>; })}</tbody></table></div>}
     {view.count > 0 && <div className="portfolio-pagination"><span role="status">{view.count} matching records · Page {view.page} of {view.pages}</span><button className="refresh" disabled={view.page===1} onClick={()=>setPage(view.page-1)}>Previous</button><button className="refresh" disabled={view.page===view.pages} onClick={()=>setPage(view.page+1)}>Next</button></div>}
     <p className="hint">Calculation: (weight × rate + making charges) + GST. Confirm the tax basis and final amounts against your jeweller invoice. This ledger is for record-keeping, not investment advice.</p>
