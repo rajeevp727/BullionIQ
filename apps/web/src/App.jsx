@@ -217,6 +217,8 @@ export default function App() {
         publishData(normalized); setPendingTargets(userId, false); setPendingProfile(userId, false); publishError('');
       } catch (error) {
         publishError(error.message + ' This account\'s local records are preserved on this device.');
+        // Purchase form must not retry a committed local mutation as a new invoice.
+        if (patch.purchases) return local;
         throw error;
       }
     }
