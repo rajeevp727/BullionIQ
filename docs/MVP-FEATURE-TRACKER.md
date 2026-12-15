@@ -327,3 +327,5 @@ Validate private JSON root before API storage initialization: reject relative pa
 
 ### Feature 53 — Security and quality audit
 Corrected malformed legacy ownership markers (empty/whitespace must not authorize migration or export), enforced exact safe data API origins, and disabled fetch redirect following and caching for private data and authentication requests. Added three targeted regression groups. Full CI pending. Review remaining dependency audit and certification evidence separately; no live penetration test, browser acceptance or production certification claimed.
+
+Feature53 audit extension: add read-only PR dependency audit workflow for npm and NuGet (including transitive dependencies); high/critical findings block acceptance, audit-source failures must not be treated as clean. Fresh CI required. Lower-severity findings must be reviewed separately. No actual vulnerability audit result claimed before workflow completion.
