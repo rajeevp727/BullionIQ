@@ -58,7 +58,7 @@ test('gold purchase create edit and delete persist through mocked API',async()=>
  let stored=structuredClone(DEFAULT_USER_DATA);
  const mock=async(url,options)=>{
    if(options?.method==='PUT') stored=JSON.parse(options.body);
-   return {ok:true,json:async()=>structuredClone(stored)};
+   return {ok:true,json:async()=>({...structuredClone(stored),userId:'alice',revision:'saved'})};
  };
  const original=validatePurchase({...goldInput,id:'gold-persist'});
  for(const purchases of [[original],[validatePurchase({...original,weightGrams:2})],[]]){
