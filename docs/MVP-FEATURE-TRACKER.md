@@ -341,3 +341,8 @@ See [MVP acceptance](MVP-ACCEPTANCE.md) for current scope, baseline evidence, de
 ### Feature 67 — Production security/configuration review (15 Dec 2026)
 F66 PR #90 merged 7e9f1b4fcef789b4b0ae4eb80874f90e42a2d2b3; PR CI 49477784493, 49477784527, 49477784633, 49477784586 passed. Browser execution deferred; older tabs not coordinated.
 F67 extends API no-store to all API and health paths, adds explicit frame denial and disables Kestrel server header. Six HTTP test cases cover success/error headers and exact-origin CORS preflight, including deceptive suffix and null origin. CI pending. Kestrel/proxy wire headers, frontend hosting CSP, TLS, rate limits and deployed configuration require live acceptance; no SAST/DAST claimed. F79 SAST, F80 DAST, F81 final certification remain mandatory.
+
+15 Dec 2026: F67 PR #91 merged a29968578337d026d914d205db14d8783c69ae28; post-merge CI 49493633456 and 49493633390 passed.
+
+### Feature 68 — Deployment smoke verification
+Run `npm run verify:deployment -- https://app.example.test https://api.example.test` with actual authorized origins. Read-only HTTPS checks reject redirects, missing CSP, insecure API headers, unhealthy readiness and incorrect CORS. Five mocked test groups added to npm test; CI pending. Header presence is not CSP policy validation; proxy Server headers may cause failure. No live deployment, authenticated round trip, TLS policy audit or production acceptance claimed. Browser deferred. No resources provisioned.
