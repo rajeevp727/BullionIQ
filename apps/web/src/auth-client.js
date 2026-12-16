@@ -42,7 +42,7 @@ function requireApiBase(apiBase) {
 export function buildOAuthLoginUrl(apiBase, provider, appId, redirectUri) {
   const base = requireApiBase(apiBase);
   if (!['google', 'microsoft'].includes(provider)) throw new Error('Unsupported sign-in provider.');
-  if (!appId?.trim()) throw new Error('A TriSend application ID is required.');
+  if (appId !== 'bullioniq') throw new Error('The BullionIQ application ID is required.');
   let callback;
   try { callback = new URL(redirectUri); }
   catch { throw new Error('A valid OAuth callback URI is required.'); }
@@ -53,10 +53,50 @@ export function buildOAuthLoginUrl(apiBase, provider, appId, redirectUri) {
 
 export function readOAuthCallback(search) {
   const params = new URLSearchParams(search || '');
-  return {
-    authCode: params.get('auth_code'),
-    authError: params.get('error') || params.get('auth_error')
-  };
+  const codes = params.getAll('auth_code');
+  const errors = [...params.getAll('error'), ...params.getAll('auth_error')];
+  const invalid = { authCode: null, authError: 'invalid_callback' };
+  if (codes.length > 1 || errors.length > 1 || (codes.length && errors.length)) return invalid;
+  if (codes.length) return validCredential(codes[0]) ? { authCode: codes[0], authError: null } : invalid;
+  if (errors.length) return validCredential(errors[0]) ? { authCode: null, authError: errors[0] } : invalid;
+  return { authCode: null, authError: null };
+}
+
+const oauthIntentKey = 'bullioniq:oauth-intent:v1';
+const oauthIntentLifetimeMs = 10 * 60 * 1000;
+
+// This is a non-secret same-tab initiation marker, not a token, code, OAuth
+// state or cryptographic callback binding. TriSend remains the state/PKCE
+// authority. Fail closed if the marker cannot be written or consumed.
+export function recordOAuthIntent(storage, redirectUri, now = Date.now()) {
+  storage.setItem(oauthIntentKey, JSON.stringify({ redirectUri, issuedAt: now }));
+}
+
+export function consumeOAuthIntent(storage, redirectUri, now = Date.now()) {
+  try {
+    const raw = storage.getItem(oauthIntentKey);
+    storage.removeItem(oauthIntentKey);
+    const intent = JSON.parse(raw);
+    return isRecord(intent) && intent.redirectUri === redirectUri &&
+      Number.isFinite(intent.issuedAt) && Number.isFinite(now) &&
+      now >= intent.issuedAt && now - intent.issuedAt < oauthIntentLifetimeMs;
+  } catch { return false; }
+}
+
+// React Strict Mode replays effects on mount. Retain the same attempt (and
+// promise) in a component ref so removing the code from the URL does not lose
+// the sign-in, and a one-time ticket is never exchanged twice by effect replay.
+export function startOAuthCallbackAttempt(previous, search, clearCallback, exchange, consumeIntent = () => false) {
+  if (previous) return previous;
+  const { authCode, authError } = readOAuthCallback(search);
+  if (!authCode && !authError) return null;
+  try { clearCallback(); }
+  catch { return { authError: 'invalid_callback' }; }
+  let initiated = false;
+  try { initiated = consumeIntent() === true; } catch { /* fail closed */ }
+  if (authError) return { authError };
+  if (!initiated) return { authError: 'invalid_callback' };
+  return { sessionPromise: Promise.resolve().then(() => exchange(authCode)) };
 }
 
 export async function requestEmailOtp(apiBase, email, appId, fetchImpl = fetch) {
@@ -113,17 +153,17 @@ export async function signInWithEmailOtp(apiBase, { email, appId, otp }, fetchIm
 
 export async function validateAuthSession(apiBase, session, fetchImpl = fetch) {
   const base = requireApiBase(apiBase);
-  if (!session?.accessToken) throw new Error('An access token is required to validate the session.');
+  if (!validCredential(session?.accessToken)) throw new Error('A valid access token is required to validate the session.');
 
   let activeSession = session;
   let response = await fetchImpl(base + '/auth/me', {
-    redirect: 'error', cache: 'no-store',
+    redirect: 'error', cache: 'no-store', signal: authTimeout(),
     headers: { Authorization: 'Bearer ' + activeSession.accessToken }
   });
 
-  if (response.status === 401 && activeSession.refreshToken) {
+  if (response.status === 401 && validCredential(activeSession.refreshToken)) {
     const refreshResponse = await fetchImpl(base + '/auth/refresh', {
-      method: 'POST', redirect: 'error', cache: 'no-store',
+      method: 'POST', redirect: 'error', cache: 'no-store', signal: authTimeout(),
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ refreshToken: activeSession.refreshToken })
     });
@@ -134,18 +174,25 @@ export async function validateAuthSession(apiBase, session, fetchImpl = fetch) {
     }
     activeSession = refreshed;
     response = await fetchImpl(base + '/auth/me', {
-      redirect: 'error', cache: 'no-store',
+      redirect: 'error', cache: 'no-store', signal: authTimeout(),
     headers: { Authorization: 'Bearer ' + activeSession.accessToken }
     });
   }
 
   const user = await readResponseBody(response);
   if (!response.ok) throw responseError(user, 'TriSend could not verify this session. Please sign in again.');
-  if (!isRecord(user) || typeof user.id !== 'string' || !user.id.trim() ||
-      (user.appId !== undefined && user.appId !== 'bullioniq') ||
-      (user.role !== undefined && user.role !== 'BullionIQ'))
+  if (!isRecord(user) || !validCredential(user.id) ||
+      user.appId !== 'bullioniq' || user.role !== 'BullionIQ')
     throw new Error('TriSend returned an invalid user identity.');
-  return { session: activeSession, user };
+  // The validated /auth/me identity is authoritative for local account keys.
+  // A mismatched exchange/refresh identity must never migrate another ledger.
+  for (const candidate of [session.user, activeSession.user]) {
+    if (candidate !== undefined && (!isRecord(candidate) || candidate.id !== user.id ||
+        (candidate.appId !== undefined && candidate.appId !== user.appId) ||
+        (candidate.role !== undefined && candidate.role !== user.role)))
+      throw new Error('TriSend returned a conflicting session identity.');
+  }
+  return { session: { ...activeSession, user }, user };
 }
 
 export async function logoutAuthSession(apiBase, session, fetchImpl = fetch) {

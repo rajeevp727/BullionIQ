@@ -163,7 +163,7 @@ test('session validation returns the current user without refreshing a valid acc
   }, async (url, options) => {
     assert.equal(url, 'https://auth.example.com/auth/me');
     assert.equal(options.headers.Authorization, 'Bearer access');
-    return okJson({ id: 'user-1', email: 'user@example.com' });
+    return okJson({ id: 'user-1', email: 'user@example.com', appId:'bullioniq', role:'BullionIQ' });
   });
   assert.equal(result.session.accessToken, 'access');
   assert.equal(result.user.id, 'user-1');
@@ -181,7 +181,7 @@ test('session validation refreshes once after 401 and validates with the rotated
       return okJson({ accessToken: 'new-access', refreshToken: 'new-refresh' });
     }
     assert.equal(options.headers.Authorization, 'Bearer new-access');
-    return okJson({ id: 'user-1', email: 'user@example.com' });
+    return okJson({ id: 'user-1', email: 'user@example.com', appId:'bullioniq', role:'BullionIQ' });
   });
   assert.equal(calls.length, 3);
   assert.equal(result.session.accessToken, 'new-access');

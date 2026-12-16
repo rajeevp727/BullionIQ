@@ -121,7 +121,13 @@ test('auth session stays in React component memory and OAuth callback query is c
   const source = await readFile(new URL('./App.jsx', import.meta.url), 'utf8');
   assert.match(source, /const \[authSession, setAuthSession\] = useState\(null\)/);
   assert.match(source, /window\.history\.replaceState/);
-  assert.doesNotMatch(source, /localStorage|sessionStorage/);
+  // Only the non-secret one-use initiation marker may touch sessionStorage.
+  assert.match(source, /recordOAuthIntent\(window\.sessionStorage, redirectUri\)/);
+  const withoutIntent = source
+    .replaceAll('recordOAuthIntent(window.sessionStorage, redirectUri)', 'recordOAuthIntent(markerStorage, redirectUri)')
+    .replaceAll('consumeOAuthIntent(window.sessionStorage, redirectUri)', 'consumeOAuthIntent(markerStorage, redirectUri)')
+    .replaceAll('consumeOAuthIntent(window.sessionStorage, window.location.origin + window.location.pathname)', 'consumeOAuthIntent(markerStorage, window.location.origin + window.location.pathname)');
+  assert.doesNotMatch(withoutIntent, /localStorage|sessionStorage/);
 });
 
 test('profile persists across account reloads and updates without leaking to another account', async () => {
