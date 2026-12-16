@@ -6,7 +6,7 @@ Date: 15 December 2026. Scope: JSON-first, real TriSend authentication contract,
 Feature53 PR #74 merged as 185b4d40004629e745a07fdbf17ac69f8d3aac9a. On its final head 1c001398d4c1e09b4039ffdffa8ce71a122aca6f:
 - Core CI 49466182900: worker 57/57, web 132/132, API 111/111; 300 tests total, zero failed; frontend build, .NET build and deployment/restore script checks passed.
 - Frontend CI 49466182826 and market analysis CI 49466182836 passed.
-- Dependency audit 49466182818: npm reported zero vulnerabilities; NuGet reported no vulnerable packages for API and test projects from configured sources. No committed npm lockfile; audit applies to the resolved dependency tree only.
+- Dependency audit 49466182818: npm reported zero vulnerabilities; NuGet reported no vulnerable packages for API and test projects from configured sources. At this historical baseline no committed npm lockfile existed; the later repository tree includes package-lock.json and F69 CI used npm ci.
 - Frontend build 1.81 seconds on CI; main JS 64.06 kB gzip, CSS 4.36 kB gzip; lazy purchase, alert and backup chunks 5.63, 2.02 and 1.10 kB gzip. These are build metrics, not measured browser performance.
 
 ## Acceptance matrix
@@ -20,13 +20,13 @@ Feature53 PR #74 merged as 185b4d40004629e745a07fdbf17ac69f8d3aac9a. On its fina
 | Backup preview and restore | PR #71, account queue and revision tests | Same-volume previous version only |
 | Alerts and monthly reminders | PR #72, opt-out, expiry, restart and simulation | No real email; single worker |
 | Configuration and readiness | PR #73, private storage and origin tests | Production mount, HTTPS and CORS acceptance pending |
-| Security and resilience | PR #74, dependency audit and regression | No penetration test; npm lockfile absent |
+| Security and resilience | PR #74, dependency audit and regression | No penetration test; current lockfile present |
 | UI and Android | Responsive source, theme and keyboard tests; prior Android wrapper build | Browser waived; configured Android device acceptance pending |
 
-Final Feature54 CI and merge must be verified before recording roadmap 54/54. Roadmap completion is not equivalent to live production acceptance.
+16 Dec 2026: Feature54 PR #75 merged as 965f9e8e839e2db648043e333d06b8575a7061fc; PR workflows 49467052639, 49467052658, 49467052693 and 49467052690 passed. Original functional roadmap 54/54 merged. Roadmap completion is not equivalent to live production acceptance. F69 PR #93 merged as bf829db94f4be829e09c5641fecc2778e7776c5c after successful workflows 49740376459, 49740376461, 49740376734 and 49740376492; live provider acceptance remains unverified.
 
 ## Demo procedure
-1. Use Node 20+ and .NET 10 SDK. Run npm install, npm test, npm run build, and dotnet test apps/api/tests/BullionIQ.Api.Tests.csproj --configuration Release.
+1. Use Node 20+ and .NET 10 SDK. Run npm ci, npm test, npm run build, and dotnet test apps/api/tests/BullionIQ.Api.Tests.csproj --configuration Release.
 2. Run npm run dev from repository root for public dashboard and local unclaimed ledger demonstration. Use repository observations, not invented live prices. Do not use real personal data on a shared demo device.
 3. For authenticated demo configure actual TriSend and private JSON API per JSON-DEPLOYMENT.md. Do not use a fake production identity. For credential-free integration demonstration run the automated HTTP tests with test-only mocked identity and temporary JSON storage.
 4. Walk through gold/silver history, purchase entry, portfolio totals, settings, account isolation, backup and restore, alert preferences and simulated history. Signed-out migration protection is intentional. No live email should be sent.
@@ -38,3 +38,8 @@ Final Feature54 CI and merge must be verified before recording roadmap 54/54. Ro
 - Verify current market feed and 08:00 IST collection schedule; deploy private alert scheduler and confirm simulated events. Actual email delivery separate.
 - Configure Android Custom Tabs wrapper to actual HTTPS URL, rebuild and test device; not a native app.
 - Confirm real billing against ₹0 target; no paid infrastructure authorized by this document.
+
+### F70 live email OTP acceptance (outstanding)
+- Use the deployed BullionIQ HTTPS origin and a dedicated synthetic test account with authorized email delivery. Confirm the request/verify/exchange sequence and server-validated identity. Never record the code, access token, refresh token or email recipient in CI logs or PRs.
+- Check valid code, expired and reused codes, attempt limits and resend throttling against the configured provider without automated brute force or sending unsolicited messages. Confirm a timed-out request is not automatically retried, the UI stays responsive and no late identity is published after closing the sign-in panel.
+- F70 client tests use synthetic responses only; they do not establish delivery, live OTP expiry or rate-limit enforcement. Browser testing remains deferred, not passed. No live credentials, costs or real sends are implied.

@@ -44,10 +44,17 @@ function AuthPanel({ onClose, onAuthenticated, initialNotice }) {
   const [stage, setStage] = useState('email');
   const [notice, setNotice] = useState(initialNotice || 'Enter your email and we will send a one-time verification code.');
   const [busy, setBusy] = useState(false);
+  const pendingRef = useRef(false);
+  const activeRef = useRef(true);
+  useEffect(() => {
+    activeRef.current = true;
+    return () => { activeRef.current = false; };
+  }, []);
   const rawApiBase = import.meta.env.VITE_TRISEND_API_URL || '';
   const apiBase = rawApiBase.endsWith('/') ? rawApiBase.slice(0, -1) : rawApiBase;
   const appId = import.meta.env.VITE_TRISEND_APP_ID || 'bullioniq';
   function startOAuth(provider) {
+    if (pendingRef.current) return;
     if (!apiBase) return setNotice('TriSend API is not configured.');
     const redirectUri = window.location.origin + window.location.pathname;
     try { window.location.assign(buildOAuthLoginUrl(apiBase, provider, appId, redirectUri)); }
@@ -55,27 +62,36 @@ function AuthPanel({ onClose, onAuthenticated, initialNotice }) {
   }
   async function requestOtp(e) {
     e.preventDefault();
+    if (pendingRef.current) return;
     if (!apiBase) return setNotice('TriSend API is not configured. Set VITE_TRISEND_API_URL.');
+    pendingRef.current = true;
+    const requestedEmail = email.trim();
     setBusy(true); setNotice('');
     try {
-      const body = await requestEmailOtp(apiBase, email, appId);
+      const body = await requestEmailOtp(apiBase, requestedEmail, appId);
+      if (!activeRef.current) return;
+      setEmail(requestedEmail);
+      setOtp('');
       setStage('otp'); setNotice(body.message || 'If the address is eligible, a verification code has been sent.');
-    } catch (error) { setNotice(error.message); } finally { setBusy(false); }
+    } catch (error) { if (activeRef.current) setNotice(error.message); }
+    finally { pendingRef.current = false; if (activeRef.current) setBusy(false); }
   }
   async function verifyOtp(e) {
-    e.preventDefault(); if (!apiBase) return;
+    e.preventDefault(); if (!apiBase || pendingRef.current) return;
+    pendingRef.current = true;
     setBusy(true); setNotice('');
     try {
       const session = await signInWithEmailOtp(apiBase, { email, appId, otp });
-      await onAuthenticated(session);
-      onClose();
-    } catch (error) { setNotice(error.message); } finally { setBusy(false); }
+      if (!activeRef.current) return;
+      await onAuthenticated(session, () => activeRef.current);
+    } catch (error) { if (activeRef.current) setNotice(error.message); }
+    finally { pendingRef.current = false; if (activeRef.current) setBusy(false); }
   }
   return <div className="modal-backdrop" role="presentation"><section className="modal auth-modal" role="dialog" tabIndex={-1} aria-modal="true" aria-labelledby="auth-title">
-    <button className="modal-close" onClick={onClose} aria-label="Close"><X size={18}/></button>
+    <button className="modal-close" onClick={()=>{activeRef.current=false;onClose();}} aria-label="Close"><X size={18}/></button>
     <div className="eyebrow">PRIVATE ACCOUNT</div><h2 id="auth-title">Sign in to BullionIQ</h2><p className="modal-copy">Verify your email with a one-time code through TriSend.</p>
     <div className="auth-divider"><span>EMAIL VERIFICATION</span></div>
-    {stage === 'email' ? <form onSubmit={requestOtp}><label htmlFor="auth-email">Email address</label><input id="auth-email" type="email" required value={email} onChange={e=>setEmail(e.target.value)} placeholder="you@example.com"/><button className="primary-button" disabled={!apiBase || busy}>{busy ? 'Sending…' : 'Send verification code'}</button></form> : <form onSubmit={verifyOtp}><label htmlFor="auth-otp">Six-digit verification code</label><input id="auth-otp" inputMode="numeric" autoComplete="one-time-code" maxLength={6} pattern="[0-9]{6}" required value={otp} onChange={e=>setOtp(e.target.value.split('').filter(c => c >= '0' && c <= '9').join('').slice(0,6))} placeholder="123456"/><button className="primary-button" disabled={!apiBase || busy || otp.length!==6}>{busy ? 'Verifying…' : 'Verify and sign in'}</button><button type="button" className="text-button" onClick={()=>{setStage('email');setOtp('');setNotice('Enter your email to request a new code.')}}>Use a different email</button></form>}
+    {stage === 'email' ? <form onSubmit={requestOtp}><label htmlFor="auth-email">Email address</label><input id="auth-email" type="email" autoComplete="email" maxLength={254} disabled={busy} required value={email} onChange={e=>{if(!pendingRef.current)setEmail(e.target.value);}} placeholder="you@example.com"/><button className="primary-button" disabled={!apiBase || busy}>{busy ? 'Sending…' : 'Send verification code'}</button></form> : <form onSubmit={verifyOtp}><label htmlFor="auth-otp">Six-digit verification code</label><input id="auth-otp" inputMode="numeric" autoComplete="one-time-code" disabled={busy} maxLength={6} pattern="[0-9]{6}" required value={otp} onChange={e=>{if(!pendingRef.current)setOtp(e.target.value.split('').filter(c => c >= '0' && c <= '9').join('').slice(0,6));}} placeholder="123456"/><button className="primary-button" disabled={!apiBase || busy || otp.length!==6}>{busy ? 'Verifying…' : 'Verify and sign in'}</button><button type="button" className="text-button" disabled={busy} onClick={()=>{if(pendingRef.current)return;setStage('email');setOtp('');setNotice('Enter your email to request a new code.')}}>Use a different email</button></form>}
     {stage === 'email' && <><div className="auth-divider"><span>OR CONTINUE WITH</span></div><div className="auth-provider-actions"><button type="button" className="text-button" disabled={!apiBase || busy} onClick={()=>startOAuth('google')}><Chrome size={16}/> Google</button><button type="button" className="text-button" disabled={!apiBase || busy} onClick={()=>startOAuth('microsoft')}><Building2 size={16}/> Microsoft</button></div></>}
     <p className="integration-note" role="status">{notice}</p><p className="privacy-note"><ShieldCheck size={14}/> Email codes expire after 10 minutes. Direct browser authentication is enabled; session tokens stay in memory only and are cleared when this page is reloaded.</p>
   </section></div>;
@@ -261,19 +277,22 @@ export default function App() {
   }
   const rawTrisendBase = import.meta.env.VITE_TRISEND_API_URL || '';
   const trisendBase = rawTrisendBase.endsWith('/') ? rawTrisendBase.slice(0, -1) : rawTrisendBase;
-  async function loadAuthSession(session) {
+  async function loadAuthSession(session, isCurrent = () => true) {
+    if (!isCurrent()) return;
     const attempt = ++authAttemptRef.current;
     if (!trisendBase || !session?.accessToken) { setAuthUser(null); return; }
     try {
       const { session: activeSession, user } = await validateAuthSession(trisendBase, session);
+      if (!isCurrent()) return;
       if (attempt !== authAttemptRef.current) return;
       setUserData(DEFAULT_USER_DATA); setSyncError(''); setPanel('');
       activeSessionRef.current = activeSession;
       setAuthSession(activeSession); setAuthUser(user);
       await syncUserData(activeSession);
     } catch (error) {
+      if (!isCurrent()) return;
       if (attempt !== authAttemptRef.current) return;
-      setUserData(DEFAULT_USER_DATA); setPanel('');
+      setUserData(DEFAULT_USER_DATA);
       activeSessionRef.current = null;
       setAuthUser(null); setAuthSession(null);
       throw error;
