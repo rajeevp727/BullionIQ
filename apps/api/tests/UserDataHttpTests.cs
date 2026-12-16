@@ -185,6 +185,29 @@ public sealed class UserDataHttpTests
     });
 
     [Fact]
+    public Task Unix_storage_permission_failure_returns_no_store_503_and_preserves_both_accounts() => Run(async (client, directory) =>
+    {
+        if (OperatingSystem.IsWindows()) return;
+        client.DefaultRequestHeaders.Authorization = new("Bearer", "alice");
+        var alice = await Put(client, Payload("new", "Alice"));
+        client.DefaultRequestHeaders.Authorization = new("Bearer", "bob");
+        var bob = await Put(client, Payload("new", "Bob"));
+        var mode = File.GetUnixFileMode(directory);
+        try
+        {
+            File.SetUnixFileMode(directory, mode | UnixFileMode.OtherRead);
+            await Expect(await client.GetAsync(Data), HttpStatusCode.ServiceUnavailable);
+            await Expect(await client.PutAsJsonAsync(Data, Payload(Revision(bob), "Unsafe")), HttpStatusCode.ServiceUnavailable);
+            client.DefaultRequestHeaders.Authorization = new("Bearer", "alice");
+            await Expect(await client.GetAsync(Data), HttpStatusCode.ServiceUnavailable);
+        }
+        finally { File.SetUnixFileMode(directory, mode); }
+        Assert.Equal(Revision(alice), Revision(await Read(client)));
+        client.DefaultRequestHeaders.Authorization = new("Bearer", "bob");
+        Assert.Equal(Revision(bob), Revision(await Read(client)));
+    });
+
+    [Fact]
     public Task Invalid_payloads_never_change_saved_revision() => Run(async (client, _) =>
     {
         client.DefaultRequestHeaders.Authorization = new("Bearer", "alice");
