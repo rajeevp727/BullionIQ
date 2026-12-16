@@ -62,16 +62,40 @@ export function readOAuthCallback(search) {
   return { authCode: null, authError: null };
 }
 
+const oauthIntentKey = 'bullioniq:oauth-intent:v1';
+const oauthIntentLifetimeMs = 10 * 60 * 1000;
+
+// This is a non-secret same-tab initiation marker, not a token, code, OAuth
+// state or cryptographic callback binding. TriSend remains the state/PKCE
+// authority. Fail closed if the marker cannot be written or consumed.
+export function recordOAuthIntent(storage, redirectUri, now = Date.now()) {
+  storage.setItem(oauthIntentKey, JSON.stringify({ redirectUri, issuedAt: now }));
+}
+
+export function consumeOAuthIntent(storage, redirectUri, now = Date.now()) {
+  try {
+    const raw = storage.getItem(oauthIntentKey);
+    storage.removeItem(oauthIntentKey);
+    const intent = JSON.parse(raw);
+    return isRecord(intent) && intent.redirectUri === redirectUri &&
+      Number.isFinite(intent.issuedAt) && Number.isFinite(now) &&
+      now >= intent.issuedAt && now - intent.issuedAt < oauthIntentLifetimeMs;
+  } catch { return false; }
+}
+
 // React Strict Mode replays effects on mount. Retain the same attempt (and
 // promise) in a component ref so removing the code from the URL does not lose
 // the sign-in, and a one-time ticket is never exchanged twice by effect replay.
-export function startOAuthCallbackAttempt(previous, search, clearCallback, exchange) {
+export function startOAuthCallbackAttempt(previous, search, clearCallback, exchange, consumeIntent = () => false) {
   if (previous) return previous;
   const { authCode, authError } = readOAuthCallback(search);
   if (!authCode && !authError) return null;
   try { clearCallback(); }
   catch { return { authError: 'invalid_callback' }; }
+  let initiated = false;
+  try { initiated = consumeIntent() === true; } catch { /* fail closed */ }
   if (authError) return { authError };
+  if (!initiated) return { authError: 'invalid_callback' };
   return { sessionPromise: Promise.resolve().then(() => exchange(authCode)) };
 }
 

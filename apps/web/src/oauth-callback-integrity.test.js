@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { buildOAuthLoginUrl, readOAuthCallback, startOAuthCallbackAttempt, validateAuthSession } from './auth-client.js';
+import { buildOAuthLoginUrl, readOAuthCallback, startOAuthCallbackAttempt, recordOAuthIntent, consumeOAuthIntent, validateAuthSession } from './auth-client.js';
 
 const origin='https://auth.example.test';
 const identity={id:'account-a',email:'a@example.test',appId:'bullioniq',role:'BullionIQ'};
@@ -40,7 +40,7 @@ test('effect replay shares a single exchange even after the callback URL is clea
       assert.equal(cleared,1,'remove the code before exchanging');
       assert.equal(code,provider+'-code');
       return {accessToken:'access',refreshToken:'refresh'};
-    });
+    },()=>true);
     const replay=startOAuthCallbackAttempt(attempt,'',unexpected,unexpected);
     assert.equal(replay,attempt);
     assert.equal(replay.sessionPromise,attempt.sessionPromise);
@@ -55,7 +55,7 @@ test('a failed one-time exchange is shared, not retried during effect replay',as
   let calls=0;
   const attempt=startOAuthCallbackAttempt(null,'?auth_code=ticket',()=>{},async()=>{
     calls++; throw new Error('expired ticket');
-  });
+  },()=>true);
   const replay=startOAuthCallbackAttempt(attempt,'',unexpected,unexpected);
   await Promise.all([
     assert.rejects(attempt.sessionPromise,/expired ticket/),
@@ -102,4 +102,39 @@ test('App source retains the callback attempt only until consumed and guards sta
   assert.match(src,/!cancelled && generation === authAttemptRef\.current/);
   assert.match(src,/oauthCallbackRef\.current = null/);
   assert.match(src,/loadAuthSession\(session, \(\) => !cancelled\)/);
+});
+
+test('OAuth intent contains only callback URI and timestamp, is one-use, and expires at ten minutes',()=>{
+  const key='bullioniq:oauth-intent:v1';
+  const values=new Map();
+  const storage={getItem:k=>values.get(k)??null,setItem:(k,v)=>values.set(k,v),removeItem:k=>values.delete(k)};
+  const redirect='https://app.example.test/account';
+  recordOAuthIntent(storage,redirect,1000);
+  assert.deepEqual(JSON.parse(values.get(key)),{redirectUri:redirect,issuedAt:1000});
+  assert.equal(consumeOAuthIntent(storage,redirect,600999),true);
+  assert.equal(consumeOAuthIntent(storage,redirect,601000),false);
+  for(const [url,now] of [[redirect,601000],[redirect,999],['https://other.example.test/account',2000]]){
+    recordOAuthIntent(storage,redirect,1000);
+    assert.equal(consumeOAuthIntent(storage,url,now),false);
+    assert.equal(values.has(key),false);
+  }
+  values.set(key,'invalid-json');
+  assert.equal(consumeOAuthIntent(storage,redirect,2000),false);
+  assert.equal(consumeOAuthIntent({getItem:()=>{throw new Error('denied');}},redirect,2000),false);
+  assert.throws(()=>recordOAuthIntent({setItem:()=>{throw new Error('denied');}},redirect,1000),/denied/);
+});
+
+test('unsolicited callback fails closed and valid same-tab initiation is consumed exactly once',async()=>{
+  let cleared=0;
+  assert.deepEqual(startOAuthCallbackAttempt(null,'?auth_code=unrequested',()=>cleared++,unexpected),{authError:'invalid_callback'});
+  assert.equal(cleared,1);
+  assert.deepEqual(startOAuthCallbackAttempt(null,'?auth_code=unrequested',()=>{},unexpected,()=>{throw new Error('denied');}),{authError:'invalid_callback'});
+  let consumed=0,calls=0;
+  const first=startOAuthCallbackAttempt(null,'?auth_code=requested',()=>{},async()=>{
+    calls++;return {accessToken:'access',refreshToken:'refresh'};
+  },()=>{consumed++; return true;});
+  const replay=startOAuthCallbackAttempt(first,'',unexpected,unexpected,unexpected);
+  await Promise.all([first.sessionPromise,replay.sessionPromise]);
+  assert.equal(consumed,1);
+  assert.equal(calls,1);
 });

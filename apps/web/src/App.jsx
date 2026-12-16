@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useMemo, lazy, Suspense, Component } from 'react';
-import { buildOAuthLoginUrl, exchangeAuthCode, logoutAuthSession, startOAuthCallbackAttempt, requestEmailOtp, signInWithEmailOtp, validateAuthSession } from './auth-client.js';
+import { buildOAuthLoginUrl, exchangeAuthCode, logoutAuthSession, startOAuthCallbackAttempt, recordOAuthIntent, consumeOAuthIntent, requestEmailOtp, signInWithEmailOtp, validateAuthSession } from './auth-client.js';
 import { readTheme, persistTheme, nextTheme, installDialogKeyboard } from './workspace-ui.js';
 import { portfolioTotals } from './portfolio-view.js';
 class WorkspaceBoundary extends Component {
@@ -57,8 +57,14 @@ function AuthPanel({ onClose, onAuthenticated, initialNotice }) {
     if (pendingRef.current) return;
     if (!apiBase) return setNotice('TriSend API is not configured.');
     const redirectUri = window.location.origin + window.location.pathname;
-    try { window.location.assign(buildOAuthLoginUrl(apiBase, provider, appId, redirectUri)); }
-    catch (error) { setNotice(error.message); }
+    try {
+      const loginUrl = buildOAuthLoginUrl(apiBase, provider, appId, redirectUri);
+      recordOAuthIntent(window.sessionStorage, redirectUri);
+      window.location.assign(loginUrl);
+    } catch (error) {
+      try { consumeOAuthIntent(window.sessionStorage, redirectUri); } catch { /* unavailable storage */ }
+      setNotice(error.message || 'Unable to start provider sign-in.');
+    }
   }
   async function requestOtp(e) {
     e.preventDefault();
@@ -327,7 +333,8 @@ export default function App() {
       oauthCallbackRef.current,
       window.location.search,
       () => window.history.replaceState({}, document.title, window.location.pathname + window.location.hash),
-      code => exchangeAuthCode(trisendBase, code)
+      code => exchangeAuthCode(trisendBase, code),
+      () => consumeOAuthIntent(window.sessionStorage, window.location.origin + window.location.pathname)
     );
     if (!attempt) return;
     oauthCallbackRef.current = attempt;
