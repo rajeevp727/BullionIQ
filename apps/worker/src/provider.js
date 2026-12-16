@@ -3,7 +3,8 @@ const API_BASE = process.env.BULLION_API_BASE_URL ?? 'https://api.dharun.dev';
 async function getJson(url) {
   const headers = { accept: 'application/json' };
   if (process.env.BULLION_API_KEY) headers.authorization = `Bearer ${process.env.BULLION_API_KEY}`;
-  const response = await fetch(url, { headers, signal: AbortSignal.timeout(15000) });
+  if (url.protocol !== 'https:' || url.username || url.password) throw new Error('Bullion provider requires HTTPS without URL credentials');
+  const response = await fetch(url, { headers, redirect: 'error', signal: AbortSignal.timeout(15000) });
   if (!response.ok) {
     const error = new Error(`Bullion provider returned HTTP ${response.status}`);
     error.status = response.status;
@@ -17,6 +18,7 @@ async function getJson(url) {
 }
 
 const asNumber = value => {
+  if (typeof value !== 'number' && typeof value !== 'string') return null;
   const parsed = typeof value === 'string' ? Number(value.replaceAll(',', '')) : Number(value);
   return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
 };
@@ -50,6 +52,9 @@ export function normaliseHistory(payload, metal) {
   else throw new Error(`Unexpected ${metal} history shape from provider`);
   if (!Array.isArray(rows)) throw new Error(`Unexpected ${metal} history shape from provider`);
   return rows.map(row => {
+    if (!row || typeof row !== 'object' || Array.isArray(row)) return null;
+    if (row.metal != null && String(row.metal).toLowerCase() !== metal) return null;
+    if (row.currency != null && String(row.currency).toUpperCase() !== 'INR') return null;
     const rawDate = row.date ?? row.rate_date ?? row.observed_on;
     const date = rawDate == null ? '' : String(rawDate).slice(0, 10);
     const dateIsValid = /^\d{4}-\d{2}-\d{2}$/.test(date) &&
@@ -61,7 +66,7 @@ export function normaliseHistory(payload, metal) {
       Number(declaredPurity) === 999 ||
       ['999.0', '24k', '24kt', '24 karat', '24 carat'].includes(normalizedPurity);
     const price = pricePerGram(row, metal);
-    if (!dateIsValid || !purityIsValid || !price) return null;
+    if (!dateIsValid || !purityIsValid || !price || Number(price.toFixed(4)) <= 0) return null;
     return {
       id: `${metal}-${date}-ibja-999`,
       date,
