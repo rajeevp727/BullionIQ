@@ -9,8 +9,9 @@ public sealed class UserDataConflictException : Exception { }
 public sealed class JsonUserDataStore
 {
     private readonly string directory;
-    // Bounded striped locks: distinct accounts can proceed independently without an unbounded lock dictionary.
-    private readonly SemaphoreSlim[] gates = Enumerable.Range(0, 64).Select(_ => new SemaphoreSlim(1, 1)).ToArray();
+    // Process-wide bounded striped locks: serialize the same account even across adapter instances.
+    // Collisions (including other directories) are conservative; this is not a cross-process lock.
+    private static readonly SemaphoreSlim[] gates = Enumerable.Range(0, 64).Select(_ => new SemaphoreSlim(1, 1)).ToArray();
     private SemaphoreSlim Gate(string userId) => gates[(int)((uint)StringComparer.Ordinal.GetHashCode(UserDataPartition.ForUser(userId)) % (uint)gates.Length)];
 
     public JsonUserDataStore(string directory)
@@ -18,14 +19,50 @@ public sealed class JsonUserDataStore
         if (string.IsNullOrWhiteSpace(directory) || !Path.IsPathFullyQualified(directory))
             throw new ArgumentException("An absolute private storage path is required.", nameof(directory));
         this.directory = Path.GetFullPath(directory);
-        Directory.CreateDirectory(this.directory);
+        if (OperatingSystem.IsWindows()) Directory.CreateDirectory(this.directory);
+        else Directory.CreateDirectory(this.directory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        EnsurePrivateDirectory();
+    }
+
+    private const UnixFileMode NonOwnerAccess = UnixFileMode.GroupRead | UnixFileMode.GroupWrite | UnixFileMode.GroupExecute |
+        UnixFileMode.OtherRead | UnixFileMode.OtherWrite | UnixFileMode.OtherExecute;
+
+    private void EnsurePrivateDirectory()
+    {
+        var attributes = File.GetAttributes(directory);
+        if ((attributes & FileAttributes.Directory) == 0 || (attributes & FileAttributes.ReparsePoint) != 0)
+            throw new IOException("Storage root must be a real directory.");
+        if (!OperatingSystem.IsWindows() && (File.GetUnixFileMode(directory) & NonOwnerAccess) != 0)
+            throw new UnauthorizedAccessException("Storage directory must not grant group or other access.");
+    }
+
+    private void EnsureRegularDestination(string file)
+    {
+        EnsurePrivateDirectory();
+        try
+        {
+            var attributes = File.GetAttributes(file);
+            if ((attributes & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != 0)
+                throw new IOException("Storage entry cannot be a directory or symbolic link.");
+        }
+        catch (FileNotFoundException) { } // A new account or its first backup need not exist.
+    }
+
+    private static FileStream CreatePrivateFile(string path, FileAccess access, FileOptions options)
+    {
+        var settings = new FileStreamOptions
+        {
+            Mode = FileMode.CreateNew, Access = access, Share = FileShare.None, BufferSize = 4096, Options = options
+        };
+        if (!OperatingSystem.IsWindows()) settings.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        return new FileStream(path, settings);
     }
 
     public async Task ProbeAsync(CancellationToken ct)
     {
+        EnsurePrivateDirectory();
         var probe = Path.Combine(directory, ".ready-" + Guid.NewGuid().ToString("N"));
-        await using var stream = new FileStream(probe, FileMode.CreateNew, FileAccess.ReadWrite,
-            FileShare.None, 4096, FileOptions.Asynchronous | FileOptions.DeleteOnClose);
+        await using var stream = CreatePrivateFile(probe, FileAccess.ReadWrite, FileOptions.Asynchronous | FileOptions.DeleteOnClose);
         await stream.WriteAsync(new byte[] { 42 }, ct);
         await stream.FlushAsync(ct);
         stream.Position = 0;
@@ -44,15 +81,17 @@ public sealed class JsonUserDataStore
 
     private async Task WriteAtomicAsync(string file, string content, CancellationToken ct)
     {
+        EnsureRegularDestination(file);
         var temporary = file + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
-            await using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.Asynchronous))
+            await using (var stream = CreatePrivateFile(temporary, FileAccess.Write, FileOptions.Asynchronous))
             {
                 await stream.WriteAsync(Encoding.UTF8.GetBytes(content), ct);
                 stream.Flush(flushToDisk: true);
             }
             ct.ThrowIfCancellationRequested();
+            EnsureRegularDestination(file);
             File.Move(temporary, file, overwrite: true);
         }
         finally { if (File.Exists(temporary)) File.Delete(temporary); }
@@ -60,8 +99,10 @@ public sealed class JsonUserDataStore
 
     private async Task<JsonObject?> ReadBackupCoreAsync(string userId, CancellationToken ct)
     {
+        var file = BackupPath(userId);
+        EnsureRegularDestination(file);
         string raw;
-        try { raw = await File.ReadAllTextAsync(BackupPath(userId), ct); }
+        try { raw = await File.ReadAllTextAsync(file, ct); }
         catch (FileNotFoundException) { return null; }
         var envelope = JsonNode.Parse(raw) as JsonObject ?? throw new InvalidDataException("Invalid backup.");
         var content = envelope["content"]?.GetValue<string>() ?? throw new InvalidDataException("Missing backup content.");
@@ -101,6 +142,8 @@ public sealed class JsonUserDataStore
 
     private async Task<JsonObject> SaveCoreAsync(string userId, JsonObject payload, JsonObject? existing, CancellationToken ct)
     {
+        EnsureRegularDestination(AccountPath(userId));
+        EnsureRegularDestination(BackupPath(userId));
         var document = (JsonObject)payload.DeepClone();
         document["id"] = userId;
         document["userId"] = userId;
@@ -118,6 +161,7 @@ public sealed class JsonUserDataStore
     private async Task<JsonObject?> ReadCoreAsync(string userId, CancellationToken ct)
     {
         string file = AccountPath(userId);
+        EnsureRegularDestination(file);
         string json;
         try { json = await File.ReadAllTextAsync(file, ct); }
         catch (FileNotFoundException) { return null; }

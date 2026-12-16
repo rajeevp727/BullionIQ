@@ -196,6 +196,111 @@ public sealed class JsonUserDataStoreTests : IDisposable
         Assert.Empty(Directory.GetFiles(directory, "*.tmp"));
     }
 
+    [Fact]
+    public async Task Two_adapter_instances_cannot_commit_the_same_revision()
+    {
+        var firstStore = new JsonUserDataStore(directory);
+        var secondStore = new JsonUserDataStore(directory);
+        var first = await firstStore.SaveAsync("a", Payload("Initial"), "new");
+        async Task<JsonObject?> Write(JsonUserDataStore writer, string name)
+        {
+            try { return await writer.SaveAsync("a", Payload(name), Revision(first)); }
+            catch (UserDataConflictException) { return null; }
+        }
+        // Exercise both concurrent update and concurrent create, across adapter instances.
+        var results = await Task.WhenAll(Write(firstStore, "One"), Write(secondStore, "Two"));
+        var winner = Assert.Single(results.OfType<JsonObject>());
+        Assert.Equal(Revision(winner), Revision((await secondStore.ReadAsync("a"))!));
+        Assert.Equal(Revision(first), Revision((await firstStore.PreviewBackupAsync("a"))!));
+        Assert.Empty(Directory.GetFiles(directory, "*.tmp"));
+
+        async Task<bool> Create(JsonUserDataStore writer)
+        {
+            try { await writer.SaveAsync("b", Payload("B"), "new"); return true; }
+            catch (UserDataConflictException) { return false; }
+        }
+        Assert.Single((await Task.WhenAll(Create(firstStore), Create(secondStore))).Where(x => x));
+        Assert.Null(await secondStore.PreviewBackupAsync("b"));
+    }
+
+    [Fact]
+    public async Task Unix_new_directory_and_ledger_files_are_owner_only()
+    {
+        if (OperatingSystem.IsWindows()) return; // Windows ACLs are operator-managed.
+        var store = new JsonUserDataStore(directory);
+        var first = await store.SaveAsync("a", Payload("Initial"), "new");
+        await store.SaveAsync("a", Payload("Next"), Revision(first));
+        Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute,
+            File.GetUnixFileMode(directory));
+        foreach (var path in Directory.GetFiles(directory))
+            Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(path));
+        Assert.Single(Directory.GetFiles(directory, "*.backup"));
+        await store.ProbeAsync(CancellationToken.None);
+        Assert.Equal(2, Directory.GetFiles(directory).Length);
+    }
+
+    [Fact]
+    public async Task Unix_insecure_existing_or_changed_directory_fails_closed_without_mutating_records()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var store = new JsonUserDataStore(directory);
+        var first = await store.SaveAsync("a", Payload("Initial"), "new");
+        var mode = File.GetUnixFileMode(directory);
+        try
+        {
+            File.SetUnixFileMode(directory, mode | UnixFileMode.GroupRead);
+            Assert.Throws<UnauthorizedAccessException>(() => new JsonUserDataStore(directory));
+            Assert.False(await ApiSecurityPolicy.CheckReadyAsync(store.ProbeAsync, CancellationToken.None));
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => store.ReadAsync("a"));
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => store.SaveAsync("a", Payload("Unsafe"), Revision(first)));
+        }
+        finally { File.SetUnixFileMode(directory, mode); }
+        Assert.Equal(Revision(first), Revision((await store.ReadAsync("a"))!));
+        Assert.Null(await store.PreviewBackupAsync("a"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Unix_symbolic_ledger_or_backup_is_not_read_or_overwritten(bool backup)
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var store = new JsonUserDataStore(directory);
+        var first = await store.SaveAsync("a", Payload("Initial"), "new");
+        var second = await store.SaveAsync("a", Payload("Next"), Revision(first));
+        var path = Assert.Single(Directory.GetFiles(directory, backup ? "*.backup" : "*.json"));
+        var target = path + ".protected";
+        File.Move(path, target);
+        var contents = await File.ReadAllTextAsync(target);
+        File.CreateSymbolicLink(path, target);
+        if (backup)
+        {
+            await Assert.ThrowsAsync<IOException>(() => store.PreviewBackupAsync("a"));
+            await Assert.ThrowsAsync<IOException>(() => store.RestoreBackupAsync("a", Revision(second), Revision(first)));
+            Assert.Equal(Revision(second), Revision((await store.ReadAsync("a"))!));
+        }
+        else await Assert.ThrowsAsync<IOException>(() => store.ReadAsync("a"));
+        await Assert.ThrowsAsync<IOException>(() => store.SaveAsync("a", Payload("Unsafe"), Revision(second)));
+        Assert.Equal(contents, await File.ReadAllTextAsync(target));
+        Assert.NotNull(new FileInfo(path).LinkTarget);
+    }
+
+    [Fact]
+    public async Task Unix_dangling_ledger_link_is_not_treated_as_new_account()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var store = new JsonUserDataStore(directory);
+        await store.SaveAsync("a", Payload("Initial"), "new");
+        var path = Assert.Single(Directory.GetFiles(directory, "*.json"));
+        File.Delete(path);
+        var target = path + ".absent";
+        File.CreateSymbolicLink(path, target);
+        await Assert.ThrowsAsync<IOException>(() => store.ReadAsync("a"));
+        await Assert.ThrowsAsync<IOException>(() => store.SaveAsync("a", Payload("Unsafe"), "new"));
+        Assert.False(File.Exists(target));
+        Assert.NotNull(new FileInfo(path).LinkTarget);
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(directory)) Directory.Delete(directory, true);
