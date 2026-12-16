@@ -346,3 +346,8 @@ F67 extends API no-store to all API and health paths, adds explicit frame denial
 
 ### Feature 68 — Deployment smoke verification
 Run `npm run verify:deployment -- https://app.example.test https://api.example.test` with actual authorized origins. Read-only HTTPS checks reject redirects, missing CSP, insecure API headers, unhealthy readiness and incorrect CORS. Five mocked test groups added to npm test; CI pending. Header presence is not CSP policy validation; proxy Server headers may cause failure. No live deployment, authenticated round trip, TLS policy audit or production acceptance claimed. Browser deferred. No resources provisioned.
+
+16 Dec 2026: F54 PR #75 confirmed merged as 965f9e8e839e2db648043e333d06b8575a7061fc; PR CI 49467052639, 49467052658, 49467052693, 49467052690 passed. Original functional roadmap 54/54 merged; live acceptance separate. F68 PR #92 merged a2e77386008c3e73fcc16b2ef3d1ed317b91be46; PR CI 49669778678, 49669778697, 49669778730, 49669778720 passed; push CI 49731523676 and 49731523714 passed. Live deployment remains unverified.
+
+### Feature 69 — Market provider integrity
+Reject malformed row types, nonnumeric price types, explicit mismatched metal/currency and prices rounding to zero; require HTTPS without URL credentials and reject redirects. Three deterministic regression groups added. CI pending; actual provider availability, provenance and freshness acceptance remain pending. Browser deferred. No paid resources.
