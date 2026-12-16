@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useMemo, lazy, Suspense, Component } from 'react';
-import { buildOAuthLoginUrl, exchangeAuthCode, logoutAuthSession, readOAuthCallback, requestEmailOtp, signInWithEmailOtp, validateAuthSession } from './auth-client.js';
+import { buildOAuthLoginUrl, exchangeAuthCode, logoutAuthSession, startOAuthCallbackAttempt, requestEmailOtp, signInWithEmailOtp, validateAuthSession } from './auth-client.js';
 import { readTheme, persistTheme, nextTheme, installDialogKeyboard } from './workspace-ui.js';
 import { portfolioTotals } from './portfolio-view.js';
 class WorkspaceBoundary extends Component {
@@ -169,6 +169,7 @@ export default function App() {
   const [syncError, setSyncError] = useState(initialCache.error);
   const activeSessionRef = useRef(null);
   const authAttemptRef = useRef(0);
+  const oauthCallbackRef = useRef(null);
   const dataApiUrl = (import.meta.env.VITE_BULLIONIQ_DATA_API_URL || '').replace(/\/$/, '');
   async function syncUserData(session) {
     if (!session?.accessToken || !session?.user?.id) return;
@@ -322,17 +323,33 @@ export default function App() {
   }
   useEffect(() => { loadData(); }, []);
   useEffect(() => {
-    const { authCode, authError } = readOAuthCallback(window.location.search);
-    if (!authCode && !authError) return;
-    window.history.replaceState({}, document.title, window.location.pathname + window.location.hash);
-    if (authError) { setAuthNotice('Provider sign-in was not completed. Please try again.'); setPanel('auth'); return; }
+    const attempt = startOAuthCallbackAttempt(
+      oauthCallbackRef.current,
+      window.location.search,
+      () => window.history.replaceState({}, document.title, window.location.pathname + window.location.hash),
+      code => exchangeAuthCode(trisendBase, code)
+    );
+    if (!attempt) return;
+    oauthCallbackRef.current = attempt;
+    if (attempt.authError) { setAuthNotice('Provider sign-in was not completed. Please try again.'); setPanel('auth'); return; }
     let cancelled = false;
+    let generation = authAttemptRef.current;
     (async () => {
       try {
-        const session = await exchangeAuthCode(trisendBase, authCode);
-        if (!cancelled) await loadAuthSession(session);
+        const session = await attempt.sessionPromise;
+        if (!cancelled && generation === authAttemptRef.current) {
+          if (oauthCallbackRef.current === attempt) oauthCallbackRef.current = null;
+          const validation = loadAuthSession(session, () => !cancelled);
+          generation = authAttemptRef.current;
+          await validation;
+        }
       } catch (error) {
-        if (!cancelled) { setAuthNotice(error.message || 'Provider sign-in failed. Please try again.'); setPanel('auth'); }
+        if (!cancelled && generation === authAttemptRef.current) {
+          setAuthNotice(error.message || 'Provider sign-in failed. Please try again.'); setPanel('auth');
+        }
+      } finally {
+        // Do not retain a settled promise containing session tokens after use.
+        if (!cancelled && oauthCallbackRef.current === attempt) oauthCallbackRef.current = null;
       }
     })();
     return () => { cancelled = true; };
