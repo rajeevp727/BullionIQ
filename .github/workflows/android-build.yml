@@ -56,10 +56,6 @@ jobs:
         run: gradle --no-daemon "-PbullionSiteUrl=$SITE_URL" verifySiteUrlPolicy testDebugUnitTest lintDebug assembleDebug
       - name: Verify APK identity, SDK and signature; generate checksum
         run: bash scripts/verify-android-apk.sh
-      - name: Android 35 emulator launcher smoke
-        if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.run_emulator)
-        working-directory: apps/android
-        run: bash ../../scripts/android-emulator-smoke.sh
       - name: Publish debug APK and integrity evidence
         uses: actions/upload-artifact@v4
         with:
@@ -67,6 +63,10 @@ jobs:
           path: android-artifact/
           if-no-files-found: error
           retention-days: 14
+      - name: Android 35 emulator launcher smoke
+        if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.run_emulator)
+        working-directory: apps/android
+        run: bash ../../scripts/android-emulator-smoke.sh
       - name: Publish synthetic instrumentation reports
         if: always() && (github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.run_emulator))
         uses: actions/upload-artifact@v4
