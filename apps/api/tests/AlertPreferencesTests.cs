@@ -37,6 +37,40 @@ public sealed class AlertPreferencesTests
     }
 
     [Fact]
+    public void Delivery_consent_is_explicit_and_untrusted_recipient_is_removed()
+    {
+        var prefs = AlertPreferences.Defaults();
+        Assert.False(prefs["emailDelivery"]!.GetValue<bool>());
+        prefs.Remove("emailDelivery");
+        Assert.True(AlertPreferences.TryNormalize(prefs, out var legacy));
+        Assert.False(legacy["emailDelivery"]!.GetValue<bool>());
+        prefs["emailDelivery"] = true;
+        prefs["verifiedDeliveryEmail"] = "attacker@example.test";
+        Assert.True(AlertPreferences.TryNormalize(prefs, out var saved));
+        Assert.True(saved["emailDelivery"]!.GetValue<bool>());
+        Assert.False(saved.ContainsKey("verifiedDeliveryEmail"));
+        prefs["emailDelivery"] = "true";
+        Assert.False(AlertPreferences.TryNormalize(prefs, out _));
+    }
+
+    [Theory]
+    [InlineData("alice@example.test", true, true)]
+    [InlineData("alice@example.test", false, false)]
+    [InlineData("alice@example.test,bob@example.test", true, false)]
+    [InlineData("a@example.test\n", true, false)]
+    [InlineData("Alice <alice@example.test>", true, false)]
+    [InlineData("", true, false)]
+    public void Verified_identity_must_be_explicit_and_valid(string email, bool verified, bool expected)
+    {
+        var identity = new JsonObject { ["email"] = email, ["emailVerified"] = verified };
+        Assert.Equal(expected ? email : null, AlertPreferences.VerifiedDeliveryEmail(identity));
+        identity.Remove("emailVerified");
+        Assert.Null(AlertPreferences.VerifiedDeliveryEmail(identity));
+        identity["emailVerified"] = "true";
+        Assert.Null(AlertPreferences.VerifiedDeliveryEmail(identity));
+    }
+
+    [Fact]
     public async Task History_is_isolated_and_bounded()
     {
         var directory = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));

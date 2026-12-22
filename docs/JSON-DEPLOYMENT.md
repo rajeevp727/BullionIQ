@@ -33,7 +33,17 @@ BULLION_ALERT_SIMULATE=true
 BULLION_ALERT_PREFERENCES_DIR=/var/lib/bullioniq/alert-preferences
 BULLION_ALERT_HISTORY_DIR=/var/lib/bullioniq/alert-history
 ```
-Simulation never sends email. Live notification delivery remains a separate acceptance item. Keep independent, protected off-volume backups; the previous-version backup is not disaster recovery.
+Simulation never sends email. F73 implements gated live delivery; leave it disabled until TriSend adds a trustworthy Boolean `emailVerified` to authenticated `GET /auth/me`. The reviewed TriSend contract currently returns an email but does not attest verification. Never substitute a profile or browser-supplied address. The API will refuse email opt-in until verification is available; no existing account is opted in automatically.
+
+For authorized staging only, once verification is supported and a dedicated test account has opted in, use the shared private root and explicitly configure:
+```sh
+BULLION_ALERT_SIMULATE=false
+BULLION_ALERT_EMAIL_ENABLED=true
+BULLION_ALERT_CLAIMS_DIR=/var/lib/bullioniq/alert-claims
+BULLION_TRISEND_MESSAGING_ORIGIN=https://identity.example.test
+# Supply BULLION_TRISEND_MESSAGING_API_KEY through the private worker secret store.
+```
+Use separate sibling directories on a service-owned durable volume (0700 directories/0600 files), never public Actions or a repository path. Only the API writes recipient bindings and consent; the private worker rereads them before each claim. A concurrent opt-out cannot recall a request already in flight; account email changes/revocation must be reconciled with TriSend before production enablement. Claims are durable and intentionally never retried automatically, including crashes and ambiguous provider outcomes. A provider-accepted status is not proof of inbox delivery. Reconcile uncertain sends against private TriSend records using the stable per-account/event idempotency key; do not delete claims or retry blindly. Preserve claims alongside history in backups. No production enablement, actual send, cost or inbox acceptance has been verified. Keep independent, protected off-volume backups; the previous-version backup is not disaster recovery.
 
 ## Cost acceptance
 Use existing free allocations only if they include required runtime, durable storage, scheduling and network usage. Verify actual billing and quotas before enabling resources; a zero spending target is not a guarantee. Do not switch to ephemeral disk merely to meet the budget. If durable zero-cost hosting cannot be confirmed, retain local/private testing and mark production deployment pending.

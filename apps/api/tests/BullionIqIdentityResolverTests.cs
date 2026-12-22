@@ -156,4 +156,17 @@ public class BullionIqIdentityResolverTests
             new Factory(new Handler(_ => Json(body))), "https://trisend.example");
         Assert.Null(result);
     }
+    [Theory]
+    [InlineData("""{"id":"u1","email":"alice@example.test","appId":"bullioniq","role":"BullionIQ","emailVerified":true}""", "alice@example.test")]
+    [InlineData("""{"id":"u1","email":"alice@example.test","appId":"bullioniq","role":"BullionIQ"}""", null)]
+    [InlineData("""{"id":"u1","email":"alice@example.test","appId":"bullioniq","role":"BullionIQ","emailVerified":false}""", null)]
+    public async Task Resolves_delivery_identity_only_from_explicit_trisend_verification(string body, string? expected)
+    {
+        var context = Context("Bearer token");
+        context.Request.Headers["X-Verified-Email"] = "attacker@example.test";
+        var result = await BullionIqIdentityResolver.ResolveDeliveryIdentityAsync(context,
+            new Factory(new Handler(_ => Json(body))), "https://trisend.example");
+        Assert.NotNull(result);
+        Assert.Equal(expected, result!.Value.VerifiedDeliveryEmail);
+    }
 }

@@ -250,14 +250,14 @@ app.MapPut("/api/me/backup", async (HttpContext context, JsonObject payload, IHt
 app.MapGet("/api/me/alerts/preferences", async (HttpContext context, IHttpClientFactory clients) =>
 {
     context.Response.Headers["Cache-Control"] = "no-store";
-    var user = await BullionIqIdentityResolver.ResolveAsync(context, clients, trisendBase);
+    var user = await BullionIqIdentityResolver.ResolveDeliveryIdentityAsync(context, clients, trisendBase);
     if (user is null) return Results.Unauthorized();
     if (alertStore is null) return Results.StatusCode(501);
     try
     {
         var saved = await alertStore.ReadAsync(user.Value.UserId, context.RequestAborted);
-        if (saved is null) return Results.Ok(new { revision = "new", preferences = AlertPreferences.Defaults() });
-        return Results.Ok(new { revision = saved["revision"], preferences = saved["preferences"] });
+        if (saved is null) return Results.Ok(new { revision = "new", preferences = AlertPreferences.Defaults(), emailDeliveryAvailable = user.Value.VerifiedDeliveryEmail is not null });
+        return Results.Ok(new { revision = saved["revision"], preferences = saved["preferences"], emailDeliveryAvailable = user.Value.VerifiedDeliveryEmail is not null });
     }
     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException)
     {
@@ -268,17 +268,24 @@ app.MapGet("/api/me/alerts/preferences", async (HttpContext context, IHttpClient
 app.MapPut("/api/me/alerts/preferences", async (HttpContext context, JsonObject payload, IHttpClientFactory clients) =>
 {
     context.Response.Headers["Cache-Control"] = "no-store";
-    var user = await BullionIqIdentityResolver.ResolveAsync(context, clients, trisendBase);
+    var user = await BullionIqIdentityResolver.ResolveDeliveryIdentityAsync(context, clients, trisendBase);
     if (user is null) return Results.Unauthorized();
     if (alertStore is null) return Results.StatusCode(501);
     if (!AlertPreferences.TryNormalize(payload["preferences"], out var preferences))
         return Results.BadRequest(new { message = "Provide valid opt-in preferences and dip thresholds above zero and at most 100." });
     if (payload["revision"] is not JsonValue value || !value.TryGetValue<string>(out var revision) || string.IsNullOrWhiteSpace(revision))
         return Results.StatusCode(428);
+    var emailDelivery = preferences["emailDelivery"]!.GetValue<bool>();
+    if (emailDelivery && user.Value.VerifiedDeliveryEmail is null)
+        return Results.BadRequest(new { message = "Email delivery requires a verified TriSend email address." });
     try
     {
-        var saved = await alertStore.SaveAsync(user.Value.UserId, new JsonObject { ["preferences"] = preferences }, revision, context.RequestAborted);
-        return Results.Ok(new { revision = saved["revision"], preferences = saved["preferences"] });
+        var saved = await alertStore.SaveAsync(user.Value.UserId, new JsonObject
+        {
+            ["preferences"] = preferences,
+            ["verifiedDeliveryEmail"] = emailDelivery ? user.Value.VerifiedDeliveryEmail : null
+        }, revision, context.RequestAborted);
+        return Results.Ok(new { revision = saved["revision"], preferences = saved["preferences"], emailDeliveryAvailable = user.Value.VerifiedDeliveryEmail is not null });
     }
     catch (UserDataConflictException) { return Results.Conflict(new { message = "Alert preferences changed. Reload before saving." }); }
     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException)

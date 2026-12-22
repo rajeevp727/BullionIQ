@@ -9,6 +9,13 @@ public static class BullionIqIdentityResolver
     public static async Task<(string UserId, string Email)?> ResolveAsync(
         HttpContext context, IHttpClientFactory clients, string triSendBase)
     {
+        var identity = await ResolveDeliveryIdentityAsync(context, clients, triSendBase);
+        return identity is null ? null : (identity.Value.UserId, identity.Value.Email);
+    }
+
+    public static async Task<(string UserId, string Email, string? VerifiedDeliveryEmail)?> ResolveDeliveryIdentityAsync(
+        HttpContext context, IHttpClientFactory clients, string triSendBase)
+    {
         var values = context.Request.Headers.Authorization;
         if (values.Count != 1) return null;
         var authorization = values.ToString();
@@ -36,7 +43,7 @@ public static class BullionIqIdentityResolver
                 !string.Equals(role, "BullionIQ", StringComparison.Ordinal) ||
                 string.IsNullOrWhiteSpace(id)) return null;
 
-            return (id, email);
+            return (id, email, AlertPreferences.VerifiedDeliveryEmail(identity));
         }
         catch (HttpRequestException) { return null; }
         catch (TaskCanceledException) { return null; }

@@ -1,6 +1,10 @@
 export function normalizeAlertPreferences(input) {
   if (typeof input?.monthlyReminder !== 'boolean') throw new Error('Invalid monthly reminder preference.');
   const result = { monthlyReminder: input.monthlyReminder };
+  if (input.emailDelivery !== undefined) {
+    if (typeof input.emailDelivery !== 'boolean') throw new Error('Invalid email delivery preference.');
+    result.emailDelivery = input.emailDelivery;
+  }
   for (const metal of ['gold', 'silver']) {
     const rule = input[metal];
     const dipPct = typeof rule?.dipPct === 'string' && rule.dipPct.trim() ? Number(rule.dipPct) : rule?.dipPct;
@@ -24,6 +28,7 @@ export async function alertRequest(base, token, resource, payload, fetchImpl = f
     ...(payload === undefined ? {} : {body: JSON.stringify({revision: payload.revision, preferences: normalizeAlertPreferences(payload.preferences)})})
   });
   if (response.status === 401) throw new Error('Session expired. Sign in again.');
+  if (response.status === 400) throw new Error('Check the thresholds and verified email requirements.');
   if (response.status === 409) throw new Error('Preferences changed. Reload before saving.');
   if (!response.ok) throw new Error('Alert service is unavailable. Try again.');
   const data = await response.json();
@@ -32,5 +37,6 @@ export async function alertRequest(base, token, resource, payload, fetchImpl = f
     return data;
   }
   if (typeof data?.revision !== 'string' || !data.revision) throw new Error('Invalid alert revision.');
-  return { revision: data.revision, preferences: normalizeAlertPreferences(data.preferences) };
+  return { revision: data.revision, preferences: normalizeAlertPreferences(data.preferences),
+    ...(typeof data.emailDeliveryAvailable === 'boolean' ? { emailDeliveryAvailable: data.emailDeliveryAvailable } : {}) };
 }
