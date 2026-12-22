@@ -9,7 +9,7 @@ Personal gold and silver buying intelligence for India.
 - IBJA benchmark rate history provider via India API.
 - Independent 24K/999 gold and 999 silver analysis.
 - Idempotent observation storage in `data/observations.json`.
-- Daily GitHub Actions workflow at 08:00 IST, plus manual dispatch.
+- Daily GitHub Actions workflow targeting 08:00 IST (02:30 UTC), with a conditional 08:30 IST recovery slot and main-branch manual dispatch. GitHub may delay scheduled starts; actual timing is recorded.
 - Automated tests for missing, stale and insufficient-history safeguards.
 - Email OTP and Google/Microsoft sign-in call TriSend directly from the browser over HTTPS; no BullionIQ .NET BFF is required.
 
@@ -47,6 +47,12 @@ npm run dev
 ```
 
 Set `ANALYSIS_START_DATE=2026-10-02` to choose the first day to import. Default is 2 October 2026.
+
+### Scheduled collection and recovery
+
+The daily market workflow collects only on schedule or a manual main-branch dispatch; PRs and ordinary merges validate without changing the market snapshot. A scheduled invocation skips before dependency installation when the committed public report proves complete, non-stale collection for both metals on that India calendar day at or after 08:00. The 08:30 recovery slot runs collection only when that evidence is missing; a delayed primary also skips if recovery completed first. Manual dispatch deliberately forces a collection. Public collection never processes private alerts.
+
+The market report includes collection mode, UTC target, actual start, completion, and delay from the primary slot (when scheduled). A same-day collection does not prove a same-day benchmark is available; holidays and provider publication delays are handled by existing freshness safeguards. The collection job has a ten-minute timeout and serializes writes. A failed or rejected push leaves the previous committed report in place; the recovery slot or manual main dispatch can retry and the prior artifact can assist diagnosis. There is no exact-time SLA on GitHub-hosted runners and the two slots can both be delayed or missed. Review Actions timing and free-minute usage before relying on the schedule; no additional paid service has been provisioned.
 
 ## Data persistence and cost
 
