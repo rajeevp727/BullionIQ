@@ -9,17 +9,15 @@ on:
       - 'apps/web/public/data/**'
   workflow_dispatch:
   schedule:
-    - cron: '30 2 * * *' # 08:00 Asia/Kolkata
+    - cron: '30 2 * * *' # Primary: 08:00 Asia/Kolkata
+    - cron: '0 3 * * *' # Recovery only: 08:30 Asia/Kolkata
 
 permissions:
-  contents: write
-
-concurrency:
-  group: bullioniq-market-collection-${{ github.ref }}
-  cancel-in-progress: false
+  contents: read
 
 jobs:
   validate:
+    if: github.event_name == 'pull_request' || github.event_name == 'push'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -39,26 +37,45 @@ jobs:
           node --check scripts/deployment-smoke.mjs
           node --check scripts/restore-market-data.mjs
           node --check scripts/two-account-crud-acceptance.mjs
+          node --check scripts/collection-preflight.mjs
 
   collect-and-analyse:
-    if: github.event_name != 'pull_request'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    permissions:
+      contents: write
+    concurrency:
+      group: bullioniq-market-collection-main
+      cancel-in-progress: false
+    timeout-minutes: 10
     runs-on: ubuntu-latest
+    env:
+      BULLION_COLLECTION_TRIGGER: ${{ github.event_name }}
+      BULLION_COLLECTION_CRON: ${{ github.event.schedule }}
+      BULLION_ALERTS_ENABLED: 'false'
+      BULLION_ALERT_EMAIL_ENABLED: 'false'
     steps:
-      - name: Checkout triggering branch
+      - name: Checkout current main
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.ref_name }}
+          ref: main
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Check collection timing and same-day completion
+        id: preflight
+        run: node scripts/collection-preflight.mjs
       - name: Install
+        if: steps.preflight.outputs.skip == 'false'
         run: npm ci
-      - name: Run analysis tests
-        run: npm test
+      - name: Run worker tests
+        if: steps.preflight.outputs.skip == 'false'
+        run: npm run test --workspace @bullioniq/worker
       - name: Collect history and analyse
+        if: steps.preflight.outputs.skip == 'false'
         run: npm run collect
       - name: Archive market data backup before git persistence
+        if: steps.preflight.outputs.skip == 'false'
         uses: actions/upload-artifact@v4
         with:
           name: bullioniq-market-data-${{ github.run_id }}
@@ -68,13 +85,12 @@ jobs:
           retention-days: 90
           if-no-files-found: error
       - name: Persist observations and report
-        env:
-          TARGET_BRANCH: ${{ github.ref_name }}
+        if: steps.preflight.outputs.skip == 'false'
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+rajeevp727@users.noreply.github.com'
           git add apps/web/public/data/observations.json apps/web/public/data/report.json
           if ! git diff --cached --quiet; then
             git commit -m "data: update daily bullion observations"
-            git push origin "HEAD:${TARGET_BRANCH}"
+            git push origin HEAD:main
           fi

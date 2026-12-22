@@ -26,7 +26,7 @@ Vite values are public; never put keys or credentials there. Configure exact fro
 - Run the web app from apps/web with the public frontend variables. Verify real sign-in and two account isolation.
 - Check GET /health (process liveness) and GET /health/ready (storage and TriSend availability; 503 if unavailable). Neither endpoint is a substitute for an authenticated round trip.
 - Verify account data persists across API restart, and previous-version backup preview and restore work using a test account.
-- Configure a single durable worker job at 08:00 IST (02:30 UTC). The public GitHub market collector must not receive account files. The private worker reads shared storage using the configuration below. Do not publish private history artifacts or commit private data.
+- Configure a single durable private worker job at 08:00 IST (02:30 UTC). Use the existing `npm run collect` local mode on the private host (do not set the public GitHub trigger variables); private alert completion must not depend on the public market report marker. The public GitHub market workflow has an 08:30 IST conditional recovery slot and records actual collection timing, but scheduled jobs can be delayed or skipped. The public collector explicitly disables private alerts and must never receive account files. The private worker reads shared storage using the configuration below. Do not publish private history artifacts or commit private data.
 ```sh
 BULLION_ALERTS_ENABLED=true
 BULLION_ALERT_SIMULATE=true
