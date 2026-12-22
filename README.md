@@ -80,3 +80,4 @@ The operator-only encrypted disaster-recovery commands and dry-run restore proce
 - Live retail/jeweller quote feeds (manual invoice entry, GST and making-charge calculations are implemented).
 - Live email notifications (guarded integration requires explicit verified TriSend identity, consent, private worker credentials and deployment acceptance; disabled by default).
 - Production deployment and live end-to-end cloud sync verification.
+- Configured Android website and real-device service acceptance; see [Android APK build and test guide](apps/android/README.md).

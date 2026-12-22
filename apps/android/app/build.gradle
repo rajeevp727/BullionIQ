@@ -1,7 +1,40 @@
 plugins { id 'com.android.application' version '8.7.3' }
+
+// Mirror SiteUrl's canonical public HTTPS contract at build time. Empty means an
+// intentionally unconfigured launcher; never substitute an unverified host.
 def site = providers.gradleProperty('bullionSiteUrl').orElse('').get()
-if (site && !(site ==~ /https:\/\/[A-Za-z0-9.-]+(?::[0-9]+)?(?:\/[A-Za-z0-9._~\/-]*)?/)) {
-    throw new GradleException('bullionSiteUrl must be an HTTPS website URL without credentials, query or fragment')
+def validSite = { String value ->
+    try {
+        if (value.length() > 2048) return false
+        def uri = new URI(value)
+        def host = uri.host
+        def label = '[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?'
+        def port = uri.port
+        def path = uri.rawPath
+        return uri.scheme == 'https' && host && host.length() <= 253 &&
+            host.matches(label + '(?:\\.' + label + ')+') &&
+            !host.substring(host.lastIndexOf('.') + 1).matches('[0-9]+') &&
+            uri.rawUserInfo == null && uri.rawQuery == null && uri.rawFragment == null &&
+            port != 0 && port >= -1 && port <= 65535 &&
+            uri.rawAuthority == host + (port == -1 ? '' : ':' + port) &&
+            path != null && path.matches('(?:/[A-Za-z0-9._~-]*)*') &&
+            !path.contains('//') && !path.split('/').any { it == '.' || it == '..' }
+    } catch (IllegalArgumentException | java.net.URISyntaxException ignored) { return false }
+}
+if (site && !validSite(site)) {
+    throw new GradleException('bullionSiteUrl must be a canonical HTTPS website without credentials, query, fragment or ambiguous path')
+}
+tasks.register('verifySiteUrlPolicy') {
+    doLast {
+        ['https://example.test', 'https://example.test:8443/app', 'https://example.test/'].each {
+            if (!validSite(it)) throw new GradleException('Valid HTTPS configuration was rejected')
+        }
+        ['http://example.test', 'https://example.test:99999', 'https://example.test:', 'https://example.test/a/../b',
+         'https://example.test/%2e%2e', 'https://user@example.test', 'https://example.test/?token=x',
+         'https://localhost', 'https://example.test//a'].each {
+            if (validSite(it)) throw new GradleException('Unsafe HTTPS configuration was accepted')
+        }
+    }
 }
 android {
     namespace 'in.rajeevstech.bullioniq'
@@ -10,8 +43,9 @@ android {
         applicationId 'in.rajeevstech.bullioniq'
         minSdk 23
         targetSdk 35
-        versionCode 1
-        versionName '0.1.0'
+        versionCode 2
+        versionName '0.2.0'
+        testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
         buildConfigField 'String', 'SITE_URL', '"' + site + '"'
     }
     buildFeatures { buildConfig true }
@@ -20,4 +54,7 @@ android {
 dependencies {
     implementation 'androidx.browser:browser:1.8.0'
     testImplementation 'junit:junit:4.13.2'
+    androidTestImplementation 'androidx.test:runner:1.6.2'
+    androidTestImplementation 'androidx.test:core:1.6.1'
+    androidTestImplementation 'androidx.test.ext:junit:1.2.1'
 }
