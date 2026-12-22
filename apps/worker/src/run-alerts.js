@@ -1,9 +1,11 @@
-import { readFile, readdir } from 'node:fs/promises';
-import { isAbsolute, join } from 'node:path';
+import { readFile, readdir, lstat, mkdir } from 'node:fs/promises';
+import { isAbsolute, join, resolve, dirname } from 'node:path';
 import { createHash } from 'node:crypto';
 import { AlertHistory } from './alert-history.js';
+import { DeliveryClaims } from './delivery-claims.js';
+import { createTriSendEmailSender, isDeliveryMailbox } from './trisend-email.js';
 
-export async function runAlerts({ report, accounts, history, today, simulate = false }) {
+export async function runAlerts({ report, accounts, history, today, simulate = false, delivery = null }) {
   if (!Array.isArray(accounts)) throw new Error('Expected private account configuration array');
   const ids = new Set();
   for (const account of accounts) {
@@ -11,22 +13,31 @@ export async function runAlerts({ report, accounts, history, today, simulate = f
       throw new Error('Invalid or duplicate account configuration');
     ids.add(account.id);
   }
-  let created = 0, simulated = 0;
+  let created = 0, simulated = 0, accepted = 0, uncertain = 0;
   for (const account of accounts) {
-    const result = await history.process(account.id, { report, preferences: account.preferences, today }, simulate);
+    const result = await history.process(account.id, { report, preferences: account.preferences, today }, simulate, delivery);
     created += result.created;
     simulated += result.simulated;
+    accepted += result.accepted ?? 0;
+    uncertain += result.uncertain ?? 0;
   }
-  return { accounts: accounts.length, created, simulated };
+  return { accounts: accounts.length, created, simulated, ...(delivery && !simulate ? {accepted, uncertain} : {}) };
 }
 
-export async function readPreferenceAccounts(directory) {
+export async function readPreferenceAccounts(directory, live = false) {
   if (!isAbsolute(directory)) throw new Error('Private absolute preferences directory required');
+  if (live) await requirePrivateDirectory(directory);
   const files = await readdir(directory, { withFileTypes: true });
   const accounts = [];
   for (const entry of files) {
     if (!entry.isFile() || !/^[0-9A-F]{64}\.json$/.test(entry.name)) continue;
-    const doc = JSON.parse(await readFile(join(directory, entry.name), 'utf8'));
+    const path = join(directory, entry.name);
+    if (live) {
+      const stat = await lstat(path);
+      if (!stat.isFile() || stat.isSymbolicLink() || (process.platform !== 'win32' && (stat.mode & 0o077)))
+        throw new Error('Private preference file required');
+    }
+    const doc = JSON.parse(await readFile(path, 'utf8'));
     if (typeof doc.userId !== 'string' || !doc.userId.trim() || doc.id !== doc.userId ||
         typeof doc.revision !== 'string' || !doc.revision ||
         createHash('sha256').update(doc.userId).digest('hex').toUpperCase() + '.json' !== entry.name)
@@ -35,19 +46,48 @@ export async function readPreferenceAccounts(directory) {
     if (typeof p?.monthlyReminder !== 'boolean' || !['gold','silver'].every(m =>
         typeof p[m]?.enabled === 'boolean' && Number.isFinite(p[m]?.dipPct) && p[m].dipPct > 0 && p[m].dipPct <= 100))
       throw new Error('Invalid private alert preferences');
-    accounts.push({ id: doc.userId, preferences: p });
+    if (p.emailDelivery !== undefined && typeof p.emailDelivery !== 'boolean')
+      throw new Error('Invalid email delivery preference');
+    accounts.push({ id: doc.userId, preferences: p, ...(live && p.emailDelivery === true &&
+      isDeliveryMailbox(doc.verifiedDeliveryEmail) ? { recipient: doc.verifiedDeliveryEmail } : {}) });
   }
   return accounts;
 }
 
-export async function runConfiguredAlerts(report, today, env = process.env) {
+async function requirePrivateDirectory(directory, create = false) {
+  if (create) await mkdir(directory, { recursive: true, mode: 0o700 });
+  const stat = await lstat(directory);
+  if (!stat.isDirectory() || stat.isSymbolicLink() || (process.platform !== 'win32' && (stat.mode & 0o077)))
+    throw new Error('Private alert directory required');
+}
+
+export async function runConfiguredAlerts(report, today, env = process.env, fetchImpl = globalThis.fetch) {
   if (env.BULLION_ALERTS_ENABLED !== 'true') return null;
   const config = env.BULLION_ALERT_ACCOUNTS_FILE;
   const directory = env.BULLION_ALERT_HISTORY_DIR;
   const preferencesDirectory = env.BULLION_ALERT_PREFERENCES_DIR;
   if (Boolean(config) === Boolean(preferencesDirectory) || !isAbsolute(config || preferencesDirectory || '') || !directory || !isAbsolute(directory))
     throw new Error('Private absolute alert configuration and history paths required');
-  const accounts = preferencesDirectory ? await readPreferenceAccounts(preferencesDirectory) : JSON.parse(await readFile(config, 'utf8'));
-  return runAlerts({ report, accounts, history: new AlertHistory(directory), today,
-    simulate: env.BULLION_ALERT_SIMULATE === 'true' });
+  const simulate = env.BULLION_ALERT_SIMULATE === 'true';
+  const live = env.BULLION_ALERT_EMAIL_ENABLED === 'true';
+  let delivery = null;
+  if (live) {
+    if (simulate || env.BULLION_ALERT_SIMULATE !== 'false' || !preferencesDirectory || config)
+      throw new Error('Email delivery requires explicit non-simulation and API-owned preferences');
+    const claimsDirectory = env.BULLION_ALERT_CLAIMS_DIR;
+    if (!claimsDirectory || !isAbsolute(claimsDirectory)) throw new Error('Private claims path required');
+    const paths = [preferencesDirectory, directory, claimsDirectory].map(p => resolve(p));
+    if (new Set(paths).size !== 3 || !paths.every(p => dirname(p) === dirname(paths[0])))
+      throw new Error('Email delivery requires distinct sibling directories on a private durable root');
+    await requirePrivateDirectory(dirname(paths[0]));
+    await requirePrivateDirectory(preferencesDirectory);
+    await requirePrivateDirectory(directory, true);
+    await requirePrivateDirectory(claimsDirectory, true);
+    const send = createTriSendEmailSender({ origin: env.BULLION_TRISEND_MESSAGING_ORIGIN,
+      apiKey: env.BULLION_TRISEND_MESSAGING_API_KEY, fetchImpl });
+    delivery = { send, claims: new DeliveryClaims(claimsDirectory), validRecipient: isDeliveryMailbox,
+      currentAccount: async id => (await readPreferenceAccounts(preferencesDirectory, true)).find(a => a.id === id) };
+  }
+  const accounts = preferencesDirectory ? await readPreferenceAccounts(preferencesDirectory, live) : JSON.parse(await readFile(config, 'utf8'));
+  return runAlerts({ report, accounts, history: new AlertHistory(directory), today, simulate, delivery });
 }

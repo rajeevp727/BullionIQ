@@ -36,7 +36,7 @@ export default function AlertPanel({ apiBase, token, onClose }) {
   return <div className="modal-backdrop"><section className="modal" role="dialog" aria-modal="true" aria-labelledby="alerts-title" tabIndex={-1}>
     <button type="button" className="text-button" onClick={onClose} aria-label="Close alerts">Close</button>
     <div className="eyebrow">PRIVATE ACCOUNT</div><h2 id="alerts-title">Price alerts</h2>
-    <p className="modal-copy">Choose independent gold and silver dip thresholds. Monthly reminders run on the fifth. Real email delivery is not enabled yet.</p>
+    <p className="modal-copy">Choose independent gold and silver dip thresholds. Monthly reminders run on the fifth. Email delivery requires a verified TriSend address and service configuration. Provider acceptance does not confirm inbox delivery.</p>
     {busy && <p role="status">Working…</p>}
     {error && <p role="alert">{error}</p>}{notice && <p role="status">{notice}</p>}
     <button type="button" className="text-button" disabled={busy} onClick={()=>setReload(x=>x+1)}>Reload saved preferences and history</button>
@@ -46,8 +46,10 @@ export default function AlertPanel({ apiBase, token, onClose }) {
         <label>{metal} dip threshold (%)<input type="number" required min="0.000001" max="100" step="any" value={record.preferences[metal].dipPct} onChange={e=>change(metal,'dipPct',e.target.value)}/></label>
       </div>)}
       <label><input type="checkbox" checked={record.preferences.monthlyReminder} onChange={e=>setRecord(old=>({...old,preferences:{...old.preferences,monthlyReminder:e.target.checked}}))}/> Monthly reminder</label>
+      <label><input type="checkbox" checked={record.preferences.emailDelivery === true} disabled={!record.emailDeliveryAvailable && record.preferences.emailDelivery !== true} onChange={e=>setRecord(old=>({...old,preferences:{...old.preferences,emailDelivery:e.target.checked}}))}/> Send alerts to my verified TriSend email</label>
+      {!record.emailDeliveryAvailable && <p role="status">Verified email delivery is unavailable for this account.</p>}
       <button className="primary-button" type="submit">Save alerts</button></fieldset></form>}
     <h3>Notification history</h3>
-    {record && (history.length ? <ul>{history.map((event,i)=><li key={event.id || i}>{event.type === 'monthly-reminder' ? 'Monthly reminder' : event.metal + ' price dip'} — {event.createdDate} ({event.deliveryStatus})</li>)}</ul> : <p>No notifications yet.</p>)}
+    {record && (history.length ? <ul>{history.map((event,i)=><li key={event.id || i}>{event.type === 'monthly-reminder' ? 'Monthly reminder' : event.metal + ' price dip'} — {event.createdDate} ({event.deliveryStatus === "provider-accepted" ? "Accepted by email provider" : event.deliveryStatus === "delivery-uncertain" ? "Delivery uncertain — no automatic retry" : event.deliveryStatus})</li>)}</ul> : <p>No notifications yet.</p>)}
   </section></div>;
 }

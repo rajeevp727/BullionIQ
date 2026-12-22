@@ -68,5 +68,5 @@ The code is not a live cloud sync until the API is deployed, durable JSON storag
 
 - Official IBJA commercial API credentials.
 - Live retail/jeweller quote feeds (manual invoice entry, GST and making-charge calculations are implemented).
-- Email notifications (no email is sent by this implementation).
+- Live email notifications (guarded integration requires explicit verified TriSend identity, consent, private worker credentials and deployment acceptance; disabled by default).
 - Production deployment and live end-to-end cloud sync verification.
