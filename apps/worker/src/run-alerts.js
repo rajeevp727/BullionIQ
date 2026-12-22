@@ -61,6 +61,18 @@ async function requirePrivateDirectory(directory, create = false) {
     throw new Error('Private alert directory required');
 }
 
+// A disaster-recovered root may contain stale consent and omit claims made after
+// the snapshot. Reconcile with the authoritative provider before permitting real sends.
+async function requireDeliveryReviewComplete(root) {
+  try {
+    await lstat(join(root, '.restore-review-required'));
+  } catch (error) {
+    if (error.code === 'ENOENT') return;
+    throw error;
+  }
+  throw new Error('Restored storage requires delivery-claim and consent reconciliation before real email');
+}
+
 export async function runConfiguredAlerts(report, today, env = process.env, fetchImpl = globalThis.fetch) {
   if (env.BULLION_ALERTS_ENABLED !== 'true') return null;
   const config = env.BULLION_ALERT_ACCOUNTS_FILE;
@@ -79,14 +91,19 @@ export async function runConfiguredAlerts(report, today, env = process.env, fetc
     const paths = [preferencesDirectory, directory, claimsDirectory].map(p => resolve(p));
     if (new Set(paths).size !== 3 || !paths.every(p => dirname(p) === dirname(paths[0])))
       throw new Error('Email delivery requires distinct sibling directories on a private durable root');
-    await requirePrivateDirectory(dirname(paths[0]));
+    const storageRoot = dirname(paths[0]);
+    await requirePrivateDirectory(storageRoot);
+    await requireDeliveryReviewComplete(storageRoot);
     await requirePrivateDirectory(preferencesDirectory);
     await requirePrivateDirectory(directory, true);
     await requirePrivateDirectory(claimsDirectory, true);
     const send = createTriSendEmailSender({ origin: env.BULLION_TRISEND_MESSAGING_ORIGIN,
       apiKey: env.BULLION_TRISEND_MESSAGING_API_KEY, fetchImpl });
     delivery = { send, claims: new DeliveryClaims(claimsDirectory), validRecipient: isDeliveryMailbox,
-      currentAccount: async id => (await readPreferenceAccounts(preferencesDirectory, true)).find(a => a.id === id) };
+      currentAccount: async id => {
+        await requireDeliveryReviewComplete(storageRoot);
+        return (await readPreferenceAccounts(preferencesDirectory, true)).find(a => a.id === id);
+      } };
   }
   const accounts = preferencesDirectory ? await readPreferenceAccounts(preferencesDirectory, live) : JSON.parse(await readFile(config, 'utf8'));
   return runAlerts({ report, accounts, history: new AlertHistory(directory), today, simulate, delivery });

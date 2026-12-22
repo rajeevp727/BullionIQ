@@ -8,7 +8,7 @@
   "scripts": {
     "dev": "npm run dev --workspace @bullioniq/web",
     "build": "npm run build --workspace @bullioniq/web",
-    "test": "npm run test --workspace @bullioniq/worker && npm run test --workspace @bullioniq/web && node --test scripts/verify-deployment.test.mjs",
+    "test": "npm run test --workspace @bullioniq/worker && npm run test --workspace @bullioniq/web && node --test scripts/verify-deployment.test.mjs scripts/private-backup.test.mjs",
     "collect": "npm run collect --workspace @bullioniq/worker",
     "benchmark": "node scripts/benchmark.mjs",
     "verify:deployment": "node scripts/verify-deployment.mjs"

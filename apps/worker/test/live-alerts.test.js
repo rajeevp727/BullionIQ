@@ -96,3 +96,33 @@ test('insecure private preference mode fails before any send', { skip: process.p
   await chmod(f.env.BULLION_ALERT_PREFERENCES_DIR, 0o755);
   await assert.rejects(runConfiguredAlerts(report, today, f.env, () => assert.fail('unexpected send')), /Private alert directory/);
 });
+
+
+test('disaster-restore review marker blocks live delivery but leaves simulation available', async t => {
+  const f = await setup(t); await f.save('alice');
+  const { dirname } = await import('node:path');
+  const marker = join(dirname(f.env.BULLION_ALERT_PREFERENCES_DIR), '.restore-review-required');
+  await writeFile(marker, 'Reconcile claims and consent', { mode: 0o600 });
+  let calls = 0;
+  const fetch = async () => { calls++; return new Response(JSON.stringify(accepted)); };
+  await assert.rejects(runConfiguredAlerts(report, today, f.env, fetch), /requires delivery-claim and consent reconciliation/);
+  assert.equal(calls, 0);
+  const simulated = await runConfiguredAlerts(report, today, { ...f.env, BULLION_ALERT_EMAIL_ENABLED: 'false', BULLION_ALERT_SIMULATE: 'true' }, fetch);
+  assert.equal(simulated.simulated, 2);
+  assert.equal(calls, 0);
+});
+
+test('a review marker appearing during a run stops subsequent delivery', async t => {
+  const f = await setup(t); await f.save('alice');
+  const { dirname } = await import('node:path');
+  const marker = join(dirname(f.env.BULLION_ALERT_PREFERENCES_DIR), '.restore-review-required');
+  let calls = 0;
+  const fetch = async () => {
+    calls++;
+    await writeFile(marker, 'Review required', { mode: 0o600 });
+    return new Response(JSON.stringify(accepted));
+  };
+  await assert.rejects(runConfiguredAlerts(report, today, f.env, fetch), /requires delivery-claim and consent reconciliation/);
+  assert.equal(calls, 1);
+  assert.equal((await f.history.read('alice')).filter(e => e.deliveryStatus === 'provider-accepted').length, 1);
+});

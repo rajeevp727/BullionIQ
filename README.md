@@ -70,6 +70,10 @@ The authenticated data API is in `apps/api` (.NET 10). It validates each bearer 
 
 The code is not a live cloud sync until the API is deployed, durable JSON storage (or Cosmos) is configured, TriSend is reachable, and `VITE_BULLIONIQ_DATA_API_URL` is configured. No Azure resource is provisioned by the repository change.
 
+## Private JSON backup and recovery
+
+The operator-only encrypted disaster-recovery commands and dry-run restore procedure are documented in the [JSON deployment and recovery guide](docs/JSON-DEPLOYMENT.md#private-json-disaster-recovery-f75). Back up the full private JSON root offline, retain keys and encrypted archives separately, and restore only into a new directory. Restored roots block real alert email until claim and consent reconciliation. Production recovery and cost acceptance remain separate.
+
 ## Not yet enabled
 
 - Official IBJA commercial API credentials.
