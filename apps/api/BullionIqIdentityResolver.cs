@@ -6,7 +6,14 @@ namespace BullionIQ.Api;
 
 public static class BullionIqIdentityResolver
 {
-    public static async Task<(string UserId, string Email, string? VerifiedDeliveryEmail)?> ResolveAsync(
+    public static async Task<(string UserId, string Email)?> ResolveAsync(
+        HttpContext context, IHttpClientFactory clients, string triSendBase)
+    {
+        var identity = await ResolveDeliveryIdentityAsync(context, clients, triSendBase);
+        return identity is null ? null : (identity.Value.UserId, identity.Value.Email);
+    }
+
+    public static async Task<(string UserId, string Email, string? VerifiedDeliveryEmail)?> ResolveDeliveryIdentityAsync(
         HttpContext context, IHttpClientFactory clients, string triSendBase)
     {
         var values = context.Request.Headers.Authorization;

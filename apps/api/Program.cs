@@ -250,7 +250,7 @@ app.MapPut("/api/me/backup", async (HttpContext context, JsonObject payload, IHt
 app.MapGet("/api/me/alerts/preferences", async (HttpContext context, IHttpClientFactory clients) =>
 {
     context.Response.Headers["Cache-Control"] = "no-store";
-    var user = await BullionIqIdentityResolver.ResolveAsync(context, clients, trisendBase);
+    var user = await BullionIqIdentityResolver.ResolveDeliveryIdentityAsync(context, clients, trisendBase);
     if (user is null) return Results.Unauthorized();
     if (alertStore is null) return Results.StatusCode(501);
     try
@@ -268,7 +268,7 @@ app.MapGet("/api/me/alerts/preferences", async (HttpContext context, IHttpClient
 app.MapPut("/api/me/alerts/preferences", async (HttpContext context, JsonObject payload, IHttpClientFactory clients) =>
 {
     context.Response.Headers["Cache-Control"] = "no-store";
-    var user = await BullionIqIdentityResolver.ResolveAsync(context, clients, trisendBase);
+    var user = await BullionIqIdentityResolver.ResolveDeliveryIdentityAsync(context, clients, trisendBase);
     if (user is null) return Results.Unauthorized();
     if (alertStore is null) return Results.StatusCode(501);
     if (!AlertPreferences.TryNormalize(payload["preferences"], out var preferences))
