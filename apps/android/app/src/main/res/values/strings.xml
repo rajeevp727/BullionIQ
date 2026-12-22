@@ -1,0 +1,11 @@
+<resources>
+    <string name="app_name">BullionIQ</string>
+    <string name="configured_status">Your personal gold and silver intelligence. Open BullionIQ in your secure browser.</string>
+    <string name="pending_status">Website configuration pending. Install a build configured with the verified BullionIQ HTTPS address.</string>
+    <string name="open_bullioniq">Open BullionIQ</string>
+    <string name="no_browser">Install or enable a browser to open BullionIQ.</string>
+    <item name="launcher_scroll" type="id"/>
+    <item name="launcher_title" type="id"/>
+    <item name="launcher_status" type="id"/>
+    <item name="open_bullioniq" type="id"/>
+</resources>
