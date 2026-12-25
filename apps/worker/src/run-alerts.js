@@ -90,6 +90,7 @@ export async function runConfiguredAlerts(report, today, env = process.env, fetc
       database: env.BULLION_COSMOS_DATABASE_ID, container: env.BULLION_COSMOS_CONTAINER_ID, fetchImpl, strongReads: live });
     await gateway.probe();
     const ids = await gateway.preferenceIds();
+    if (live) for (const id of ids) await gateway.requireRecoveryReviewed(id);
     const accounts = ids.map(id => ({ id }));
     const delivery = live ? { send: createTriSendEmailSender({ origin: env.BULLION_TRISEND_MESSAGING_ORIGIN,
       apiKey: env.BULLION_TRISEND_MESSAGING_API_KEY, fetchImpl }) } : null;

@@ -11,7 +11,7 @@
 | Private persistence | One service-owned durable private JSON directory; separate encrypted backup | Existing eligible Cosmos DB account, provisioned throughput only; no local JSON on ephemeral disk |
 | Alert worker | Single private host job, simulation only | Disabled; public market collection only |
 | Market history | Existing public collection pipeline; publish public data with each release, or approved static-file refresh | Existing public pipeline and approved rebuild/publish |
-| Production boundary | Full JSON feature path, subject to actual live acceptance | **F83 code parity prepared:** account backup, preferences, history and claims implemented; live parity, independent recovery and private worker deployment unverified |
+| Production boundary | Full JSON feature path, subject to actual live acceptance | **F83/F84 prepared:** account backup, preferences, history, claims and offline migration/recovery; live parity, actual recovery and private worker deployment unverified |
 
 No free-tier escalation, paid disks, paid always-on hosts, paid database tiers, automatic upgrades, or paid usage are authorized. Review provider pricing/limits and account billing controls immediately before use:
 
@@ -77,7 +77,7 @@ The static output is apps/web/dist. Deploy that, not Vite's development server. 
 
 - Only use an existing eligible, verified free Cosmos DB provisioned account with existing BullionIQ/UserData container and /userId partition key. Keep server-only Cosmos__Endpoint and Cosmos__Key in provider secret configuration; configure Cosmos__DatabaseId=BullionIQ, Cosmos__ContainerId=UserData, Storage__Provider=Cosmos, TriSend__BaseUrl and Cors__AllowedOrigins__0. API startup reads, but does not create, container resources.
 - Preflight the API hosting plan, runtime/build availability and HTTPS trusted-proxy behavior before deploying. A free Render instance has no durable filesystem; never point a JSON adapter at it. Use the static host with the built web artifacts, exact routes/origins and reviewed CSP. Select Free explicitly only where provider controls prevent paid usage. No automatic keep-alive traffic, paid plan upgrade or extra services.
-- Private alert worker and delivery remain disabled. F83 adds account-level backup, preference, history and claim persistence; stage only synthetic accounts and test those paths with actual approved Cosmos configuration. Do not migrate real JSON data. Before full production, verify live feature parity, independent backup/restore, migration/reconciliation, quota, consistency, partition isolation, worker hosting and cost. The [inactive private Cosmos worker template](COSMOS-SETUP.md#private-cosmos-alert-worker-inactive) is separate from both activated profiles.
+- Private alert worker and delivery remain disabled. F83 adds account-level backup, preference, history and claim persistence; stage only synthetic accounts and test those paths with actual approved Cosmos configuration. Do not migrate real JSON data. F84 provides an [offline migration and recovery runbook](COSMOS-MIGRATION-RECOVERY.md), encrypted capsules, a create-only rehearsal and persisted email recovery holds. Before full production, verify live feature parity, independently captured complete export/import and actual recovery, migration/reconciliation, quota, consistency, partition isolation, worker hosting and cost. The [inactive private Cosmos worker template](COSMOS-SETUP.md#private-cosmos-alert-worker-inactive) is separate from both activated profiles.
 
 ## Release checklist (not completed by preparation)
 

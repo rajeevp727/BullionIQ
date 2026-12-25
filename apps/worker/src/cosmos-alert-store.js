@@ -4,17 +4,18 @@ import { isDeliveryMailbox } from './trisend-email.js';
 
 const PREFERENCES = 'alert-preferences';
 const HISTORY = 'alert-history';
+const HOLD = 'recovery-hold';
 const MAX_DOCUMENT_BYTES = 1_500_000;
 const MAX_ACCOUNTS = 1000;
 const MAX_PAGES = 40;
 const exactIdentity = value => typeof value === 'string' && value.trim().length > 0;
 export function auxiliaryId(userId, kind) {
-  if (!exactIdentity(userId) || ![PREFERENCES, HISTORY, 'ledger-backup'].includes(kind))
+  if (!exactIdentity(userId) || ![PREFERENCES, HISTORY, HOLD, 'ledger-backup', 'alert-preferences-backup'].includes(kind))
     throw new Error('Invalid Cosmos auxiliary identity');
   const id = '__bullioniq-v1-' + kind;
   return userId === id ? id + '-aux' : id;
 }
-function claimId(userId, eventId) {
+export function claimId(userId, eventId) {
   if (![userId,eventId].every(v => exactIdentity(v) && v.length <= 256)) throw new Error('Invalid claim identity');
   const id = '__bullioniq-v1-claim-' + createHash('sha256').update(eventId, 'utf8').digest('hex');
   return id === userId ? id + '-aux' : id;
@@ -120,7 +121,7 @@ export class CosmosAlertGateway {
   }
 
   async read(userId, id, kind) {
-    if (id !== auxiliaryId(userId, kind) || ![PREFERENCES, HISTORY].includes(kind))
+    if (id !== auxiliaryId(userId, kind) || ![PREFERENCES, HISTORY, HOLD].includes(kind))
       throw new Error('Invalid Cosmos read document kind');
     const link = this.#collection + '/docs/' + id;
     const result = await this.#request('GET', 'docs', link, link, { partition: userId });
@@ -177,6 +178,13 @@ export class CosmosAlertGateway {
     throw new Error('Cosmos alert account scan incomplete');
   }
 
+  async requireRecoveryReviewed(userId) {
+    const hold = await this.read(userId, auxiliaryId(userId, HOLD), HOLD);
+    // A restored or migrated account may have stale consent or missing later claims.
+    // Any hold (even malformed beyond its identity) blocks; no runtime auto-clear.
+    if (hold) throw new Error('Cosmos recovery requires claim and consent reconciliation before real email');
+  }
+
   async preference(userId) {
     const stored = await this.read(userId, auxiliaryId(userId, PREFERENCES), PREFERENCES);
     return stored ? validatePreferences(stored.doc, userId) : null;
@@ -188,6 +196,7 @@ export class CosmosAlertGateway {
 export class CosmosAlertHistory {
   constructor(gateway) { this.gateway = gateway; }
   async process(userId, input, simulate = false, delivery = null) {
+    if (delivery && !simulate) await this.gateway.requireRecoveryReviewed(userId);
     const current = await this.gateway.preference(userId);
     if (!current) return { created: 0, simulated: 0, ...(delivery ? {accepted:0,uncertain:0} : {}) };
     const preferences = current.preferences;
@@ -222,6 +231,7 @@ export class CosmosAlertHistory {
       event.deliveryStatus = 'delivery-uncertain';
       await persist(); // Never send unless both the create-only claim and uncertain write completed.
       if (!claimed) { uncertain++; continue; }
+      await this.gateway.requireRecoveryReviewed(userId);
       const latest = await this.gateway.preference(userId);
       if (pendingAlertDisposition(event, latest?.preferences, input.today) !== 'pending' ||
           latest.preferences.emailDelivery !== true || latest.recipient !== account.recipient) { uncertain++; continue; }
