@@ -87,7 +87,7 @@ public sealed class UserDataHttpTests
         }
     }
 
-    private static async Task Run(Func<HttpClient, string, Task> test, string provider = "UnifiedJson")
+    private static async Task Run(Func<HttpClient, string, Task> test, string provider = "UnifiedJson", bool retiredSettings = false)
     {
         var directory = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
         var settings = new Dictionary<string, string>
@@ -96,6 +96,7 @@ public sealed class UserDataHttpTests
             ["TriSend__BaseUrl"] = "https://identity.example.test",
             ["Cors__AllowedOrigins__0"] = "https://app.example.test"
         };
+        if (retiredSettings) settings["Cosmos__Key"] = "synthetic-retired-setting";
         var previous = settings.Keys.ToDictionary(key => key, Environment.GetEnvironmentVariable);
         try
         {
@@ -341,6 +342,15 @@ public sealed class UserDataHttpTests
         var reached = false;
         var error = await Assert.ThrowsAnyAsync<Exception>(() => Run((_, _) => { reached = true; return Task.CompletedTask; }, provider));
         Assert.Contains("Only UnifiedJson is supported", error.ToString());
+        Assert.False(reached);
+    }
+    [Fact]
+    public async Task Unified_configuration_with_retired_credentials_fails_closed_without_leaking_value()
+    {
+        var reached = false;
+        var error = await Assert.ThrowsAnyAsync<Exception>(() => Run((_, _) => { reached = true; return Task.CompletedTask; }, retiredSettings: true));
+        Assert.Contains("Remove retired storage settings", error.ToString());
+        Assert.DoesNotContain("synthetic-retired-setting", error.ToString());
         Assert.False(reached);
     }
 }

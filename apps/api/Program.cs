@@ -16,6 +16,9 @@ var trisendBase = (builder.Configuration["TriSend:BaseUrl"] ?? "").TrimEnd('/');
 var provider = builder.Configuration["Storage:Provider"] ?? "UnifiedJson";
 if (provider != "UnifiedJson")
     throw new InvalidOperationException("Only UnifiedJson is supported. Complete verified offline migration before changing configuration.");
+// Retired provider credentials must not be silently accepted on a JSON-only host.
+if (builder.Configuration.GetSection("Cosmos").Exists())
+    throw new InvalidOperationException("Remove retired storage settings before starting UnifiedJson.");
 var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
 
 if (!ApiSecurityPolicy.IsOrigin(trisendBase, builder.Environment.IsDevelopment()))

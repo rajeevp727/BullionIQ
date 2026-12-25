@@ -1,6 +1,6 @@
 # Unified JSON deployment and acceptance (inactive)
 
-No deployment, real migration or paid provisioning performed. The only runtime provider is UnifiedJson. The legacy split JSON source layout and F75 encrypted capture runbook are preserved [here](LEGACY-SPLIT-JSON-BACKUP.md) for migration. Keep the original data and archives untouched; follow [UNIFIED-MIGRATION](UNIFIED-MIGRATION.md), verify exact readback and complete the independent encrypted unified recovery gate before changing any live paths.
+No deployment, real migration or paid provisioning performed. The only runtime provider is UnifiedJson. The legacy split JSON source layout and F75 encrypted capture runbook are preserved [here](LEGACY-SPLIT-JSON-BACKUP.md) for migration. Keep the original data and archives untouched; follow [UNIFIED-MIGRATION](UNIFIED-MIGRATION.md), verify exact readback and complete the independent [encrypted unified recovery drill](UNIFIED-BACKUP.md) before changing any live paths.
 
 ## Configuration
 
@@ -36,4 +36,4 @@ No legacy split directories, Cosmos credentials, public GitHub Actions private d
 
 ## Cost and recovery gates
 
-Never place the root on ephemeral disks merely to satisfy the ₹0 target; if no durable free volume is confirmed, leave deployment blocked. Previous versions in an account file do not replace independent backups. A real encrypted off-volume recovery drill, key custody and retention, provider reconciliation, user acceptance and actual billing verification remain required. No cloud data, keys or existing service configuration were changed by the repository migration.
+Never place the root on ephemeral disks merely to satisfy the ₹0 target; if no durable free volume is confirmed, leave deployment blocked. Previous versions in an account file do not replace independent backups. A real [encrypted off-volume recovery drill](UNIFIED-BACKUP.md), key custody and retention, provider reconciliation, user acceptance and actual billing verification remain required. No cloud data, keys or existing service configuration were changed by the repository migration.

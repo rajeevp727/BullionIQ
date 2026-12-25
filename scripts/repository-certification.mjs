@@ -5,7 +5,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { GROUPS } from './dynamic-security.mjs';
 
 const MAX_BYTES = 2 * 1024 * 1024;
-const MINIMUMS = Object.freeze({ worker: 117, web: 168, operations: 148, api: 164 });
+const MINIMUMS = Object.freeze({ worker: 117, web: 168, operations: 155, api: 165 });
 const STATIC_MINIMUMS = Object.freeze({ javascript: 40, dotnetSource: 11, androidJava: 3, androidManifest: 1, workflows: 5, credentialFiles: 154 });
 const TAP_KEYS = ['tests','pass','fail','cancelled','skipped','todo'];
 const integer = n => Number.isSafeInteger(n) && n >= 0;
@@ -81,13 +81,26 @@ export function parseDynamicReport(report) {
     Array.isArray(report.results) && report.results.every(r=>exactKeys(r,['name','status']) && r.status==='passed'), 'DYNAMIC_GATE_INCOMPLETE');
   return validateDynamicGroups(report.results.map(r=>r.name));
 }
-export function webEvidence(context, nodeLog, staticReport) {
-  return { version:1, kind:'web', context:validateContext(context), regressions:parseNodeRegression(nodeLog),
-    staticCounts:parseStaticReport(staticReport), npmHighSeverityAuditPassed:true, webBuildPassed:true, scriptsValidated:true };
+function validateSourcePolicy(report) {
+  check(exactKeys(report,['version','scope','status','findings','sourceFiles','templateFiles'])&&
+    report.version===1&&report.scope==='tracked_runtime_and_private_layout'&&
+    report.status==='passed_json_only_source_policy'&&report.findings===0&&
+    integer(report.sourceFiles)&&report.sourceFiles>=22&&report.templateFiles===4,'JSON_SOURCE_POLICY_INCOMPLETE');
+  return report;
 }
-export function apiEvidence(context, apiLog, dynamicReport) {
+function validateApiGraph(report) {
+  check(exactKeys(report,['version','scope','status','findings'])&&report.version===1&&
+    report.scope==='restored_api_dependency_graph'&&report.status==='passed_json_only_api_graph'&&
+    report.findings===0,'JSON_API_GRAPH_INCOMPLETE');
+  return report;
+}
+export function webEvidence(context, nodeLog, staticReport, sourcePolicy) {
+  return { version:1, kind:'web', context:validateContext(context), regressions:parseNodeRegression(nodeLog),
+    staticCounts:parseStaticReport(staticReport), sourcePolicy:validateSourcePolicy(sourcePolicy), npmHighSeverityAuditPassed:true, webBuildPassed:true, scriptsValidated:true };
+}
+export function apiEvidence(context, apiLog, dynamicReport, apiGraph) {
   return { version:1, kind:'api', context:validateContext(context), regression:parseApiRegression(apiLog),
-    dynamicGroups:parseDynamicReport(dynamicReport), nugetHighSeverityAuditPassed:true, apiReleaseBuildPassed:true };
+    dynamicGroups:parseDynamicReport(dynamicReport), apiGraph:validateApiGraph(apiGraph), nugetHighSeverityAuditPassed:true, apiReleaseBuildPassed:true };
 }
 
 // This is deliberately immutable: synthetic CI cannot change external gates to verified,
@@ -97,6 +110,7 @@ export const EXTERNAL_GATES = Object.freeze([
   'triSend_live_otp_identity_and_session_revocation',
   'google_microsoft_live_oauth_pkce_and_login_csrf',
   'durable_private_storage_and_two_account_crud',
+  'authenticated_legacy_account_data_migration_and_reconciliation',
   'live_market_feed_and_0800_ist_timing',
   'private_worker_and_verified_alert_delivery',
   'independent_encrypted_backup_restore_drill',
@@ -109,9 +123,9 @@ export const EXTERNAL_GATES = Object.freeze([
 export function combineEvidence(context, web, api, webResult, apiResult) {
   validateContext(context);
   check(webResult==='success' && apiResult==='success','UPSTREAM_JOB_NOT_SUCCESSFUL');
-  check(exactKeys(web,['version','kind','context','regressions','staticCounts','npmHighSeverityAuditPassed','webBuildPassed','scriptsValidated']) &&
+  check(exactKeys(web,['version','kind','context','regressions','staticCounts','sourcePolicy','npmHighSeverityAuditPassed','webBuildPassed','scriptsValidated']) &&
     web.version===1 && web.kind==='web', 'WEB_EVIDENCE_INVALID');
-  check(exactKeys(api,['version','kind','context','regression','dynamicGroups','nugetHighSeverityAuditPassed','apiReleaseBuildPassed']) &&
+  check(exactKeys(api,['version','kind','context','regression','dynamicGroups','apiGraph','nugetHighSeverityAuditPassed','apiReleaseBuildPassed']) &&
     api.version===1 && api.kind==='api', 'API_EVIDENCE_INVALID');
   sameContext(web.context,context); sameContext(api.context,context);
   check(web.npmHighSeverityAuditPassed===true && web.webBuildPassed===true && web.scriptsValidated===true &&
@@ -120,6 +134,7 @@ export function combineEvidence(context, web, api, webResult, apiResult) {
   const regression = Object.fromEntries(['worker','web','operations'].map(name=>[name,validateCount(web.regressions[name],MINIMUMS[name])]));
   regression.api=validateCount(api.regression,MINIMUMS.api);
   const staticCounts=validateStaticCounts(web.staticCounts), dynamicGroups=validateDynamicGroups(api.dynamicGroups);
+  const sourcePolicy=validateSourcePolicy(web.sourcePolicy), apiGraph=validateApiGraph(api.apiGraph);
   const total=Object.values(regression).reduce((sum,r)=>sum+r.tests,0);
   return {
     version:1, scope:'repository_validation_only', status:'repository_checks_passed', context,
@@ -128,6 +143,7 @@ export function combineEvidence(context, web, api, webResult, apiResult) {
     dependencyAudits:{ npm:'high_critical_gate_passed', nuget:'high_critical_gate_passed' },
     staticSecurity:{ status:'targeted_checks_passed', findings:0, counts:staticCounts },
     dynamicSecurity:{ status:'isolated_loopback_checks_passed', passed:dynamicGroups.length, groups:dynamicGroups },
+    storage:{provider:'UnifiedJson',sourcePolicy,apiGraph,realDataMigrationVerified:false,actualDurableHostVerified:false},
     productionStatus:'blocked_external_acceptance', productionCertified:false,
     liveDeploymentVerified:false, actualCostVerified:false,
     externalGates:EXTERNAL_GATES.map(id=>({id,status:'unverified'})),
@@ -162,8 +178,8 @@ export function main(args=process.argv.slice(2),env=process.env) {
     const at=name=>join(env.RUNNER_TEMP,name);
     if(args[0]==='web' || args[0]==='api') {
       const evidence=args[0]==='web' ?
-        webEvidence(context,readBounded(at('bullioniq-node-tests.log')),parseJson(readBounded(at('bullioniq-static.json')))):
-        apiEvidence(context,readBounded(at('bullioniq-api-tests.log')),parseJson(readBounded(at('bullioniq-dynamic.json'))));
+        webEvidence(context,readBounded(at('bullioniq-node-tests.log')),parseJson(readBounded(at('bullioniq-static.json'))),parseJson(readBounded(at('bullioniq-json-source.json')))):
+        apiEvidence(context,readBounded(at('bullioniq-api-tests.log')),parseJson(readBounded(at('bullioniq-dynamic.json'))),parseJson(readBounded(at('bullioniq-json-api.json'))));
       check(typeof env.GITHUB_OUTPUT==='string' && isAbsolute(env.GITHUB_OUTPUT),'GITHUB_OUTPUT_REQUIRED');
       appendFileSync(env.GITHUB_OUTPUT,'evidence='+JSON.stringify(evidence)+'\n');
       console.log(JSON.stringify({status:'job_evidence_recorded',kind:evidence.kind,context}));

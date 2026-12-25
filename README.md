@@ -72,7 +72,7 @@ Live sync requires an authorized deployed API, an initialized verified durable L
 
 ## Private JSON backup and recovery
 
-The operator-only encrypted disaster-recovery commands and dry-run restore procedure are documented in the [JSON deployment and recovery guide](docs/JSON-DEPLOYMENT.md#private-json-disaster-recovery-f75). Back up the full private JSON root offline, retain keys and encrypted archives separately, and restore only into a new directory. Restored roots block real alert email until claim and consent reconciliation. Production recovery and cost acceptance remain separate.
+The operator-only encrypted disaster-recovery commands and dry-run restore procedure are documented in the [unified JSON backup and recovery guide](docs/UNIFIED-BACKUP.md). Back up the full private JSON root offline, retain keys and encrypted archives separately, and restore only into a new directory. Restored roots block real alert email until claim and consent reconciliation. Production recovery and cost acceptance remain separate.
 
 ## Not yet enabled
 
@@ -85,24 +85,18 @@ The operator-only encrypted disaster-recovery commands and dry-run restore proce
 
 ## Repository validation and production readiness
 
-The [F81 final readiness matrix](docs/FINAL-READINESS.md) distinguishes implementation delivery from production acceptance. Core CI publishes same-run regression, build, dependency audit and targeted static/isolated dynamic security evidence as `bullioniq-repository-validation`. Production deployment, real integration, actual ₹0 cost and owner acceptance cannot be certified by synthetic CI.
+The [Final readiness matrix](docs/FINAL-READINESS.md) distinguishes implementation delivery from production acceptance. Core CI publishes same-run regression, build, dependency audit and targeted static/isolated dynamic security evidence as `bullioniq-repository-validation`. Production deployment, real integration, actual ₹0 cost and owner acceptance cannot be certified by synthetic CI.
 
 ## Deployment preparation (F82)
 
 See the [₹0 hosting preparation](docs/PRODUCTION-DEPLOYMENT-PREPARATION.md). Both inactive profiles require a verified durable private Linux volume; ephemeral cloud disks are not supported.
 
-## Historical F83 Cosmos persistence (retired runtime)
+## Account storage and data preservation
 
-F83 Cosmos runtime is retired. [Historical schema](docs/COSMOS-SETUP.md) and F84–F85 legacy capture/verification tooling remain available solely to preserve existing data before offline migration.
-
-## F84 Cosmos migration and disaster recovery
-
-Use the [offline migration and recovery runbook](docs/COSMOS-MIGRATION-RECOVERY.md) to convert authenticated F75 JSON backups or complete private Cosmos exports into encrypted integrity-checked capsules, rehearse create-only recovery, verify a complete target export, and optionally prepare an explicitly authorized owner-only import handoff. Recovery holds prevent real delivery until reconciliation. No cloud import, provisioning, deployment, external email or actual cost certification is performed.
-
-## F85 private Cosmos export and import adapter
-
-The [private transfer runbook](docs/COSMOS-TRANSFER.md) describes bounded Strong-consistency source capture, authenticated encrypted archive provenance, short-lived encrypted import plans, create-only dedicated-target import with recovery holds first, and full target readback verification. Not executed against live Azure; all deployment profiles remain inactive and no cloud resources or real email are enabled.
-
-## Active account storage
-
-UnifiedJson is the sole runtime provider as of F88. Existing data must be captured and independently migrated before configuration is changed. The previous-version copy is not disaster recovery; complete the unified encrypted recovery gate before production.
+UnifiedJson is the only application storage provider. See the [unified format](docs/UNIFIED-JSON.md),
+[offline source migration](docs/UNIFIED-MIGRATION.md), and [encrypted backup and recovery](docs/UNIFIED-BACKUP.md).
+Historical storage capture and conversion utilities are isolated from the runtime solely to preserve
+pre-existing data. They must never be invoked as part of deployment or normal operation.
+Before switching any private host, stop writers, capture existing data without deletion, independently
+verify migration and an off-volume recovery drill, and reconcile alert claims and consent. No real
+migration, production deployment or billing verification is implied by passing repository CI.
