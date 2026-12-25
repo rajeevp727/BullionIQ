@@ -1,6 +1,6 @@
 # Cosmos migration, independent recovery and integrity (F84)
 
-**Offline code preparation.** F84 does not connect to, create, modify or deploy any Cosmos account, call TriSend, run a real migration, change consistency, activate an alert worker, or certify costs. The Azure export/import and live recovery acceptance boundary remains external. Both F82 profiles stay inactive.
+**Offline code preparation.** F84 does not connect to, create, modify or deploy any Cosmos account, call TriSend, run a real migration, change consistency, activate an alert worker, or certify costs. The live Azure export/import and recovery acceptance boundary remains external. F85 now supplies a separately approved operator adapter; see [private transfer runbook](COSMOS-TRANSFER.md). Both F82 profiles stay inactive.
 
 ## What is supported
 
@@ -30,7 +30,7 @@ For an already authorized, independently captured **complete** offline Cosmos ex
 {"version":1,"partitionKey":"/userId","documents":[]}
 ```
 
-The empty array above demonstrates the shape only. Include **all** documents across all partitions, all auxiliary records, all claims and all holds (if present); this is not the public application projection or the worker preference query. Ensure an approved export process stops writes, exhausts pagination, verifies the expected total, source identity and consistency, and preserves precise JSON numbers. The offline command cannot know whether an operator-supplied export omitted entire accounts or post-snapshot changes. Never treat a partial export as a backup. No cloud export runner or credentials are included.
+The empty array above demonstrates the shape only. Include **all** documents across all partitions, all auxiliary records, all claims and all holds (if present); this is not the public application projection or the worker preference query. Ensure an approved export process stops writes, exhausts pagination, verifies the expected total, source identity and consistency, and preserves precise JSON numbers. The offline command cannot know whether an operator-supplied export omitted entire accounts or post-snapshot changes. Never treat a partial export as a backup. F84 offline commands have no cloud transport or credentials. F85 provides the separate [private transfer adapter](COSMOS-TRANSFER.md) with authenticated capture provenance.
 
 ```sh
 node scripts/cosmos-recovery.mjs backup-cosmos-export /private/export/full.json /private/vault/cosmos.biq --offline
@@ -49,7 +49,7 @@ It verifies and rehearses before exclusive publication. The output includes priv
 ## Live import/recovery gate (separate explicit approval)
 
 1. Confirm target and source ownership, exact HTTPS identity, free eligibility and quotas. Keep source/target APIs and private workers stopped. Review Cosmos partition key, TTL, unique keys, pricing, permissions and consistency. Do not create infrastructure or change tiers to pass acceptance. Keep a protected independent source archive and its keys in separate failure domains.
-2. Choose an existing approved, **empty isolated** target; not production. The F84 create-only adapter contract is exercised by a synthetic memory target. A real Azure export/import adapter or separately authorized operator workflow remains required. Never upsert, delete claims or overwrite current target items; create recovery holds first and verify each before importing remaining documents. After interruption, stop and review the isolated target, do not automatically resume or erase. Read back the entire target, with all pages, independent count and content/digest comparison, excluding only service metadata. Compare a complete privately captured target export to the original encrypted capsule using:
+2. Choose an existing approved, **empty isolated** target; not production. The F84 create-only adapter contract is exercised by a synthetic memory target. F85 provides a separately approved private Azure export/import adapter, tested with synthetic transport, not a live account; actual provider execution still requires authorization. Never upsert, delete claims or overwrite current target items; create recovery holds first and verify each before importing remaining documents. After interruption, stop and review the isolated target, do not automatically resume or erase. Read back the entire target, with all pages, independent count and content/digest comparison, excluding only service metadata. Compare a complete privately captured target export to the original encrypted capsule using:
 
    `node scripts/cosmos-recovery.mjs verify-target /private/vault/cosmos.biq /private/export/target.json --offline`
 

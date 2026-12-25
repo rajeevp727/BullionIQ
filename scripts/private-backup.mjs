@@ -300,12 +300,16 @@ export async function restoreBackup(archive, target, keyValue, { apply = false, 
 // F84 reuses the F75 private-path and atomic-publication boundary, with a
 // different authenticated domain. Never use these helpers from a public API.
 const COSMOS_AAD = Buffer.from('BullionIQ private Cosmos recovery v1');
+const IMPORT_PLAN_AAD = Buffer.from('BullionIQ private Cosmos import plan v1');
 export async function readPrivateRecoveryFile(path) {
   path = safePath(path); await privateDirectory(dirname(path));
   return readPrivateFile(path, MAX_ARCHIVE);
 }
-export async function publishPrivateRecoveryFile(path, bytes) {
+export async function requirePrivateRecoveryDestination(path) {
   path = safePath(path); await privateDirectory(dirname(path)); await absent(path);
+}
+export async function publishPrivateRecoveryFile(path, bytes) {
+  await requirePrivateRecoveryDestination(path);
   if (!Buffer.isBuffer(bytes) || bytes.length > MAX_ARCHIVE) fail('Recovery archive size limit exceeded');
   const temporary = path + '.tmp-' + randomUUID();
   try {
@@ -317,6 +321,13 @@ export async function publishPrivateRecoveryFile(path, bytes) {
 }
 export function sealCosmosRecovery(payload, keyValue) {
   return encode(payload, keyBytes(keyValue), COSMOS_AAD);
+}
+export function sealCosmosImportPlan(payload,keyValue) {
+  return encode(payload,keyBytes(keyValue),IMPORT_PLAN_AAD);
+}
+export function openCosmosImportPlan(bytes,keyValue) {
+  if(!Buffer.isBuffer(bytes)||bytes.length>MAX_ARCHIVE)fail('Recovery plan size limit exceeded');
+  return decode(bytes,keyBytes(keyValue),IMPORT_PLAN_AAD);
 }
 export function openCosmosRecovery(bytes, keyValue) {
   if (!Buffer.isBuffer(bytes) || bytes.length > MAX_ARCHIVE) fail('Recovery archive size limit exceeded');

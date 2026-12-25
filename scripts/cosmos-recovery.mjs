@@ -30,7 +30,7 @@ const date = x => typeof x === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x) &&
 const dateTime = x => typeof x === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(x) && Number.isFinite(Date.parse(x));
 const byKey = (a,b) => a < b ? -1 : a > b ? 1 : 0;
 
-function canonical(x) {
+export function canonical(x) {
   if (x === null || typeof x === 'boolean') return JSON.stringify(x);
   if (typeof x === 'string') { check(x.isWellFormed(),'INVALID_UNICODE'); return JSON.stringify(x); }
   if (typeof x === 'number') { check(Number.isFinite(x),'INVALID_NUMBER'); return JSON.stringify(x); }
@@ -50,7 +50,7 @@ function normalizedDecimal(raw) {
   const exp=Number(m[4]??0)-(m[3]?.length??0)+tz;
   return m[1]+n.replace(/0+$/,'')+'e'+exp;
 }
-function parsePrivate(raw) {
+export function parsePrivate(raw) {
   try {
     return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(raw),(_key,value,context)=>{
       if(typeof value==='number') check(Number.isFinite(value) && typeof context?.source==='string' &&
@@ -256,8 +256,13 @@ function parseCosmosExport(raw) {
     Array.isArray(exp.documents),'INVALID_EXPORT_CONTRACT');
   return exp.documents;
 }
-export function convertCosmosExport(raw) {
-  return makeCapsule(parseCosmosExport(raw),'cosmos-export-v1',sha(raw),true);
+export function convertCosmosExport(raw,{capture}={}) {
+  const capsule=makeCapsule(parseCosmosExport(raw),'cosmos-export-v1',sha(raw),true);
+  if(capture!==undefined) {
+    capsule.capture=structuredClone(capture);
+    verifyCapsule(capsule);
+  }
+  return capsule;
 }
 export function verifyTargetExport(capsule,raw) {
   const expected=verifyCapsule(capsule);
@@ -276,7 +281,7 @@ function makeCapsule(raw,source,sourceSha256,allowMetadata=false) {
     records,manifestSha256:sha(canonical(records.map(r=>[keyOf(r.document),r.sha256])))};
 }
 export function verifyCapsule(capsule) {
-  check(exact(capsule,['format','version','source','sourceSha256','partitionKey','createdAt','records','manifestSha256'])&&
+  check(exact(capsule,['format','version','source','sourceSha256','partitionKey','createdAt','records','manifestSha256','capture'])&&
     capsule.format===FORMAT&&capsule.version===1&&['cosmos-export-v1','json-v1'].includes(capsule.source)&&
     capsule.partitionKey==='/userId'&&dateTime(capsule.createdAt)&&isHash(capsule.sourceSha256)&&isHash(capsule.manifestSha256)&&
     Array.isArray(capsule.records)&&capsule.records.length<=MAX_DOCUMENTS,'INVALID_RECOVERY_MANIFEST');
@@ -286,6 +291,13 @@ export function verifyCapsule(capsule) {
   }));
   check(capsule.records.every((r,i)=>canonical(r.document)===canonical(docs[i])),'MANIFEST_ORDER_OR_NORMALIZATION');
   check(sha(canonical(capsule.records.map(r=>[keyOf(r.document),r.sha256])))===capsule.manifestSha256,'MANIFEST_CHECKSUM_MISMATCH');
+  if(capsule.capture!==undefined) {
+    const c=capsule.capture;
+    check(capsule.source==='cosmos-export-v1'&&exact(c,['resourceFingerprint','containerFingerprint','sourceDocuments','observedRu','requests','capturedAt','strongReads','fullScans'])&&
+      isHash(c.resourceFingerprint)&&isHash(c.containerFingerprint)&&Number.isSafeInteger(c.sourceDocuments)&&c.sourceDocuments>=docs.length-docs.filter(d=>d.kind==='recovery-hold').length&&c.sourceDocuments<=docs.length&&
+      Number.isFinite(c.observedRu)&&c.observedRu>=0&&Number.isSafeInteger(c.requests)&&c.requests>=4&&dateTime(c.capturedAt)&&
+      c.strongReads===true&&c.fullScans===2,'INVALID_CAPTURE_PROVENANCE');
+  }
   return docs;
 }
 function report(capsule,docs) {
