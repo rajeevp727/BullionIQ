@@ -152,7 +152,8 @@ public sealed class UserDataHttpTests
         using var first = await client.SendAsync(request);
         Assert.Equal(HttpStatusCode.OK, first.StatusCode);
         var id = Assert.Single(first.Headers.GetValues(RequestMonitoring.HeaderName));
-        Assert.True(Guid.TryParseExact(id, "N", out _));
+        Assert.True(Guid.TryParseExact(id, "N", out var parsedId));
+        Assert.NotEqual(Guid.Empty, parsedId);
         Assert.Contains(RequestMonitoring.HeaderName, string.Join(",", first.Headers.GetValues("Access-Control-Expose-Headers")), StringComparison.OrdinalIgnoreCase);
         using var second = await client.GetAsync("/api/nonexistent");
         Assert.Equal(HttpStatusCode.NotFound, second.StatusCode);
