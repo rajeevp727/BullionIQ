@@ -172,3 +172,30 @@ test('read and write transport rejects unsafe document kinds; no secret in failu
   await assert.rejects(gateway.write({userId:'alice',kind:'alert-preferences',id:auxiliaryId('alice','alert-preferences')}),/write kind/);
   assert.equal(f.calls.length,0);
 });
+test('persisted recovery hold blocks every live account before mutations even with operator env approval', async () => {
+  const f=fixture();f.preference('alice');f.preference('bob');
+  f.put('bob',{id:auxiliaryId('bob','recovery-hold'),userId:'bob',kind:'recovery-hold',ttl:-1,reason:'recovery-reconciliation-required'});
+  await assert.rejects(runConfiguredAlerts(report,today,liveEnv,f.fetch),/recovery requires claim and consent reconciliation/);
+  assert.equal(f.emails.length,0);assert.equal(f.claims().length,0);
+  assert.equal(f.history('alice').length,0);assert.equal(f.history('bob').length,0);
+});
+test('recovery hold still permits simulation without touching delivery claims', async () => {
+  const f=fixture();f.preference('alice');
+  f.put('alice',{id:auxiliaryId('alice','recovery-hold'),userId:'alice',kind:'recovery-hold',ttl:-1,reason:'recovery-reconciliation-required'});
+  assert.deepEqual(await runConfiguredAlerts(report,today,env,f.fetch),{accounts:1,created:2,simulated:2});
+  assert.equal(f.emails.length,0);assert.equal(f.claims().length,0);
+});
+test('hold arriving between claim and send leaves uncertainty without any provider call', async () => {
+  const f=fixture();f.preference('alice',{...prefs,monthlyReminder:false});
+  f.setBeforeWrite(doc=>{if(doc.kind==='delivery-claim')f.put('alice',{id:auxiliaryId('alice','recovery-hold'),
+    userId:'alice',kind:'recovery-hold',ttl:-1,reason:'recovery-reconciliation-required'});});
+  await assert.rejects(runConfiguredAlerts(report,today,liveEnv,f.fetch),/recovery requires claim and consent reconciliation/);
+  assert.equal(f.emails.length,0);assert.equal(f.claims().length,1);
+  assert.equal(f.history('alice')[0].deliveryStatus,'delivery-uncertain');
+});
+test('malformed recovery hold identity fails closed before real email', async () => {
+  const f=fixture();f.preference('alice');
+  f.put('alice',{id:auxiliaryId('alice','recovery-hold'),userId:'bob',kind:'recovery-hold',ttl:-1});
+  await assert.rejects(runConfiguredAlerts(report,today,liveEnv,f.fetch),/identity/);
+  assert.equal(f.emails.length,0);assert.equal(f.claims().length,0);
+});

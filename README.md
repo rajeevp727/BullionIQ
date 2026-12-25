@@ -89,8 +89,12 @@ The [F81 final readiness matrix](docs/FINAL-READINESS.md) distinguishes implemen
 
 ## Deployment preparation (F82)
 
-See the [₹0 hosting preparation and profile runbook](docs/PRODUCTION-DEPLOYMENT-PREPARATION.md). JSON requires a durable private volume, and Cosmos on a free cloud host is still a staging profile pending F83 live feature-parity, independent recovery, worker and cost acceptance. Generate a non-secret local plan with `node scripts/deployment-plan.mjs --template`. Passing the local plan gate is not live deployment or actual cost evidence.
+See the [₹0 hosting preparation and profile runbook](docs/PRODUCTION-DEPLOYMENT-PREPARATION.md). JSON requires a durable private volume, and Cosmos on a free cloud host is still a staging profile pending live feature parity, independent recovery, worker and cost acceptance. Generate a non-secret local plan with `node scripts/deployment-plan.mjs --template`. Passing the local plan gate is not live deployment or actual cost evidence.
 
 ## F83 Cosmos persistence
 
 See [Cosmos setup and storage contracts](docs/COSMOS-SETUP.md) for transactional previous-version backup/restore, revision-safe alert preferences, durable private history and create-only delivery claims. Existing ledger IDs remain unchanged; no data migration, resources, actual emails or deployment are activated.
+
+## F84 Cosmos migration and disaster recovery
+
+Use the [offline migration and recovery runbook](docs/COSMOS-MIGRATION-RECOVERY.md) to convert authenticated F75 JSON backups or complete private Cosmos exports into encrypted integrity-checked capsules, rehearse create-only recovery, verify a complete target export, and optionally prepare an explicitly authorized owner-only import handoff. Recovery holds prevent real delivery until reconciliation. No cloud import, provisioning, deployment, external email or actual cost certification is performed.

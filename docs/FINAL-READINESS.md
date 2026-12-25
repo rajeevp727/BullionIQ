@@ -65,3 +65,5 @@ Use [functional acceptance](MVP-ACCEPTANCE.md), [operations acceptance](MVP-OPER
 
 
 **F83 follow-up:** Cosmos account-level backup/restore, preferences, history and private-worker claim storage are implemented for synthetic verification. Real account/emulator CRUD, atomic rollback, migration, independent disaster recovery, worker delivery/consistency, cost and production acceptance remain external. See [Cosmos setup](COSMOS-SETUP.md). The F82 deployment profiles remain inactive.
+
+**F84 follow-up:** [Offline migration and independent recovery preparation](COSMOS-MIGRATION-RECOVERY.md) verifies F75 JSON and complete Cosmos exports, creates encrypted per-document/manifest-checksummed capsules, rehearses create-only recovery and complete read-back, and adds per-account delivery holds. Unknown legacy claims fail closed. Live export/import, provider disaster recovery, current consent reconciliation, cost and production acceptance remain unverified; no deployment.

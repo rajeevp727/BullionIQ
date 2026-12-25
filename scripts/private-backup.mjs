@@ -163,9 +163,9 @@ function keyBytes(value) {
   if (key.length !== 32 || key.toString('base64') !== value) fail('Invalid backup key');
   return key;
 }
-function encode(payload, key) {
+function encode(payload, key, aad = AAD) {
   const iv = randomBytes(12), cipher = createCipheriv('aes-256-gcm', key, iv);
-  cipher.setAAD(AAD);
+  cipher.setAAD(aad);
   const encrypted = Buffer.concat([cipher.update(JSON.stringify(payload), 'utf8'), cipher.final()]);
   return Buffer.from(JSON.stringify({ version: 1, algorithm: 'aes-256-gcm', iv: iv.toString('base64'),
     tag: cipher.getAuthTag().toString('base64'), ciphertext: encrypted.toString('base64') }) + '\n');
@@ -178,7 +178,7 @@ function base64(value, max) {
   if (bytes.length > max || bytes.toString('base64') !== value) fail('Invalid backup encoding');
   return bytes;
 }
-function decode(bytes, key) {
+function decode(bytes, key, aad = AAD) {
   const envelope = json(bytes);
   if (!isPlainObject(envelope) || envelope.version !== 1 || envelope.algorithm !== 'aes-256-gcm')
     fail('Unsupported private backup format');
@@ -188,7 +188,7 @@ function decode(bytes, key) {
   let plaintext;
   try {
     const decipher = createDecipheriv('aes-256-gcm', key, iv);
-    decipher.setAAD(AAD); decipher.setAuthTag(tag);
+    decipher.setAAD(aad); decipher.setAuthTag(tag);
     plaintext = Buffer.concat([decipher.update(ciphertext), decipher.final()]);
   } catch { fail('Backup authentication failed: wrong key or damaged archive'); }
   return json(plaintext);
@@ -261,19 +261,19 @@ export async function createBackup(source, archive, keyValue, { offline = false 
   return summary(snapshot);
 }
 
-async function readSnapshot(archive, keyValue) {
+export async function readVerifiedJsonSnapshot(archive, keyValue) {
   archive = safePath(archive); await privateDirectory(dirname(archive));
   return validatePayload(decode(await readPrivateFile(archive, MAX_ARCHIVE), keyBytes(keyValue)));
 }
 export async function verifyBackup(archive, keyValue) {
-  return summary(await readSnapshot(archive, keyValue));
+  return summary(await readVerifiedJsonSnapshot(archive, keyValue));
 }
 
 export async function restoreBackup(archive, target, keyValue, { apply = false, offline = false } = {}) {
   archive = safePath(archive); target = safePath(target);
   if (overlap(archive, target)) fail('Restore target must be separate from the archive');
   await privateDirectory(dirname(target)); await absent(target);
-  const snapshot = await readSnapshot(archive, keyValue);
+  const snapshot = await readVerifiedJsonSnapshot(archive, keyValue);
   if (!apply) return { ...summary(snapshot), applied: false };
   if (!offline) fail('Stop the private API and worker and explicitly confirm offline restore');
   // Reserve the destination exclusively; never replace or modify an existing data root.
@@ -295,6 +295,32 @@ export async function restoreBackup(archive, target, keyValue, { apply = false, 
     throw error;
   }
   return { ...summary(snapshot), applied: true, liveDeliveryReviewRequired: true };
+}
+
+// F84 reuses the F75 private-path and atomic-publication boundary, with a
+// different authenticated domain. Never use these helpers from a public API.
+const COSMOS_AAD = Buffer.from('BullionIQ private Cosmos recovery v1');
+export async function readPrivateRecoveryFile(path) {
+  path = safePath(path); await privateDirectory(dirname(path));
+  return readPrivateFile(path, MAX_ARCHIVE);
+}
+export async function publishPrivateRecoveryFile(path, bytes) {
+  path = safePath(path); await privateDirectory(dirname(path)); await absent(path);
+  if (!Buffer.isBuffer(bytes) || bytes.length > MAX_ARCHIVE) fail('Recovery archive size limit exceeded');
+  const temporary = path + '.tmp-' + randomUUID();
+  try {
+    await writeExclusive(temporary, bytes);
+    await link(temporary, path);
+    await rm(temporary);
+    await syncDirectory(dirname(path));
+  } finally { await rm(temporary, { force: true }); }
+}
+export function sealCosmosRecovery(payload, keyValue) {
+  return encode(payload, keyBytes(keyValue), COSMOS_AAD);
+}
+export function openCosmosRecovery(bytes, keyValue) {
+  if (!Buffer.isBuffer(bytes) || bytes.length > MAX_ARCHIVE) fail('Recovery archive size limit exceeded');
+  return decode(bytes, keyBytes(keyValue), COSMOS_AAD);
 }
 
 async function main() {
