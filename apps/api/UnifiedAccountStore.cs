@@ -5,6 +5,8 @@ using System.Text.Json.Nodes;
 
 namespace BullionIQ.Api;
 
+public sealed class UserDataConflictException : Exception { }
+
 // One authoritative envelope per account, shared with the private Node worker.
 // Both writers must use the same exclusive create lock and durable rename protocol.
 public sealed class UnifiedAccountStore
@@ -39,6 +41,9 @@ public sealed class UnifiedAccountStore
         CheckFile(marker);
         if (File.ReadAllText(marker) != Format)
             throw new InvalidDataException("Unified storage format not initialized.");
+        if (new[] { "alert-preferences", "alert-history", "alert-claims" }.Any(name => Directory.Exists(Path.Combine(root, name))) ||
+            Directory.EnumerateFileSystemEntries(root, "*.json.backup").Any())
+            throw new InvalidDataException("Legacy storage layout requires offline migration.");
     }
 
     private static void CheckFile(string file)
@@ -226,7 +231,14 @@ public sealed class UnifiedAccountStore
     public async Task<JsonObject?> PreviewBackupAsync(string id, CancellationToken ct = default) =>
         Backup((await ReadEnvelopeAsync(id, ct))["ledgerBackup"], id);
     public async Task<JsonArray> ReadHistoryAsync(string id, CancellationToken ct = default) =>
-        new(((JsonArray)(await ReadEnvelopeAsync(id, ct))["events"]!).Reverse().Take(200).Select(e => e?.DeepClone()).ToArray());
+        new(((JsonArray)(await ReadEnvelopeAsync(id, ct))["events"]!).Reverse().Take(200).Select(e =>
+        {
+            var result = new JsonObject();
+            var source = e!.AsObject();
+            foreach (var key in new[] { "id", "type", "metal", "observationDate", "priceInrPerGram", "dipPct", "createdDate", "deliveryStatus" })
+                if (source.ContainsKey(key)) result[key] = source[key]?.DeepClone();
+            return (JsonNode?)result;
+        }).ToArray());
 
     private static JsonObject Replace(JsonObject envelope, string section, string id, JsonObject payload, string revision)
     {

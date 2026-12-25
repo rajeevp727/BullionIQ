@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
-import { auxiliaryId, claimId } from '../apps/worker/src/cosmos-alert-store.js';
+import { auxiliaryId, claimId } from './legacy-cosmos-format.mjs';
 import { isDeliveryMailbox } from '../apps/worker/src/trisend-email.js';
 import { readVerifiedJsonSnapshot, readPrivateRecoveryFile, publishPrivateRecoveryFile,
   sealCosmosRecovery, openCosmosRecovery } from './private-backup.mjs';

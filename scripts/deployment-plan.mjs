@@ -29,7 +29,7 @@ export function assessPlan(plan) {
   const blockers = [];
   const result = () => ({
     status: issues.length ? 'configuration_blocked' :
-      plan.mode === 'cloud-cosmos-staging' ? 'staging_plan_only' : 'configuration_complete_not_deployed',
+      plan.mode === 'cloud-unified-staging' ? 'staging_plan_only' : 'configuration_complete_not_deployed',
     issues, blockers,
     productionCertified: false, deployed: false, actualCostVerified: false
   });
@@ -38,7 +38,7 @@ export function assessPlan(plan) {
     issues.push('INVALID_MANIFEST_FIELDS');
     return result();
   }
-  if (!['existing-host-json', 'cloud-cosmos-staging'].includes(plan.mode)) issues.push('SELECT_SUPPORTED_MODE');
+  if (!['existing-host-json', 'cloud-unified-staging'].includes(plan.mode)) issues.push('SELECT_SUPPORTED_MODE');
   for (const key of ['webOrigin', 'apiOrigin', 'identityOrigin']) {
     if (!exactHttps(plan[key])) issues.push('INVALID_HTTPS_' + key);
   }
@@ -48,14 +48,14 @@ export function assessPlan(plan) {
   if (plan.providerTermsReviewed !== true) issues.push('PROVIDER_TERMS_NOT_ATTESTED');
   if (plan.apiInstances !== 1) issues.push('SINGLE_API_REQUIRED');
   if (plan.mode === 'existing-host-json') {
-    if (plan.storageProvider !== 'Json' || plan.durablePrivateVolume !== true) issues.push('JSON_REQUIRES_DURABLE_PRIVATE_VOLUME');
+    if (plan.storageProvider !== 'UnifiedJson' || plan.durablePrivateVolume !== true) issues.push('JSON_REQUIRES_DURABLE_PRIVATE_VOLUME');
     if (plan.privateWorkerInstances !== 1) issues.push('SINGLE_PRIVATE_WORKER_REQUIRED');
     if (plan.alertsMode !== 'simulation') issues.push('SIMULATED_ALERTS_ONLY');
   }
-  if (plan.mode === 'cloud-cosmos-staging') {
-    if (plan.storageProvider !== 'Cosmos' || plan.durablePrivateVolume !== false) issues.push('CLOUD_STAGING_REQUIRES_COSMOS_PROFILE');
+  if (plan.mode === 'cloud-unified-staging') {
+    if (plan.storageProvider !== 'UnifiedJson' || plan.durablePrivateVolume !== true) issues.push('CLOUD_STAGING_REQUIRES_DURABLE_UNIFIED_JSON');
     if (plan.privateWorkerInstances !== 0 || plan.alertsMode !== 'disabled') issues.push('CLOUD_PRIVATE_ALERTS_MUST_BE_DISABLED');
-    blockers.push('COSMOS_FEATURE_PARITY_LIVE_UNVERIFIED', 'COSMOS_FREE_TIER_ACCOUNT_UNVERIFIED');
+    blockers.push('DURABLE_UNIFIED_STORAGE_LIVE_UNVERIFIED', 'CLOUD_FREE_DURABLE_VOLUME_UNVERIFIED');
   }
   blockers.push('LIVE_HTTPS_AUTH_STORAGE_ACCEPTANCE_UNVERIFIED', 'LIVE_EMAIL_AND_SCHEDULE_UNVERIFIED', 'ACTUAL_COST_UNVERIFIED');
   return result();

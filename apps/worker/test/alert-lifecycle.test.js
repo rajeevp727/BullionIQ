@@ -4,8 +4,8 @@ import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
-import { runConfiguredAlerts, runAlerts } from '../src/run-alerts.js';
-import { AlertHistory } from '../src/alert-history.js';
+import { runConfiguredAlerts, runAlerts } from './fixtures/legacy-run-alerts.js';
+import { AlertHistory } from './fixtures/alert-history.js';
 import { pendingAlertDisposition } from '../src/alerts.js';
 
 const today='2026-12-05';

@@ -4,7 +4,7 @@ import { mkdtemp, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
-import { AlertHistory } from '../src/alert-history.js';
+import { AlertHistory } from './fixtures/alert-history.js';
 const today='2026-12-05';
 const row={status:'OK',signal:'BUY',asOf:today,priceInrPerGram:100,drawdownFrom30dHighPct:-5};
 const input={today,report:{asOfDate:today,gold:row,silver:row},preferences:{gold:{enabled:true,dipPct:5},silver:{enabled:true,dipPct:5},monthlyReminder:true}};

@@ -7,13 +7,13 @@ const existingHost = () => ({
   webOrigin: 'https://web.bullion-demo.internal',
   apiOrigin: 'https://api.bullion-demo.internal',
   identityOrigin: 'https://identity.bullion-demo.internal',
-  storageProvider: 'Json', durablePrivateVolume: true,
+  storageProvider: 'UnifiedJson', durablePrivateVolume: true,
   apiInstances: 1, privateWorkerInstances: 1, alertsMode: 'simulation',
   monthlyHostingCeilingPaise: 0, paidOveragePrevented: true, providerTermsReviewed: true
 });
 const staging = () => ({
-  ...existingHost(), mode: 'cloud-cosmos-staging', storageProvider: 'Cosmos',
-  durablePrivateVolume: false, privateWorkerInstances: 0, alertsMode: 'disabled'
+  ...existingHost(), mode: 'cloud-unified-staging', storageProvider: 'UnifiedJson',
+  durablePrivateVolume: true, privateWorkerInstances: 0, alertsMode: 'disabled'
 });
 const hasIssue = (plan, code) => assert.ok(assessPlan(plan).issues.includes(code));
 
@@ -29,7 +29,7 @@ test('valid existing-host plan is not deployment, certification or cost evidence
 test('valid cloud plan never represents full production', () => {
   const r = assessPlan(staging());
   assert.equal(r.status, 'staging_plan_only');
-  assert.ok(r.blockers.includes('COSMOS_FEATURE_PARITY_LIVE_UNVERIFIED'));
+  assert.ok(r.blockers.includes('DURABLE_UNIFIED_STORAGE_LIVE_UNVERIFIED'));
 });
 test('unknown fields, missing fields and invalid objects fail closed', () => {
   for (const plan of [null, [], {}, {...existingHost(), apiKey: 'ignored'}]) hasIssue(plan, 'INVALID_MANIFEST_FIELDS');
@@ -57,7 +57,8 @@ test('live delivery is not accepted under either preparation profile', () => {
   hasIssue({...staging(), alertsMode: 'live'}, 'CLOUD_PRIVATE_ALERTS_MUST_BE_DISABLED');
 });
 test('cloud staging rejects ephemeral JSON and private workers', () => {
-  hasIssue({...staging(), storageProvider: 'Json'}, 'CLOUD_STAGING_REQUIRES_COSMOS_PROFILE');
+  hasIssue({...staging(), durablePrivateVolume: false}, 'CLOUD_STAGING_REQUIRES_DURABLE_UNIFIED_JSON');
+  hasIssue({...staging(), storageProvider: 'Cosmos'}, 'CLOUD_STAGING_REQUIRES_DURABLE_UNIFIED_JSON');
   hasIssue({...staging(), privateWorkerInstances: 1}, 'CLOUD_PRIVATE_ALERTS_MUST_BE_DISABLED');
 });
 test('unrecognized deployment modes cannot pass', () => hasIssue({...existingHost(), mode: 'paid'}, 'SELECT_SUPPORTED_MODE'));
@@ -66,7 +67,7 @@ test('inactive deployment templates preserve private paths and conservative defa
   const { readFile } = await import('node:fs/promises');
   const read = path => readFile(new URL('../deploy/' + path, import.meta.url), 'utf8');
   const api = await read('existing-host/api.env.example');
-  assert.match(api, /^Storage__Provider=Json$/m);
+  assert.match(api, /^Storage__Provider=UnifiedJson$/m);
   assert.match(api, /^ASPNETCORE_URLS=https:\/\/127\.0\.0\.1:9443$/m);
   const worker = await read('existing-host/bullioniq-worker.service');
   assert.match(worker, /^Environment=BULLION_ALERT_SIMULATE=true$/m);
@@ -80,13 +81,30 @@ test('inactive deployment templates preserve private paths and conservative defa
   assert.doesNotMatch(edge, /tls_insecure_skip_verify/);
   assert.doesNotMatch(edge, /root \* \/var\/lib\/bullioniq/);
   const cloud = await read('cloud-staging/api.env.example');
-  assert.match(cloud, /^Storage__Provider=Cosmos$/m);
-  assert.match(cloud, /^Cosmos__Key=$/m);
+  assert.match(cloud, /^Storage__Provider=UnifiedJson$/m);
+  assert.doesNotMatch(cloud, /^Cosmos__/m);
+  assert.match(cloud, /^Storage__JsonDirectory=\/var\/lib\/bullioniq\/private-unified$/m);
   const docker = await read('cloud-staging/Dockerfile');
-  assert.match(docker, /Storage__Provider=Cosmos/);
+  assert.match(docker, /Storage__Provider=UnifiedJson/);
   assert.match(docker, /^USER \$APP_UID$/m);
   const staticConfig = JSON.parse(await read('cloud-staging/staticwebapp.config.json.example'));
   assert.equal(staticConfig.navigationFallback.rewrite, '/index.html');
   assert.ok(staticConfig.navigationFallback.exclude.includes('/data/*'));
   assert.match(staticConfig.globalHeaders['Content-Security-Policy'], /frame-ancestors 'none'/);
+});
+
+test('production runtime has no Cosmos SDK or retired storage implementation; migration references are test/offline only',async()=>{
+  const {readFile,access}=await import('node:fs/promises');
+  const read=path=>readFile(new URL('../'+path,import.meta.url),'utf8');
+  const project=await read('apps/api/BullionIQ.Api.csproj');
+  assert.doesNotMatch(project,/Microsoft\.Azure\.Cosmos|Newtonsoft\.Json/);
+  assert.match(project,/Compile Remove="tests\/\*\*\/\*.cs"/);
+  for(const path of ['apps/api/CosmosUserDataStore.cs','apps/api/JsonUserDataStore.cs',
+    'apps/worker/src/cosmos-alert-store.js','apps/worker/src/alert-history.js','apps/worker/src/delivery-claims.js'])
+    await assert.rejects(access(new URL('../'+path,import.meta.url)),{code:'ENOENT'});
+  const api=await read('apps/api/Program.cs'),worker=await read('apps/worker/src/run-alerts.js');
+  assert.doesNotMatch(api,/CosmosClient|CosmosUserDataStore|JsonUserDataStore/);
+  assert.doesNotMatch(worker,/CosmosAlertGateway|CosmosAlertHistory|legacy-run-alerts/);
+  assert.match(api,/new UnifiedAccountStore/);
+  assert.match(worker,/new UnifiedAccountStore/);
 });

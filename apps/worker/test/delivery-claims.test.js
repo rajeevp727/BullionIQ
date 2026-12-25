@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, rm, mkdir, readdir, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { DeliveryClaims } from '../src/delivery-claims.js';
+import { DeliveryClaims } from './fixtures/delivery-claims.js';
 
 async function fixture(t) {
   const root = await mkdtemp(join(tmpdir(), 'bullioniq-claims-'));

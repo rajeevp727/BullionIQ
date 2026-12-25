@@ -33,7 +33,7 @@ public sealed class AlertHttpTests
             builder.UseEnvironment("Development");
             builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["Storage:Provider"] = "Json",
+                ["Storage:Provider"] = "UnifiedJson",
                 ["Storage:JsonDirectory"] = directory,
                 ["TriSend:BaseUrl"] = "https://identity.example.test",
                 ["Cors:AllowedOrigins:0"] = "https://app.example.test"
@@ -51,7 +51,7 @@ public sealed class AlertHttpTests
         // Supply startup configuration in the test process only, restoring it afterwards.
         var settings = new Dictionary<string, string>
         {
-            ["Storage__Provider"] = "Json",
+            ["Storage__Provider"] = "UnifiedJson",
             ["Storage__JsonDirectory"] = directory,
             ["TriSend__BaseUrl"] = "https://identity.example.test",
             ["Cors__AllowedOrigins__0"] = "https://app.example.test"
@@ -60,6 +60,11 @@ public sealed class AlertHttpTests
         try
         {
             foreach (var pair in settings) Environment.SetEnvironmentVariable(pair.Key, pair.Value);
+            if (!OperatingSystem.IsLinux()) throw new PlatformNotSupportedException();
+            Directory.CreateDirectory(directory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            var marker = Path.Combine(directory, UnifiedAccountStore.Marker);
+            await File.WriteAllTextAsync(marker, UnifiedAccountStore.Format);
+            File.SetUnixFileMode(marker, UnixFileMode.UserRead | UnixFileMode.UserWrite);
             using var factory = new Factory(directory);
             using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), AllowAutoRedirect = false });
             const string url = "/api/me/alerts/preferences";

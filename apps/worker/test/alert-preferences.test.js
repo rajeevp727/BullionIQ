@@ -4,7 +4,7 @@ import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
-import { readPreferenceAccounts } from '../src/run-alerts.js';
+import { readPreferenceAccounts } from './fixtures/legacy-run-alerts.js';
 
 const filename = id => createHash('sha256').update(id).digest('hex').toUpperCase() + '.json';
 const preferences = { gold: { enabled: true, dipPct: 0.1 }, silver: { enabled: false, dipPct: 100 }, monthlyReminder: false };

@@ -1,6 +1,6 @@
 # Unified private account JSON (F86, inactive)
 
-F86 adds an opt-in `UnifiedJson` provider on Linux. It is **not a cutover**. Existing split JSON and Cosmos configurations remain unchanged; never point the new provider at an existing split JSON directory or enable real delivery during migration. F87 must produce a separately verified root from existing data; F89 must certify restart, backup and recovery. A temporary or ephemeral container filesystem is not a durable host.
+F86 introduced `UnifiedJson` on Linux; F88 makes it the sole runtime provider. This is **not a live cutover**. Never point the API at an existing split JSON directory or enable real delivery during migration. Use F87 to produce a separately verified root from existing data; F89 must certify restart, backup and recovery. A temporary or ephemeral container filesystem is not a durable host.
 
 ## Format and writers
 
@@ -22,4 +22,4 @@ A killed writer can leave a lock or temporary file. Stop **all** API/worker writ
 
 ## Acceptance
 
-F86 provides the inactive runtime path and synthetic API/worker tests. F87 must supply complete create-only migration, F88 must remove old runtime dependencies only after parity, F89 must verify encrypted private backup/recovery, concurrency and host restart. F90 must re-run repository security/provenance gates. No actual migration, host change, email, cloud resource change, deployment or cost certification is authorized by F86.
+F86 provides the unified runtime path and synthetic API/worker tests. F87 supplies complete create-only migration; F88 retires legacy runtime dependencies with unified parity tests. F89 must verify encrypted private backup/recovery, concurrency and host restart. F90 must re-run repository security/provenance gates. No actual migration, host change, email, cloud resource change, deployment or cost certification is authorized by F86.

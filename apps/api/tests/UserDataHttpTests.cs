@@ -87,7 +87,7 @@ public sealed class UserDataHttpTests
         }
     }
 
-    private static async Task Run(Func<HttpClient, string, Task> test, string provider = "Json")
+    private static async Task Run(Func<HttpClient, string, Task> test, string provider = "UnifiedJson")
     {
         var directory = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
         var settings = new Dictionary<string, string>
@@ -182,12 +182,12 @@ public sealed class UserDataHttpTests
     });
 
     [Fact]
-    public Task Readiness_checks_alert_preferences_storage_without_exposing_path() => Run(async (client, directory) =>
+    public Task Readiness_checks_unified_root_without_exposing_path() => Run(async (client, directory) =>
     {
         using var healthy = await client.GetAsync("/health/ready");
         Assert.Equal(HttpStatusCode.OK, healthy.StatusCode);
         if (OperatingSystem.IsWindows()) return;
-        var preferences = Path.Combine(directory, "alert-preferences");
+        var preferences = directory;
         var mode = File.GetUnixFileMode(preferences);
         try
         {
@@ -215,10 +215,8 @@ public sealed class UserDataHttpTests
         await Expect(await client.PutAsync(Data, badJson), HttpStatusCode.BadRequest);
     });
 
-    [Theory]
-    [InlineData("Json")]
-    [InlineData("UnifiedJson")]
-    public Task Two_accounts_cannot_spoof_identity_and_purchase_lifecycle_is_revision_safe(string provider) => Run(async (client, _) =>
+    [Fact]
+    public Task Two_accounts_cannot_spoof_identity_and_purchase_lifecycle_is_revision_safe() => Run(async (client, _) =>
     {
         client.DefaultRequestHeaders.Authorization = new("Bearer", "alice");
         client.DefaultRequestHeaders.Add("X-User-Id", "bob");
@@ -245,7 +243,7 @@ public sealed class UserDataHttpTests
         var again = await Read(client);
         Assert.Equal("Updated", again["profile"]!["name"]!.GetValue<string>());
         Assert.Empty(again["purchases"]!.AsArray());
-    }, provider);
+    });
 
     [Fact]
     public Task Unix_storage_permission_failure_returns_no_store_503_and_preserves_both_accounts() => Run(async (client, directory) =>
@@ -270,10 +268,8 @@ public sealed class UserDataHttpTests
         Assert.Equal(Revision(bob), Revision(await Read(client)));
     });
 
-    [Theory]
-    [InlineData("Json")]
-    [InlineData("UnifiedJson")]
-    public Task Invalid_payloads_never_change_saved_revision(string provider) => Run(async (client, _) =>
+    [Fact]
+    public Task Invalid_payloads_never_change_saved_revision() => Run(async (client, _) =>
     {
         client.DefaultRequestHeaders.Authorization = new("Bearer", "alice");
         var saved = await Put(client, Payload("new"));
@@ -289,12 +285,10 @@ public sealed class UserDataHttpTests
         invalid["purchases"]![1]!["id"] = "p0";
         await Expect(await client.PutAsJsonAsync(Data, invalid), HttpStatusCode.BadRequest);
         Assert.Equal(rev, Revision(await Read(client)));
-    }, provider);
+    });
 
-    [Theory]
-    [InlineData("Json")]
-    [InlineData("UnifiedJson")]
-    public Task Backup_preview_restore_and_rollback_are_scoped_to_authenticated_account(string provider) => Run(async (client, _) =>
+    [Fact]
+    public Task Backup_preview_restore_and_rollback_are_scoped_to_authenticated_account() => Run(async (client, _) =>
     {
         client.DefaultRequestHeaders.Authorization = new("Bearer", "alice");
         await Expect(await client.GetAsync(Backup), HttpStatusCode.NotFound);
@@ -314,7 +308,7 @@ public sealed class UserDataHttpTests
         Assert.NotEqual(Revision(second), Revision(restored));
         Assert.Equal(Revision(second), Revision(await Read(client, Backup)));
         Assert.Equal(Revision(restored), Revision(await Read(client)));
-    }, provider);
+    });
 
     [Fact]
     public Task Unified_routes_keep_private_sections_in_one_file_and_return_only_public_contract() => Run(async (client, directory) =>
@@ -337,4 +331,16 @@ public sealed class UserDataHttpTests
         Assert.Empty(Directory.GetFiles(directory, "*.lock"));
         Assert.Empty((await client.GetFromJsonAsync<JsonArray>("/api/me/alerts/history"))!);
     }, "UnifiedJson");
+
+    [Theory]
+    [InlineData("Json")]
+    [InlineData("Cosmos")]
+    [InlineData("unknown")]
+    public async Task Retired_storage_providers_fail_closed_on_startup(string provider)
+    {
+        var reached = false;
+        var error = await Assert.ThrowsAnyAsync<Exception>(() => Run((_, _) => { reached = true; return Task.CompletedTask; }, provider));
+        Assert.Contains("Only UnifiedJson is supported", error.ToString());
+        Assert.False(reached);
+    }
 }

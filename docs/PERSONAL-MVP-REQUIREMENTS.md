@@ -1,5 +1,7 @@
 # BullionIQ — personal MVP requirements
 
+**F88 update:** UnifiedJson is the sole runtime provider. Any Cosmos or split-JSON runtime/configuration below is historical; follow [current deployment](JSON-DEPLOYMENT.md) and [offline migration](UNIFIED-MIGRATION.md). Existing source data stays untouched. Real deployment, migration, durable recovery and billing remain unverified.
+
 ## Product decisions
 - Audience: personal use, single owner.
 - Metals: 24K/999 gold and 999 silver, with independent BUY/WAIT analysis.

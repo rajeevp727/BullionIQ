@@ -1,5 +1,7 @@
 # F78 — ₹0 operating-cost evidence gate
 
+**F88 update:** UnifiedJson is the sole runtime provider. Any Cosmos or split-JSON runtime/configuration below is historical; follow [current deployment](JSON-DEPLOYMENT.md) and [offline migration](UNIFIED-MIGRATION.md). Existing source data stays untouched. Real deployment, migration, durable recovery and billing remain unverified.
+
 **Target:** zero gross INR operating cost, including shared services and allocated annual costs. **Current status: NOT LIVE VERIFIED.** A free-tier assumption, successful CI, or a zero current balance is not evidence of a zero invoice. No provider account is provisioned or modified by this feature.
 
 ## Operator procedure

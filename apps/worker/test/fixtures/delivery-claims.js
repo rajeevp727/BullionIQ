@@ -1,3 +1,4 @@
+// Historical split JSON test fixture; not imported by runtime.
 import { open, mkdir, lstat } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 import { createHash } from 'node:crypto';

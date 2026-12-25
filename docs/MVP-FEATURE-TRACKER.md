@@ -2,7 +2,7 @@
 
 **Repository:** `rajeevp727/BullionIQ`  
 **Product:** Personal gold and silver buying intelligence for India  
-**Current stack (repository baseline):** React + Vite, JavaScript market-data worker, .NET 10 data API, TriSend authentication, JSON persistence with optional Azure Cosmos DB  
+**Current stack (repository baseline):** React + Vite, JavaScript market-data worker, .NET 10 data API, TriSend authentication, unified private account JSON; legacy Cosmos/split JSON capture and migration tooling retained (runtime retired in F88).
 **Budget objective:** ₹0/month. This is a target, not a verified billing guarantee.  
 **Last updated:** 15 December 2026
 
@@ -470,3 +470,9 @@ PR #110 squash-merged at 745db835662728c2424ccc0e9b1880d2f1660ae6. PR CI 5179318
 
 ### Feature 87 — Non-destructive unified JSON migration
 Offline source-specific authenticated archive conversion: F75 legacy snapshot retains original current/prior revisions, numeric spelling and exact previous content, history and partial claim bytes; F85 provenance-bound Cosmos recovery capture maps complete validated documents and rotates ETag revisions deterministically. Reject unknown/orphan/cross-account records, mismatched digests and missing/unknown claims; all generated accounts retain permanent delivery holds. Explicit isolated create-only target, no dry-run writes, exact per-file SHA and byte read-back before format marker, sync and repeat verification; original archive and source untouched. Worker preserves legacy history number tokens across status transitions. Eight new ops tests and one worker test; local worker 113, web 168 and available ops 124 passed (405 total). Certification regression floor 580. Runbook [UNIFIED-MIGRATION](UNIFIED-MIGRATION.md). No actual provider access, account export, real-data migration, deployment, hold clearance, resource or cost action. Actual migration requires private authenticated source evidence and stopped writers; F89 encrypted unified backup acceptance remains pending.
+
+### F87 closure — 25 Dec 2026
+PR #111 squash-merged at a4d7c7ff25d1f8aa6d708a56eb2ad6f3f7ed1149. PR CI 51793863628 independently confirmed 160 API + 113 worker + 168 web + 139 operations = 580 regression tests, zero failures/skips, targeted static and isolated HTTPS checks passed. Frontend 51793863550, dependency audit 51793863581 and daily validation 51793863546 successful. Post-merge CI 51794082140 and daily validation 51794082189 independently verified successful. No actual account migration or production change.
+
+### Feature 88 — Retire legacy runtime storage dependencies
+After F86/F87 automated feature and migration coverage, make UnifiedJson sole .NET and private worker runtime; reject legacy provider selection/paths/credentials instead of silent empty-store fallback. Remove Microsoft.Azure.Cosmos and Newtonsoft.Json runtime package references and SDK transport, retain historical pure state-machine tests as test-only fixtures and explicitly invoked F75/F85 offline legacy migration/capture helpers. Run existing HTTP acceptance and loopback HTTPS DAST against initialized unified roots, protect public ledger/history field contracts, verify private worker lifecycle/claim parity and reject falsely marked split roots. Both inactive deployment preparations now require persistent unified Linux storage; no Cosmos staging, paid disk or ephemeral fallback. Local worker 117, web 168 and available operations 125 passed (410 total); full CI required, floor 587. No source/cloud data deletion, deployment, actual capture or migration; actual data and independent recovery acceptance still required. F89–F90 pending.

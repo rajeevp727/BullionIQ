@@ -10,7 +10,8 @@ WORKDIR /app
 COPY --from=build /out/ .
 ENV ASPNETCORE_ENVIRONMENT=Production \
     ASPNETCORE_URLS=http://0.0.0.0:10000 \
-    Storage__Provider=Cosmos
+    Storage__Provider=UnifiedJson \
+    Storage__JsonDirectory=/var/lib/bullioniq/private-unified
 EXPOSE 10000
 USER $APP_UID
 ENTRYPOINT ["dotnet", "BullionIQ.Api.dll"]

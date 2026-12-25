@@ -1,6 +1,8 @@
-import { createHash, createHmac } from 'node:crypto';
-import { evaluateAlerts, pendingAlertDisposition } from './alerts.js';
-import { isDeliveryMailbox } from './trisend-email.js';
+// Historical synthetic parity reference; not imported by runtime.
+import { auxiliaryId, claimId, cosmosAuthorization } from '../../../../scripts/legacy-cosmos-format.mjs';
+export { auxiliaryId, claimId, cosmosAuthorization };
+import { evaluateAlerts, pendingAlertDisposition } from '../../src/alerts.js';
+import { isDeliveryMailbox } from '../../src/trisend-email.js';
 
 const PREFERENCES = 'alert-preferences';
 const HISTORY = 'alert-history';
@@ -9,17 +11,6 @@ const MAX_DOCUMENT_BYTES = 1_500_000;
 const MAX_ACCOUNTS = 1000;
 const MAX_PAGES = 40;
 const exactIdentity = value => typeof value === 'string' && value.trim().length > 0;
-export function auxiliaryId(userId, kind) {
-  if (!exactIdentity(userId) || ![PREFERENCES, HISTORY, HOLD, 'ledger-backup', 'alert-preferences-backup'].includes(kind))
-    throw new Error('Invalid Cosmos auxiliary identity');
-  const id = '__bullioniq-v1-' + kind;
-  return userId === id ? id + '-aux' : id;
-}
-export function claimId(userId, eventId) {
-  if (![userId,eventId].every(v => exactIdentity(v) && v.length <= 256)) throw new Error('Invalid claim identity');
-  const id = '__bullioniq-v1-claim-' + createHash('sha256').update(eventId, 'utf8').digest('hex');
-  return id === userId ? id + '-aux' : id;
-}
 function envelope(userId, kind, extra) {
   return { id: auxiliaryId(userId, kind), userId, kind, ttl: -1, ...extra };
 }
@@ -36,13 +27,6 @@ function validatePreferences(doc, userId) {
     { recipient: doc.verifiedDeliveryEmail } : {}) };
 }
 const base64 = /^[A-Za-z0-9+/]+={0,2}$/;
-export function cosmosAuthorization(method, type, link, date, key) {
-  // Name-based resource links preserve case; only method, type and date are lowercased.
-  return encodeURIComponent('type=master&ver=1.0&sig=' + createHmac('sha256', key)
-    .update(method.toLowerCase() + '\n' + type.toLowerCase() + '\n' + link + '\n' + date.toLowerCase() + '\n\n', 'utf8')
-    .digest('base64'));
-}
-
 class CosmosConflict extends Error {}
 const safeName = value => typeof value === 'string' && /^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,99}$/.test(value) && !value.endsWith('.');
 
@@ -50,7 +34,7 @@ const safeName = value => typeof value === 'string' && /^[A-Za-z0-9_-][A-Za-z0-9
 // upgrades, automatic write retries, public workflow credentials or recipient logs.
 export class CosmosAlertGateway {
   #key; #origin; #collection; #fetch; #strongReads; #sessions = new Map();
-  constructor({ endpoint, key, database = 'BullionIQ', container = 'UserData', fetchImpl = globalThis.fetch, strongReads = false }) {
+  constructor({ endpoint, key, database = 'BullionIQ', container = 'UserData', fetchImpl = () => { throw new Error("Historical test transport requires an explicit fixture"); }, strongReads = false }) {
     const url = new URL(endpoint);
     if (url.protocol !== 'https:' || url.username || url.password || url.pathname !== '/' || url.search || url.hash ||
         !/^[a-z0-9-]+\.documents\.azure\.com$/.test(url.hostname) || (url.port && url.port !== '443') ||

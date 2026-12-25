@@ -1,5 +1,7 @@
 # Functional MVP acceptance — BullionIQ
 
+**F88 update:** UnifiedJson is the sole runtime provider. Any Cosmos or split-JSON runtime/configuration below is historical; follow [current deployment](JSON-DEPLOYMENT.md) and [offline migration](UNIFIED-MIGRATION.md). Existing source data stays untouched. Real deployment, migration, durable recovery and billing remain unverified.
+
 Date: 15 December 2026. Scope: JSON-first, real TriSend authentication contract, simulated alert delivery, optional Cosmos, zero-cost objective. Browser execution was explicitly waived, not passed. This document records automated acceptance only, not production certification.
 
 ## Baseline evidence

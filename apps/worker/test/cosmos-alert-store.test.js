@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
-import { auxiliaryId, CosmosAlertGateway, CosmosAlertHistory, cosmosAuthorization } from '../src/cosmos-alert-store.js';
-import { runConfiguredAlerts } from '../src/run-alerts.js';
+import { auxiliaryId, CosmosAlertGateway, CosmosAlertHistory, cosmosAuthorization } from './fixtures/cosmos-reference.js';
+import { runConfiguredAlerts } from './fixtures/legacy-run-alerts.js';
 
 const today = '2026-12-05';
 const report = { asOfDate: today, gold: {status:'OK',signal:'BUY',asOf:today,priceInrPerGram:12000,drawdownFrom30dHighPct:-7} };

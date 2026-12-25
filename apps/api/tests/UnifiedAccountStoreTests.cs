@@ -91,6 +91,34 @@ public sealed class UnifiedAccountStoreTests : IDisposable
         await Assert.ThrowsAnyAsync<IOException>(() => store.ReadAsync("alice"));
     }
 
+    [Fact]
+    public async Task History_is_reverse_bounded_and_never_returns_private_fields()
+    {
+        var store = Init();
+        await store.SaveAsync("alice", Payload("A"), "new");
+        var file = Assert.Single(Directory.GetFiles(root, "*.json"));
+        var doc = JsonNode.Parse(await File.ReadAllTextAsync(file))!.AsObject();
+        var events = new JsonArray();
+        for (var i = 0; i < 205; i++)
+            events.Add(new JsonObject { ["id"] = "event-" + i, ["deliveryStatus"] = "simulated", ["private"] = "not-public" });
+        doc["events"] = events;
+        await File.WriteAllTextAsync(file, doc.ToJsonString());
+        var history = await store.ReadHistoryAsync("alice");
+        Assert.Equal(200, history.Count);
+        Assert.Equal("event-204", history[0]!["id"]!.GetValue<string>());
+        Assert.Null(history[0]!["private"]);
+        Assert.Empty(await store.ReadHistoryAsync("bob"));
+    }
+
+    [Fact]
+    public async Task Rejects_legacy_split_root_even_if_someone_adds_format_marker()
+    {
+        var store = Init();
+        Directory.CreateDirectory(Path.Combine(root, "alert-preferences"));
+        await Assert.ThrowsAsync<InvalidDataException>(() => store.ReadAsync("alice"));
+        Assert.Throws<InvalidDataException>(() => new UnifiedAccountStore(root));
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(root)) Directory.Delete(root, true);

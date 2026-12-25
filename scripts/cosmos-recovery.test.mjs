@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { auxiliaryId, claimId } from '../apps/worker/src/cosmos-alert-store.js';
+import { auxiliaryId, claimId } from './legacy-cosmos-format.mjs';
 import { createBackup, openCosmosRecovery, sealCosmosRecovery } from './private-backup.mjs';
 import { convertJsonSnapshot, convertCosmosExport, verifyCapsule, rehearseRecovery, MemoryRecoveryGateway,
   createMigrationArchive, createCosmosArchive, verifyRecoveryArchive, rehearseRecoveryArchive, prepareImportFile, verifyTargetExport } from './cosmos-recovery.mjs';

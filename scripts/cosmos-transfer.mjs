@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { cosmosAuthorization } from '../apps/worker/src/cosmos-alert-store.js';
+import { cosmosAuthorization } from './legacy-cosmos-format.mjs';
 import { canonical, parsePrivate, convertCosmosExport, verifyCapsule, verifyTargetExport } from './cosmos-recovery.mjs';
 import { readPrivateRecoveryFile, requirePrivateRecoveryDestination, publishPrivateRecoveryFile,
   sealCosmosRecovery, openCosmosRecovery, sealCosmosImportPlan, openCosmosImportPlan } from './private-backup.mjs';

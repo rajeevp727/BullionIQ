@@ -1,5 +1,7 @@
 # CTO implementation decisions
 
+**F88 update:** UnifiedJson is the sole runtime provider. Any Cosmos or split-JSON runtime/configuration below is historical; follow [current deployment](JSON-DEPLOYMENT.md) and [offline migration](UNIFIED-MIGRATION.md). Existing source data stays untouched. Real deployment, migration, durable recovery and billing remain unverified.
+
 ## Authentication
 
 - BullionIQ calls TriSend directly over HTTPS. No BullionIQ .NET authentication BFF is used.

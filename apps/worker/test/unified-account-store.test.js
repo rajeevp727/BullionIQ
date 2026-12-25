@@ -127,3 +127,42 @@ test('legacy history numeric tokens survive transitions and newly generated even
   assert.match(saved,/"priceInrPerGram":1234\.1234567890123456789012345/);
   assert.ok(JSON.parse(saved).events.every(e=>e.deliveryStatus==='simulated'));
 });
+
+test('only UnifiedJson is accepted; retired and mixed provider configs never access network',async t=>{
+  const f=await setup(t);await f.save('alice',f.account('alice'));
+  const noNetwork=()=>assert.fail('unexpected network');
+  for(const env of [
+    {...f.env,BULLION_ALERT_STORAGE_PROVIDER:'Cosmos'},
+    {...f.env,BULLION_ALERT_STORAGE_PROVIDER:'Json'},
+    {...f.env,BULLION_COSMOS_KEY:'not-a-real-key'},
+    {...f.env,GITHUB_ACTIONS:'true'}
+  ])await assert.rejects(runConfiguredAlerts(report,today,env,noNetwork));
+  assert.deepEqual((await f.store.read('alice')).events,[]);
+});
+test('retired split root cannot be used even with a valid marker',async t=>{
+  const f=await setup(t);await f.save('alice',f.account('alice'));
+  const {mkdir}=await import('node:fs/promises');
+  await mkdir(join(f.root,'alert-preferences'),{mode:0o700});
+  await assert.rejects(runConfiguredAlerts(report,today,f.env),/Legacy storage layout/);
+});
+test('unified pending lifecycle rechecks changed thresholds, opt-out and expiry without replay',async t=>{
+  const f=await setup(t),doc=f.account('alice');await f.save('alice',doc);
+  const pending={...f.env,BULLION_ALERT_SIMULATE:'false'};
+  assert.equal((await runConfiguredAlerts(report,today,pending)).created,2);
+  const current=await f.store.read('alice');
+  current.preferences.preferences.gold.dipPct=5.1;await f.save('alice',current);
+  await runConfiguredAlerts(null,'2027-01-01',f.env);
+  const stored=await f.store.read('alice');
+  assert.ok(stored.events.every(e=>['cancelled','expired'].includes(e.deliveryStatus)));
+  assert.equal((await runConfiguredAlerts(report,today,f.env)).created,0);
+});
+test('unified existing legacy claim prevents replay when history is missing',async t=>{
+  const f=await setup(t),doc=f.account('alice');
+  doc.preferences.preferences.monthlyReminder=false;
+  doc.claims.push({eventId:'dip:gold:'+today,claimedAt:null,legacyClaimSha256:'a'.repeat(64)});
+  await f.save('alice',doc);
+  const env={...f.env,BULLION_ALERT_SIMULATE:'false',BULLION_ALERT_EMAIL_ENABLED:'true',
+    BULLION_TRISEND_MESSAGING_ORIGIN:'https://identity.example.test',BULLION_TRISEND_MESSAGING_API_KEY:'fixture-key'};
+  const result=await runConfiguredAlerts(report,today,env,()=>assert.fail('unexpected send'));
+  assert.equal(result.uncertain,1);assert.equal((await f.store.read('alice')).events[0].deliveryStatus,'delivery-uncertain');
+});
