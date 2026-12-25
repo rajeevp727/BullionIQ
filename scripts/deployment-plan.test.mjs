@@ -61,3 +61,32 @@ test('cloud staging rejects ephemeral JSON and private workers', () => {
   hasIssue({...staging(), privateWorkerInstances: 1}, 'CLOUD_PRIVATE_ALERTS_MUST_BE_DISABLED');
 });
 test('unrecognized deployment modes cannot pass', () => hasIssue({...existingHost(), mode: 'paid'}, 'SELECT_SUPPORTED_MODE'));
+
+test('inactive deployment templates preserve private paths and conservative defaults', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const read = path => readFile(new URL('../deploy/' + path, import.meta.url), 'utf8');
+  const api = await read('existing-host/api.env.example');
+  assert.match(api, /^Storage__Provider=Json$/m);
+  assert.match(api, /^ASPNETCORE_URLS=https:\/\/127\.0\.0\.1:9443$/m);
+  const worker = await read('existing-host/bullioniq-worker.service');
+  assert.match(worker, /^Environment=BULLION_ALERT_SIMULATE=true$/m);
+  assert.match(worker, /^Environment=BULLION_ALERT_EMAIL_ENABLED=false$/m);
+  assert.match(worker, /^TimeoutStartSec=600$/m);
+  assert.match(worker, /BULLION_DATA_FILE=\/var\/lib\/bullioniq\/market-work\//);
+  const timer = await read('existing-host/bullioniq-worker.timer');
+  assert.match(timer, /^OnCalendar=\*-\*-\* 02:30:00 UTC$/m);
+  const edge = await read('existing-host/Caddyfile.example');
+  assert.match(edge, /reverse_proxy https:\/\/127\.0\.0\.1:9443/);
+  assert.doesNotMatch(edge, /tls_insecure_skip_verify/);
+  assert.doesNotMatch(edge, /root \* \/var\/lib\/bullioniq/);
+  const cloud = await read('cloud-staging/api.env.example');
+  assert.match(cloud, /^Storage__Provider=Cosmos$/m);
+  assert.match(cloud, /^Cosmos__Key=$/m);
+  const docker = await read('cloud-staging/Dockerfile');
+  assert.match(docker, /Storage__Provider=Cosmos/);
+  assert.match(docker, /^USER \$APP_UID$/m);
+  const staticConfig = JSON.parse(await read('cloud-staging/staticwebapp.config.json.example'));
+  assert.equal(staticConfig.navigationFallback.rewrite, '/index.html');
+  assert.ok(staticConfig.navigationFallback.exclude.includes('/data/*'));
+  assert.match(staticConfig.globalHeaders['Content-Security-Policy'], /frame-ancestors 'none'/);
+});
