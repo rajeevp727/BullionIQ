@@ -98,3 +98,7 @@ See [Cosmos setup and storage contracts](docs/COSMOS-SETUP.md) for transactional
 ## F84 Cosmos migration and disaster recovery
 
 Use the [offline migration and recovery runbook](docs/COSMOS-MIGRATION-RECOVERY.md) to convert authenticated F75 JSON backups or complete private Cosmos exports into encrypted integrity-checked capsules, rehearse create-only recovery, verify a complete target export, and optionally prepare an explicitly authorized owner-only import handoff. Recovery holds prevent real delivery until reconciliation. No cloud import, provisioning, deployment, external email or actual cost certification is performed.
+
+## F85 private Cosmos export and import adapter
+
+The [private transfer runbook](docs/COSMOS-TRANSFER.md) describes bounded Strong-consistency source capture, authenticated encrypted archive provenance, short-lived encrypted import plans, create-only dedicated-target import with recovery holds first, and full target readback verification. Not executed against live Azure; all deployment profiles remain inactive and no cloud resources or real email are enabled.

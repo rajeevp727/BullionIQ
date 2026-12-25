@@ -8,7 +8,7 @@
   "scripts": {
     "dev": "npm run dev --workspace @bullioniq/web",
     "build": "npm run build --workspace @bullioniq/web",
-    "test": "npm run test --workspace @bullioniq/worker && npm run test --workspace @bullioniq/web && node --test scripts/verify-deployment.test.mjs scripts/private-backup.test.mjs scripts/verify-zero-cost.test.mjs scripts/static-security.test.mjs scripts/dynamic-security.test.mjs scripts/repository-certification.test.mjs scripts/deployment-plan.test.mjs scripts/cosmos-recovery.test.mjs",
+    "test": "npm run test --workspace @bullioniq/worker && npm run test --workspace @bullioniq/web && node --test scripts/verify-deployment.test.mjs scripts/private-backup.test.mjs scripts/verify-zero-cost.test.mjs scripts/static-security.test.mjs scripts/dynamic-security.test.mjs scripts/repository-certification.test.mjs scripts/deployment-plan.test.mjs scripts/cosmos-recovery.test.mjs scripts/cosmos-transfer.test.mjs",
     "collect": "npm run collect --workspace @bullioniq/worker",
     "benchmark": "node scripts/benchmark.mjs",
     "verify:deployment": "node scripts/verify-deployment.mjs",

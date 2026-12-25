@@ -5,7 +5,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { GROUPS } from './dynamic-security.mjs';
 
 const MAX_BYTES = 2 * 1024 * 1024;
-const MINIMUMS = Object.freeze({ worker: 105, web: 168, operations: 103, api: 152 });
+const MINIMUMS = Object.freeze({ worker: 105, web: 168, operations: 131, api: 152 });
 const STATIC_MINIMUMS = Object.freeze({ javascript: 40, dotnetSource: 11, androidJava: 3, androidManifest: 1, workflows: 5, credentialFiles: 154 });
 const TAP_KEYS = ['tests','pass','fail','cancelled','skipped','todo'];
 const integer = n => Number.isSafeInteger(n) && n >= 0;

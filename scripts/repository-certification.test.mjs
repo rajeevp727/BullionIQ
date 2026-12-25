@@ -8,7 +8,7 @@ import {parseNodeRegression,parseApiRegression,parseStaticReport,parseDynamicRep
 const ctx={commit:'a'.repeat(40),runId:'123456',attempt:'1',event:'push'};
 const tap=(n,pass=n,fail=0,skip=0,cancelled=0,todo=0)=>
   ['# tests '+n,'# suites 0','# pass '+pass,'# fail '+fail,'# cancelled '+cancelled,'# skipped '+skip,'# todo '+todo,'# duration_ms 12'].join('\n');
-const nodeLog=[tap(105),tap(168),tap(103)].join('\n');
+const nodeLog=[tap(105),tap(168),tap(131)].join('\n');
 const apiLog='Passed!  - Failed:     0, Passed:   152, Skipped:     0, Total:   152, Duration: 4 s - BullionIQ.Api.Tests.dll (net10.0)';
 const staticReport=()=>({version:1,status:'passed_targeted_static_checks',findingCount:0,findings:[],
   counts:{javascript:42,dotnetSource:11,androidJava:3,androidManifest:1,workflows:5,credentialFiles:160}});
@@ -19,7 +19,7 @@ const make=()=>[webEvidence(ctx,nodeLog,staticReport()),apiEvidence(ctx,apiLog,d
 
 test('Node TAP parser preserves three distinct real suite counts',()=>{
   const result=parseNodeRegression(nodeLog);
-  assert.equal(result.worker.tests,105); assert.equal(result.web.passed,168); assert.equal(result.operations.tests,103);
+  assert.equal(result.worker.tests,105); assert.equal(result.web.passed,168); assert.equal(result.operations.tests,131);
 });
 test('Node regressions fail closed for missing or extra suite summaries',()=>{
   assert.throws(()=>parseNodeRegression(tap(105)),/NODE_SUITE_COUNT_MISMATCH/);
@@ -29,7 +29,7 @@ test('Node regressions fail closed for missing or extra suite summaries',()=>{
 });
 test('reduced coverage, failed, skipped, cancelled or todo tests are rejected',()=>{
   for(const entry of [tap(104),tap(105,104,1),tap(105,104,0,1),tap(105,104,0,0,1),tap(105,104,0,0,0,1)])
-    assert.throws(()=>parseNodeRegression([entry,tap(168),tap(103)].join('\n')),/REGRESSION_INCOMPLETE_OR_FAILED/);
+    assert.throws(()=>parseNodeRegression([entry,tap(168),tap(131)].join('\n')),/REGRESSION_INCOMPLETE_OR_FAILED/);
 });
 test('API result authentic format and current framework must match exactly one summary',()=>{
   assert.equal(parseApiRegression(apiLog).passed,152);
@@ -55,7 +55,7 @@ test('dynamic report requires isolated scope and every distinct mandatory group'
 });
 test('combined same-run evidence passes repository only, never production',()=>{
   const [w,a]=make();const r=combineEvidence(ctx,w,a,'success','success');
-  assert.equal(r.status,'repository_checks_passed');assert.equal(r.regression.total,528);
+  assert.equal(r.status,'repository_checks_passed');assert.equal(r.regression.total,556);
   assert.equal(r.dynamicSecurity.passed,12);assert.equal(r.staticSecurity.findings,0);
   assert.equal(r.productionStatus,'blocked_external_acceptance');assert.equal(r.productionCertified,false);
   assert.equal(r.liveDeploymentVerified,false);assert.equal(r.actualCostVerified,false);
