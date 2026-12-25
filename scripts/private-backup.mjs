@@ -355,3 +355,13 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     process.exitCode = 1;
   }
 }
+
+// Unified account snapshots are cryptographically disjoint from legacy archives.
+const UNIFIED_AAD = Buffer.from('BullionIQ unified account backup v1');
+export function sealUnifiedBackup(payload,keyValue) {
+  return encode(payload,keyBytes(keyValue),UNIFIED_AAD);
+}
+export function openUnifiedBackup(bytes,keyValue) {
+  if (!Buffer.isBuffer(bytes)||bytes.length>MAX_ARCHIVE) fail('Unified archive size limit exceeded');
+  return decode(bytes,keyBytes(keyValue),UNIFIED_AAD);
+}

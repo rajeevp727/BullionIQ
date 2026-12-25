@@ -15,8 +15,6 @@ public sealed class UnifiedAccountStore
     public const string Marker = ".unified-format";
     private const long MaxBytes = 32 * 1024 * 1024;
     private const UnixFileMode Owner = UnixFileMode.UserRead | UnixFileMode.UserWrite;
-    private const UnixFileMode NonOwner = UnixFileMode.GroupRead | UnixFileMode.GroupWrite | UnixFileMode.GroupExecute |
-        UnixFileMode.OtherRead | UnixFileMode.OtherWrite | UnixFileMode.OtherExecute;
     private readonly string root;
     private static readonly string[] Fields = ["version", "accountId", "ledger", "ledgerBackup", "preferences", "preferencesBackup", "events", "claims", "recoveryHold"];
 
@@ -35,24 +33,60 @@ public sealed class UnifiedAccountStore
         for (var dir = new DirectoryInfo(root); dir is not null; dir = dir.Parent)
             if (!dir.Exists || (dir.Attributes & FileAttributes.ReparsePoint) != 0)
                 throw new IOException("Invalid private storage directory.");
-        if ((File.GetUnixFileMode(root) & NonOwner) != 0)
-            throw new UnauthorizedAccessException("Private storage must be owner-only.");
+        CheckPrivateEntry(root, directory: true);
         var marker = Path.Combine(root, Marker);
         CheckFile(marker);
-        if (File.ReadAllText(marker) != Format)
+        if (!File.ReadAllBytes(marker).AsSpan().SequenceEqual(Encoding.UTF8.GetBytes(Format)))
             throw new InvalidDataException("Unified storage format not initialized.");
         if (new[] { "alert-preferences", "alert-history", "alert-claims" }.Any(name => Directory.Exists(Path.Combine(root, name))) ||
             Directory.EnumerateFileSystemEntries(root, "*.json.backup").Any())
             throw new InvalidDataException("Legacy storage layout requires offline migration.");
     }
 
-    private static void CheckFile(string file)
+    // Linux statx has a fixed ABI on x64 and arm64; inspect path metadata without
+    // following symlinks. Require the same effective service UID as the Node writer.
+    [StructLayout(LayoutKind.Explicit, Size = 256)]
+    private struct LinuxStatx
+    {
+        [FieldOffset(0)] public uint Mask;
+        [FieldOffset(16)] public uint Links;
+        [FieldOffset(20)] public uint Uid;
+        [FieldOffset(28)] public ushort Mode;
+        [FieldOffset(40)] public ulong Size;
+    }
+    [DllImport("libc", EntryPoint = "statx", SetLastError = true)]
+    private static extern int Statx(int dirfd, [MarshalAs(UnmanagedType.LPUTF8Str)] string path,
+        int flags, uint mask, out LinuxStatx value);
+    [DllImport("libc", EntryPoint = "geteuid")]
+    private static extern uint EffectiveUid();
+
+    private static void CheckPrivateEntry(string path, bool directory)
     {
         if (!OperatingSystem.IsLinux()) throw new PlatformNotSupportedException();
-        var attrs = File.GetAttributes(file);
-        if ((attrs & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != 0 ||
-            (File.GetUnixFileMode(file) & NonOwner) != 0 || new FileInfo(file).Length > MaxBytes)
+        const uint required = 0x20F; // type, mode, nlink, uid, size
+        if (Statx(-100, path, 0x100, required, out var stat) != 0)
+        {
+            if (Marshal.GetLastPInvokeError() == 2) throw new FileNotFoundException("Private entry missing.");
+            throw new IOException("Private storage metadata unavailable.");
+        }
+        if ((stat.Mask & required) != required || stat.Uid != EffectiveUid() ||
+            (stat.Mode & 0x3F) != 0 || (stat.Mode & 0xF000) != (directory ? 0x4000 : 0x8000) ||
+            (!directory && (stat.Links != 1 || stat.Size > MaxBytes)))
             throw new InvalidDataException("Invalid private storage entry.");
+    }
+    private static void CheckFile(string file) => CheckPrivateEntry(file, directory: false);
+
+    private static readonly UTF8Encoding StrictUtf8 = new(false, true);
+    private static async Task<string> ReadBoundedAsync(string path, CancellationToken ct)
+    {
+        CheckFile(path);
+        await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        if (stream.Length > MaxBytes) throw new InvalidDataException("Account storage size limit exceeded.");
+        var bytes = new byte[checked((int)stream.Length)];
+        await stream.ReadExactlyAsync(bytes, ct);
+        if (stream.ReadByte() != -1) throw new InvalidDataException("Account storage size changed.");
+        try { return StrictUtf8.GetString(bytes); }
+        catch (DecoderFallbackException) { throw new InvalidDataException("Invalid account encoding."); }
     }
 
     private string PathFor(string id) => Path.Combine(root, Convert.ToHexString(SHA256.HashData(
@@ -118,8 +152,7 @@ public sealed class UnifiedAccountStore
         var file = PathFor(id);
         try
         {
-            CheckFile(file);
-            var raw = await File.ReadAllTextAsync(file, ct);
+            var raw = await ReadBoundedAsync(file, ct);
             var data = JsonNode.Parse(raw) as JsonObject ?? throw new InvalidDataException("Invalid account JSON.");
             Validate(data, id);
             return data;

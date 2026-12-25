@@ -52,7 +52,7 @@ test('CLI refuses external targets and does not print arguments',()=>{
   assert.ok(!result.stderr.includes('private.example.test'));
 });
 test('dynamic gate defines all twelve unique mandatory probe groups',()=>{
-  assert.equal(GROUPS.length,12); assert.equal(new Set(GROUPS).size,GROUPS.length);
+  assert.equal(GROUPS.length,15); assert.equal(new Set(GROUPS).size,GROUPS.length);
   assert.ok(GROUPS.includes('request_size_limit')&&GROUPS.includes('backup_account_isolation')&&GROUPS.includes('sensitive_log_redaction'));
 });
 
