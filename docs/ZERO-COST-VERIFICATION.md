@@ -1,0 +1,16 @@
+# F78 — ₹0 operating-cost evidence gate
+
+**Target:** zero gross INR operating cost, including shared services and allocated annual costs. **Current status: NOT LIVE VERIFIED.** A free-tier assumption, successful CI, or a zero current balance is not evidence of a zero invoice. No provider account is provisioned or modified by this feature.
+
+## Operator procedure
+
+1. Inventory every deployed service. Use the most recently closed calendar billing month in Asia/Kolkata. Collect each actual statement, usage report, tax/fee record, plan/limits and overage-control record. Include pending charges, expired or trial credits, allocated shared/annual charges (including domain renewal), paid distribution, storage, backup, scheduler, auth, email, data feed, monitoring and network egress. If costs cannot be determined or allocated honestly, leave the field unverified.
+2. Create a private, access-restricted directory outside the repository. Generate a template with `npm run --silent verify:cost -- --template` and redirect into that directory with owner-only access (for example, set `umask 077` on Unix). Keep records and evidence references private; never commit or upload invoices, account IDs, secrets, or screenshots to the repository or CI.
+3. Enter the full gross bill and conservative next-month maximum for each category in integer INR paise (not rupees, discounts or credits). Required service categories must be active; optional ones may be disabled only when supported by billing and plan evidence. Record whether automatic paid overage is prevented, shared/annual charges are included, and the actual India calendar review date. Evidence references must be opaque identifiers pointing to private reviewed records, not URLs, credentials or file paths. Review all categories and only then set `operatorReviewed` true.
+4. Run locally: `npm run verify:cost -- /absolute/private/path/evidence.json`. It rejects missing categories, duplicate records, unclear states, stale dates, malformed evidence, nonzero gross or prospective costs, and unsafe file access. Never change a nonzero charge to zero to pass this gate. Disable or move cost-producing components only with explicit operator approval. Recheck on changes and each closed month.
+
+A result of `evidence_complete_not_certified` means the private manifest is structurally complete and the operator attests every category has a zero gross bill and a bounded zero cost forecast; it does **not** authenticate statements, independently verify providers or prove future prices. `independentlyVerified` always remains false. On Windows, the operator must secure the private directory using ACLs; on Unix the CLI rejects group/world-accessible files. The CLI never connects to providers or schedules payments, never reads real evidence in CI, and emits category/code-only findings. It does not change the 08:00 IST collection target, recovery procedure, or any integration configuration.
+
+## Live acceptance
+
+Require private authorized review of actual statements and plan limits, including all relevant shared subscriptions and existing domains. Document evidence date and outcome in the operations record without private details. No actual monthly cost or production certification is claimed until that review is performed. F81 remains blocked on live integration and acceptance evidence.
