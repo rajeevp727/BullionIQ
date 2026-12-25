@@ -154,7 +154,18 @@ export class UnifiedAccountStore {
     if (typeof JSON.rawJSON !== 'function') throw new Error('Node raw JSON support required');
     const preserved = JSON.parse(raw, (_key,value,context) =>
       typeof value === 'number' ? JSON.rawJSON(context.source) : value);
-    for (const field of changed) preserved[field] = data[field];
+    for (const field of changed) {
+      // Existing event values may have arrived from an authenticated legacy archive.
+      // Runtime transitions only change deliveryStatus; retain their raw numeric tokens.
+      if (field === 'events') {
+        const prior = new Map(preserved.events.map(e=>[e.id,e]));
+        preserved.events = data.events.map(e=>prior.has(e.id)
+          ? {...prior.get(e.id),deliveryStatus:e.deliveryStatus} : e);
+      } else {
+        const prior = new Map(preserved.claims.map(c=>[c.eventId,c]));
+        preserved.claims = data.claims.map(c=>prior.get(c.eventId)??c);
+      }
+    }
     const content = JSON.stringify(preserved);
     if (Buffer.byteLength(content) > MAX_BYTES) throw new Error('Account storage size limit exceeded');
     const path = join(this.root,filename(id)), temp = path + '.' + randomUUID() + '.tmp';
