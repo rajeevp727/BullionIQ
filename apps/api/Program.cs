@@ -44,6 +44,9 @@ if (!useJson) builder.Services.AddSingleton(_ => new CosmosClient(cosmosEndpoint
     Serializer = new SystemTextJsonCosmosSerializer()
 }));
 
+if (!useJson) builder.Services.AddSingleton<ICosmosAccountGateway>(services =>
+    new CosmosAccountGateway(services.GetRequiredService<CosmosClient>().GetContainer(databaseId, containerId)));
+
 var app = builder.Build();
 // Register before redirect/CORS/endpoint binding so every response carries a server-generated ID.
 app.Use((HttpContext context, RequestDelegate next) => RequestMonitoring.InvokeAsync(context, next, app.Logger));
@@ -58,7 +61,7 @@ app.UseCors("frontend");
 JsonUserDataStore? jsonStore = null;
 JsonUserDataStore? alertStore = null;
 string? alertHistoryDirectory = null;
-Container? dataContainer = null;
+CosmosUserDataStore? cosmosStore = null;
 if (useJson)
 {
     var storagePath = builder.Configuration["Storage:JsonDirectory"]
@@ -70,10 +73,8 @@ if (useJson)
 }
 else
 {
-    var cosmos = app.Services.GetRequiredService<CosmosClient>();
-    dataContainer = cosmos.GetContainer(databaseId, containerId);
-    var containerMetadata = await dataContainer.ReadContainerAsync();
-    UserDataPartition.ValidateContainerPath(containerMetadata.Resource.PartitionKeyPath);
+    cosmosStore = new CosmosUserDataStore(app.Services.GetRequiredService<ICosmosAccountGateway>());
+    await cosmosStore.ProbeAsync(CancellationToken.None);
 }
 
 app.MapGet("/health", () => Results.Ok(new { status = "healthy" }));
@@ -89,8 +90,7 @@ app.MapGet("/health/ready", async (HttpContext context, IHttpClientFactory clien
         }
         else
         {
-            var metadata = await dataContainer!.ReadContainerAsync(cancellationToken: ct);
-            UserDataPartition.ValidateContainerPath(metadata.Resource.PartitionKeyPath);
+            await cosmosStore!.ProbeAsync(ct);
         }
     }, context.RequestAborted);
     var authProbe = ApiSecurityPolicy.CheckReadyAsync(async ct =>
@@ -118,26 +118,15 @@ app.MapGet("/api/me/data", async (HttpContext context, IHttpClientFactory client
     if (user is null) return Results.Unauthorized();
     try
     {
-        if (jsonStore is not null)
-        {
-            var saved = await jsonStore.ReadAsync(user.Value.UserId, context.RequestAborted);
-            if (saved is not null) return Results.Ok(saved);
-            var initial = NewUserData(user.Value.UserId, user.Value.Email);
-            initial["revision"] = "new";
-            return Results.Ok(initial);
-        }
-        var response = await dataContainer!.ReadItemAsync<JsonObject>(user.Value.UserId, new PartitionKey(UserDataPartition.ForUser(user.Value.UserId)));
-        var result = Sanitize(response.Resource);
-        result["revision"] = response.ETag;
-        return Results.Ok(result);
+        var saved = jsonStore is not null
+            ? await jsonStore.ReadAsync(user.Value.UserId, context.RequestAborted)
+            : await cosmosStore!.ReadAsync(user.Value.UserId, context.RequestAborted);
+        if (saved is not null) return Results.Ok(saved);
+        var initial = NewUserData(user.Value.UserId, user.Value.Email);
+        initial["revision"] = "new";
+        return Results.Ok(initial);
     }
-    catch (CosmosException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
-    {
-        var result = NewUserData(user.Value.UserId, user.Value.Email);
-        result["revision"] = "new";
-        return Results.Ok(result);
-    }
-    catch (Exception ex) when (ex is CosmosException or IOException or UnauthorizedAccessException or JsonException or InvalidOperationException)
+    catch (Exception ex) when (ex is CosmosException or IOException or InvalidDataException or UnauthorizedAccessException or JsonException or InvalidOperationException)
     {
         return Results.Problem("User data is temporarily unavailable.", statusCode: 503);
     }
@@ -175,15 +164,10 @@ app.MapPut("/api/me/data", async (HttpContext context, JsonObject payload, IHttp
     };
     try
     {
-        if (jsonStore is not null)
-            return Results.Ok(await jsonStore.SaveAsync(user.Value.UserId, document, revision, context.RequestAborted));
-        var partition = new PartitionKey(UserDataPartition.ForUser(user.Value.UserId));
-        var response = revision == "new"
-            ? await dataContainer!.CreateItemAsync(document, partition)
-            : await dataContainer!.ReplaceItemAsync(document, user.Value.UserId, partition, new ItemRequestOptions { IfMatchEtag = revision });
-        var result = Sanitize(response.Resource);
-        result["revision"] = response.ETag;
-        return Results.Ok(result);
+        var saved = jsonStore is not null
+            ? await jsonStore.SaveAsync(user.Value.UserId, document, revision, context.RequestAborted)
+            : await cosmosStore!.SaveAsync(user.Value.UserId, document, revision, context.RequestAborted);
+        return Results.Ok(saved);
     }
     catch (UserDataConflictException)
     {
@@ -193,7 +177,7 @@ app.MapPut("/api/me/data", async (HttpContext context, JsonObject payload, IHttp
     {
         return Results.Conflict(new { message = "Cloud data changed. Retry synchronization." });
     }
-    catch (Exception ex) when (ex is CosmosException or IOException or UnauthorizedAccessException or JsonException or InvalidOperationException)
+    catch (Exception ex) when (ex is CosmosException or IOException or InvalidDataException or UnauthorizedAccessException or JsonException or InvalidOperationException)
     {
         return Results.Problem("Could not save user data. Please retry.", statusCode: 503);
     }
@@ -204,13 +188,14 @@ app.MapGet("/api/me/backup", async (HttpContext context, IHttpClientFactory clie
     context.Response.Headers["Cache-Control"] = "no-store";
     var user = await BullionIqIdentityResolver.ResolveAsync(context, clients, trisendBase);
     if (user is null) return Results.Unauthorized();
-    if (jsonStore is null) return Results.StatusCode(501);
     try
     {
-        var backup = await jsonStore.PreviewBackupAsync(user.Value.UserId, context.RequestAborted);
+        var backup = jsonStore is not null
+            ? await jsonStore.PreviewBackupAsync(user.Value.UserId, context.RequestAborted)
+            : await cosmosStore!.PreviewBackupAsync(user.Value.UserId, context.RequestAborted);
         return backup is null ? Results.NotFound() : Results.Ok(backup);
     }
-    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException)
+    catch (Exception ex) when (ex is CosmosException or IOException or InvalidDataException or UnauthorizedAccessException or JsonException or InvalidOperationException)
     {
         return Results.Problem("Backup is unavailable or invalid.", statusCode: 503);
     }
@@ -221,7 +206,6 @@ app.MapPut("/api/me/backup", async (HttpContext context, JsonObject payload, IHt
     context.Response.Headers["Cache-Control"] = "no-store";
     var user = await BullionIqIdentityResolver.ResolveAsync(context, clients, trisendBase);
     if (user is null) return Results.Unauthorized();
-    if (jsonStore is null) return Results.StatusCode(501);
     if (payload["revision"] is not JsonValue currentValue || !currentValue.TryGetValue<string>(out var current) ||
         string.IsNullOrWhiteSpace(current) ||
         payload["backupRevision"] is not JsonValue backupValue || !backupValue.TryGetValue<string>(out var backup) ||
@@ -229,14 +213,17 @@ app.MapPut("/api/me/backup", async (HttpContext context, JsonObject payload, IHt
         return Results.BadRequest(new { message = "Current and previewed backup revisions are required." });
     try
     {
-        return Results.Ok(await jsonStore.RestoreBackupAsync(user.Value.UserId, current, backup, context.RequestAborted));
+        var restored = jsonStore is not null
+            ? await jsonStore.RestoreBackupAsync(user.Value.UserId, current, backup, context.RequestAborted)
+            : await cosmosStore!.RestoreBackupAsync(user.Value.UserId, user.Value.Email, current, backup, context.RequestAborted);
+        return Results.Ok(restored);
     }
     catch (UserDataConflictException)
     {
         return Results.Conflict(new { message = "Account or backup changed. Preview again." });
     }
     catch (FileNotFoundException) { return Results.NotFound(); }
-    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException)
+    catch (Exception ex) when (ex is CosmosException or IOException or InvalidDataException or UnauthorizedAccessException or JsonException or InvalidOperationException)
     {
         return Results.Problem("Backup restoration is unavailable.", statusCode: 503);
     }
@@ -247,14 +234,15 @@ app.MapGet("/api/me/alerts/preferences", async (HttpContext context, IHttpClient
     context.Response.Headers["Cache-Control"] = "no-store";
     var user = await BullionIqIdentityResolver.ResolveDeliveryIdentityAsync(context, clients, trisendBase);
     if (user is null) return Results.Unauthorized();
-    if (alertStore is null) return Results.StatusCode(501);
     try
     {
-        var saved = await alertStore.ReadAsync(user.Value.UserId, context.RequestAborted);
+        var saved = alertStore is not null
+            ? await alertStore.ReadAsync(user.Value.UserId, context.RequestAborted)
+            : await cosmosStore!.ReadPreferencesAsync(user.Value.UserId, context.RequestAborted);
         if (saved is null) return Results.Ok(new { revision = "new", preferences = AlertPreferences.Defaults(), emailDeliveryAvailable = user.Value.VerifiedDeliveryEmail is not null });
         return Results.Ok(new { revision = saved["revision"], preferences = saved["preferences"], emailDeliveryAvailable = user.Value.VerifiedDeliveryEmail is not null });
     }
-    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException)
+    catch (Exception ex) when (ex is CosmosException or IOException or InvalidDataException or UnauthorizedAccessException or JsonException or InvalidOperationException)
     {
         return Results.Problem("Alert preferences unavailable.", statusCode: 503);
     }
@@ -265,7 +253,6 @@ app.MapPut("/api/me/alerts/preferences", async (HttpContext context, JsonObject 
     context.Response.Headers["Cache-Control"] = "no-store";
     var user = await BullionIqIdentityResolver.ResolveDeliveryIdentityAsync(context, clients, trisendBase);
     if (user is null) return Results.Unauthorized();
-    if (alertStore is null) return Results.StatusCode(501);
     if (!AlertPreferences.TryNormalize(payload["preferences"], out var preferences))
         return Results.BadRequest(new { message = "Provide valid opt-in preferences and dip thresholds above zero and at most 100." });
     if (payload["revision"] is not JsonValue value || !value.TryGetValue<string>(out var revision) || string.IsNullOrWhiteSpace(revision))
@@ -275,15 +262,18 @@ app.MapPut("/api/me/alerts/preferences", async (HttpContext context, JsonObject 
         return Results.BadRequest(new { message = "Email delivery requires a verified TriSend email address." });
     try
     {
-        var saved = await alertStore.SaveAsync(user.Value.UserId, new JsonObject
-        {
-            ["preferences"] = preferences,
-            ["verifiedDeliveryEmail"] = emailDelivery ? user.Value.VerifiedDeliveryEmail : null
-        }, revision, context.RequestAborted);
+        var recipient = emailDelivery ? user.Value.VerifiedDeliveryEmail : null;
+        var saved = alertStore is not null
+            ? await alertStore.SaveAsync(user.Value.UserId, new JsonObject
+            {
+                ["preferences"] = preferences,
+                ["verifiedDeliveryEmail"] = recipient
+            }, revision, context.RequestAborted)
+            : await cosmosStore!.SavePreferencesAsync(user.Value.UserId, preferences, recipient, revision, context.RequestAborted);
         return Results.Ok(new { revision = saved["revision"], preferences = saved["preferences"], emailDeliveryAvailable = user.Value.VerifiedDeliveryEmail is not null });
     }
     catch (UserDataConflictException) { return Results.Conflict(new { message = "Alert preferences changed. Reload before saving." }); }
-    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException)
+    catch (Exception ex) when (ex is CosmosException or IOException or InvalidDataException or UnauthorizedAccessException or JsonException or InvalidOperationException)
     {
         return Results.Problem("Alert preferences unavailable.", statusCode: 503);
     }
@@ -294,9 +284,14 @@ app.MapGet("/api/me/alerts/history", async (HttpContext context, IHttpClientFact
     context.Response.Headers["Cache-Control"] = "no-store";
     var user = await BullionIqIdentityResolver.ResolveAsync(context, clients, trisendBase);
     if (user is null) return Results.Unauthorized();
-    if (alertHistoryDirectory is null) return Results.StatusCode(501);
-    try { return Results.Ok(await AlertPreferences.ReadHistoryAsync(alertHistoryDirectory, user.Value.UserId, context.RequestAborted)); }
-    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException)
+    try
+    {
+        var history = alertHistoryDirectory is not null
+            ? await AlertPreferences.ReadHistoryAsync(alertHistoryDirectory, user.Value.UserId, context.RequestAborted)
+            : await cosmosStore!.ReadHistoryAsync(user.Value.UserId, context.RequestAborted);
+        return Results.Ok(history);
+    }
+    catch (Exception ex) when (ex is CosmosException or IOException or InvalidDataException or UnauthorizedAccessException or JsonException or InvalidOperationException)
     {
         return Results.Problem("Alert history unavailable.", statusCode: 503);
     }
@@ -312,24 +307,14 @@ static JsonObject NewUserData(string userId, string email) => new()
     ["purchases"] = new JsonArray(), ["schemaVersion"] = 1
 };
 
-static JsonObject Sanitize(JsonObject source)
-{
-    var copy = (JsonObject)source.DeepClone();
-    copy.Remove("_rid"); copy.Remove("_self"); copy.Remove("_etag"); copy.Remove("_attachments"); copy.Remove("_ts");
-    return copy;
-}
-
 sealed class SystemTextJsonCosmosSerializer : CosmosSerializer
 {
     private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web);
 
     public override T FromStream<T>(Stream stream)
     {
-        using (stream)
-        {
-            if (typeof(Stream).IsAssignableFrom(typeof(T))) return (T)(object)stream;
-            return JsonSerializer.Deserialize<T>(stream, Options)!;
-        }
+        if (typeof(Stream).IsAssignableFrom(typeof(T))) return (T)(object)stream;
+        using (stream) return JsonSerializer.Deserialize<T>(stream, Options)!;
     }
 
     public override Stream ToStream<T>(T input)

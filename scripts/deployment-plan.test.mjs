@@ -29,7 +29,7 @@ test('valid existing-host plan is not deployment, certification or cost evidence
 test('valid cloud plan never represents full production', () => {
   const r = assessPlan(staging());
   assert.equal(r.status, 'staging_plan_only');
-  assert.ok(r.blockers.includes('COSMOS_JSON_ONLY_FEATURES_UNAVAILABLE'));
+  assert.ok(r.blockers.includes('COSMOS_FEATURE_PARITY_LIVE_UNVERIFIED'));
 });
 test('unknown fields, missing fields and invalid objects fail closed', () => {
   for (const plan of [null, [], {}, {...existingHost(), apiKey: 'ignored'}]) hasIssue(plan, 'INVALID_MANIFEST_FIELDS');
