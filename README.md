@@ -81,3 +81,8 @@ The operator-only encrypted disaster-recovery commands and dry-run restore proce
 - Live email notifications (guarded integration requires explicit verified TriSend identity, consent, private worker credentials and deployment acceptance; disabled by default).
 - Production deployment and live end-to-end cloud sync verification.
 - Configured Android website and real-device service acceptance; see [Android APK build and test guide](apps/android/README.md).
+
+
+## Repository validation and production readiness
+
+The [F81 final readiness matrix](docs/FINAL-READINESS.md) distinguishes implementation delivery from production acceptance. Core CI publishes same-run regression, build, dependency audit and targeted static/isolated dynamic security evidence as `bullioniq-repository-validation`. Production deployment, real integration, actual ₹0 cost and owner acceptance cannot be certified by synthetic CI.

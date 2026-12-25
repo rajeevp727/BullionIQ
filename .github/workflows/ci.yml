@@ -12,16 +12,25 @@ permissions:
 jobs:
   web:
     runs-on: ubuntu-latest
+    outputs:
+      evidence: ${{ steps.certify_web.outputs.evidence }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm ci
-      - run: npm test
+      - run: npm ci --no-audit
+      - name: Enforce npm high-severity audit
+        run: npm audit --audit-level=high
+      - name: Node regression evidence
+        run: |
+          set -o pipefail
+          npm test | tee "$RUNNER_TEMP/bullioniq-node-tests.log"
       - run: npm run build
       - name: Static source security gate
-        run: npm run verify:static-security
+        run: |
+          set -o pipefail
+          node scripts/static-security.mjs | tee "$RUNNER_TEMP/bullioniq-static.json"
       - name: Measure synthetic application hot paths
         run: |
           set -o pipefail
@@ -38,19 +47,56 @@ jobs:
         run: |
           node --check scripts/deployment-smoke.mjs
           node --check scripts/restore-market-data.mjs
+      - name: Record successful web evidence
+        id: certify_web
+        run: node scripts/repository-certification.mjs web
 
   data-api:
     runs-on: ubuntu-latest
+    outputs:
+      evidence: ${{ steps.certify_api.outputs.evidence }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
-      - run: dotnet restore apps/api/BullionIQ.Api.csproj
+      - name: Restore with strict NuGet audit
+        run: dotnet restore apps/api/tests/BullionIQ.Api.Tests.csproj -p:NuGetAudit=true -p:NuGetAuditMode=all -p:NuGetAuditLevel=high '-p:WarningsAsErrors=NU1903%3BNU1904%3BNU1900%3BNU1905'
       - run: dotnet build apps/api/BullionIQ.Api.csproj --no-restore --configuration Release
-      - run: dotnet test apps/api/tests/BullionIQ.Api.Tests.csproj --configuration Release
+      - name: API regression evidence
+        run: |
+          set -o pipefail
+          dotnet test apps/api/tests/BullionIQ.Api.Tests.csproj --no-restore --configuration Release | tee "$RUNNER_TEMP/bullioniq-api-tests.log"
       - uses: actions/setup-node@v4
         with:
           node-version: 22
       - name: Isolated HTTPS dynamic security verification
-        run: npm run verify:dynamic-security
+        run: |
+          set -o pipefail
+          node scripts/dynamic-security.mjs | tee "$RUNNER_TEMP/bullioniq-dynamic.json"
+      - name: Record successful API evidence
+        id: certify_api
+        run: node scripts/repository-certification.mjs api
+
+  repository-certification:
+    needs: [web, data-api]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Verify same-run repository evidence and record external blockers
+        env:
+          BULLIONIQ_WEB_EVIDENCE: ${{ needs.web.outputs.evidence }}
+          BULLIONIQ_API_EVIDENCE: ${{ needs.data-api.outputs.evidence }}
+          BULLIONIQ_WEB_RESULT: ${{ needs.web.result }}
+          BULLIONIQ_API_RESULT: ${{ needs.data-api.result }}
+        run: node scripts/repository-certification.mjs combine
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bullioniq-repository-validation
+          path: ${{ runner.temp }}/bullioniq-repository-validation.json
+          if-no-files-found: error
+          retention-days: 14

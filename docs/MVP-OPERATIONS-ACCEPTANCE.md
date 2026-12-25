@@ -29,7 +29,7 @@ It verifies both tokens resolve to distinct user IDs and can read their own data
 - [ ] Sign in as two separate BullionIQ test accounts.
 - [ ] Save distinct profile/target/purchase values for each account.
 - [ ] Read both accounts back and verify each receives only its own document.
-- [ ] Attempt a request with account A's token after changing the browser's account to B; the API must still resolve identity server-side and return B's document only.
+- [ ] Attempt a request with account A's token after changing the browser's account to B; the API must still resolve identity server-side from the token and return A's document only; switching the browser's displayed account cannot authorize data from B.
 - [ ] Repeat after sign-out/sign-in and in a second browser profile.
 
 The API's unit tests verify partition-key derivation. The deployment smoke script verifies distinct identities on reads. The checklist above is the remaining real Cosmos CRUD acceptance; no live Cosmos resource is provisioned by this repository.
@@ -52,7 +52,7 @@ Do not paste production tokens into issue comments, PRs or CI logs. Google/Micro
 
 The daily workflow runs the worker tests and production build before collection. Collection retries transient provider failures with bounded backoff and fails the workflow if the provider remains unavailable or the resulting report is invalid. Review the daily workflow run and its generated summary; a failed collection must not be interpreted as a zero price or BUY signal.
 
-- [ ] Confirm the scheduled workflow runs at 09:00 Asia/Kolkata.
+- [ ] Confirm the primary scheduled collection targets 08:00 Asia/Kolkata and the 08:30 recovery slot runs only when same-day completion evidence is missing; review actual start/delay rather than assuming GitHub guarantees timing.
 - [ ] Confirm a successful run updates observations/report and uploads a dated backup artifact.
 - [ ] Confirm a failed provider request is visible as a failed workflow, not silently accepted.
 - [ ] Confirm stale or insufficient observations suppress BUY independently for each metal.
@@ -94,5 +94,7 @@ Before production, enable and verify Cosmos DB continuous backup / point-in-time
 - [ ] Confirm monthly cost budgets and alerts before enabling paid services.
 
 ## Acceptance boundary
+
+See [final readiness and external production acceptance](FINAL-READINESS.md) for the current reconciled blockers, including the JSON-first path and conditional Cosmos checks.
 
 Code and automated checks can validate request policy, identity parsing, input validation, collector behavior, backup-file integrity and smoke-test logic. They cannot prove provider credentials, OTP delivery, OAuth consent, real Cosmos partition isolation, hosting headers, backup restoration or actual billing until those services are configured and tested in a deployed environment.

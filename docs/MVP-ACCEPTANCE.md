@@ -46,3 +46,7 @@ Feature53 PR #74 merged as 185b4d40004629e745a07fdbf17ac69f8d3aac9a. On its fina
 
 ### F71 OAuth acceptance (outstanding)
 Live Google/Microsoft registration, exact redirect/CORS allowlists, consent, provider denial, state/PKCE and one-time ticket redemption must be verified on a dedicated configured account. Automated tests cover ambiguous callback rejection, one exchange across effect replay, exact app/role and validated local-account identity. A non-secret one-use 10-minute initiation marker (callback URI and timestamp only) rejects unsolicited callbacks; tokens and codes remain in memory, not sessionStorage. This marker is not cryptographic correlation with TriSend's login ticket. React effect test is synthetic/source-based, not browser execution. TriSend source at d3cc81ae68781c50b69cbd3e9bce38c0bf4cf112 returns signed JWT claims on /auth/me without a session revocation lookup in that controller; do not treat immediate access-token invalidation after logout as established. Review login-CSRF binding and logout/revocation acceptance in authorized staging before certification; do not scan external providers. No real OAuth provider request or approval was made.
+
+
+### F81 repository validation and production acceptance
+The final [readiness matrix](FINAL-READINESS.md) supersedes earlier operational status and records independently reconciled historical merges, same-run CI repository validation and current external acceptance blockers. Do not treat passing repository CI as live production certification.
