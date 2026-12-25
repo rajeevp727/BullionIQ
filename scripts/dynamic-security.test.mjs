@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { createIdentityStub, requestLoopback, parseListeningLine, GROUPS } from './dynamic-security.mjs';
 
@@ -53,4 +54,18 @@ test('CLI refuses external targets and does not print arguments',()=>{
 test('dynamic gate defines all twelve unique mandatory probe groups',()=>{
   assert.equal(GROUPS.length,12); assert.equal(new Set(GROUPS).size,GROUPS.length);
   assert.ok(GROUPS.includes('request_size_limit')&&GROUPS.includes('backup_account_isolation')&&GROUPS.includes('sensitive_log_redaction'));
+});
+
+test('raw duplicate Authorization request includes mandatory Host and preserves both values on wire',async()=>{
+  let raw;
+  const server=createServer((req,res)=>{raw=req.rawHeaders;res.end('ok');});
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  try {
+    const port=server.address().port;
+    const response=await requestLoopback({port,path:'/',headers:['Authorization','Bearer one','Authorization','Bearer two']});
+    assert.equal(response.status,200);
+    assert.equal(raw.filter((v,i)=>i%2===0&&v.toLowerCase()==='authorization').length,2);
+    const index=raw.findIndex((v,i)=>i%2===0&&v.toLowerCase()==='host');
+    assert.equal(raw[index+1],'127.0.0.1:'+port);
+  } finally { server.closeAllConnections(); await new Promise(resolve=>server.close(resolve)); }
 });

@@ -47,7 +47,7 @@ export function requestLoopback({ port, path, method = 'GET', headers = {}, body
     return Promise.reject(new CheckFailure('INVALID_LOOPBACK_REQUEST'));
   return new Promise((resolve, reject) => {
     const buffer = body === undefined ? undefined : Buffer.isBuffer(body) ? body : Buffer.from(typeof body === 'string' ? body : JSON.stringify(body));
-    const requestHeaders = Array.isArray(headers) ? [...headers] : { ...headers };
+    const requestHeaders = Array.isArray(headers) ? [...headers, 'Host', HOST + ':' + port] : { ...headers };
     if (buffer !== undefined) {
       if (Array.isArray(requestHeaders)) requestHeaders.push('Content-Length', String(buffer.length));
       else requestHeaders['Content-Length'] = String(buffer.length);
