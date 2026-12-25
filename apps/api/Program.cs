@@ -4,6 +4,12 @@ using Microsoft.Azure.Cosmos;
 using BullionIQ.Api;
 
 var builder = WebApplication.CreateBuilder(args);
+// JSON structured console output; suppress framework request/HTTP-client logs that can contain
+// raw paths, query strings, upstream URLs and exception details. Use the safe application events.
+builder.Logging.ClearProviders();
+builder.Logging.AddJsonConsole();
+builder.Logging.AddFilter("Microsoft.AspNetCore", LogLevel.None);
+builder.Logging.AddFilter("System.Net.Http.HttpClient", LogLevel.None);
 // Return a normal 400 for invalid request bodies in every environment.
 builder.Services.Configure<Microsoft.AspNetCore.Routing.RouteHandlerOptions>(options => options.ThrowOnBadRequest = false);
 builder.WebHost.ConfigureKestrel(options => { options.Limits.MaxRequestBodySize = 1_048_576; options.AddServerHeader = false; });
@@ -27,7 +33,7 @@ if (allowedOrigins.Length == 0 || allowedOrigins.Any(x => !ApiSecurityPolicy.IsO
     throw new InvalidOperationException("Configure exact absolute origins in Cors:AllowedOrigins.");
 
 builder.Services.AddCors(options => options.AddPolicy("frontend", policy =>
-    policy.WithOrigins(allowedOrigins).WithHeaders("Authorization", "Content-Type").WithMethods("GET", "PUT")));
+    policy.WithOrigins(allowedOrigins).WithHeaders("Authorization", "Content-Type").WithMethods("GET", "PUT").WithExposedHeaders(RequestMonitoring.HeaderName)));
 builder.Services.AddHttpClient("trisend", client => client.Timeout = TimeSpan.FromSeconds(8))
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
 if (!useJson) builder.Services.AddSingleton(_ => new CosmosClient(cosmosEndpoint!, cosmosKey!, new CosmosClientOptions
@@ -39,34 +45,15 @@ if (!useJson) builder.Services.AddSingleton(_ => new CosmosClient(cosmosEndpoint
 }));
 
 var app = builder.Build();
+// Register before redirect/CORS/endpoint binding so every response carries a server-generated ID.
+app.Use((HttpContext context, RequestDelegate next) => RequestMonitoring.InvokeAsync(context, next, app.Logger));
 app.UseHttpsRedirection();
 app.Use(async (context, next) =>
 {
-    // Also protect responses generated before endpoint binding, including malformed JSON.
-    if (context.Request.Path.StartsWithSegments("/api") || context.Request.Path.StartsWithSegments("/health"))
-        context.Response.Headers["Cache-Control"] = "no-store";
-    context.Response.Headers["X-Content-Type-Options"] = "nosniff";
-    context.Response.Headers["Referrer-Policy"] = "no-referrer";
-    context.Response.Headers["X-Frame-Options"] = "DENY";
-    context.Response.Headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()";
-    context.Response.Headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'";
-    if (context.Request.IsHttps)
-        context.Response.Headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains";
+    RequestMonitoring.WriteSecurityHeaders(context);
     await next();
 });
 app.UseCors("frontend");
-app.Use(async (context, next) =>
-{
-    var started = System.Diagnostics.Stopwatch.GetTimestamp();
-    try { await next(); }
-    finally
-    {
-        var route = (context.GetEndpoint() as Microsoft.AspNetCore.Routing.RouteEndpoint)?.RoutePattern.RawText ?? "unmatched";
-        app.Logger.LogInformation("API {Method} {Route} status {StatusCode} elapsed {ElapsedMs}ms",
-            context.Request.Method, route, context.Response.StatusCode,
-            System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds);
-    }
-});
 
 JsonUserDataStore? jsonStore = null;
 JsonUserDataStore? alertStore = null;
@@ -95,7 +82,11 @@ app.MapGet("/health/ready", async (HttpContext context, IHttpClientFactory clien
     context.Response.Headers["Cache-Control"] = "no-store";
     var storageProbe = ApiSecurityPolicy.CheckReadyAsync(async ct =>
     {
-        if (jsonStore is not null) await jsonStore.ProbeAsync(ct);
+        if (jsonStore is not null)
+        {
+            await jsonStore.ProbeAsync(ct);
+            await alertStore!.ProbeAsync(ct);
+        }
         else
         {
             var metadata = await dataContainer!.ReadContainerAsync(cancellationToken: ct);
@@ -111,6 +102,10 @@ app.MapGet("/health/ready", async (HttpContext context, IHttpClientFactory clien
     var ready = await storageProbe;
     var authReady = await authProbe;
     var allReady = ready && authReady;
+    if (!allReady)
+        app.Logger.LogWarning(new EventId(7702, "DependencyReadiness"),
+            "Readiness unavailable {CorrelationId} storage {StorageReady} trisend {TriSendReady}",
+            context.TraceIdentifier, ready, authReady);
     return Results.Json(new { status = allReady ? "ready" : "unavailable",
         dependencies = new { storage = ready ? "available" : "unavailable", trisend = authReady ? "available" : "unavailable" } },
         statusCode: allReady ? 200 : 503);

@@ -17,7 +17,10 @@ public sealed class UserDataHttpTests
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
+            if (request.RequestUri?.AbsolutePath == "/health")
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK));
             var token = request.Headers.Authorization?.Parameter;
+            if (token == "synthetic-fault") throw new InvalidOperationException("private-provider-detail@example.test");
             if (request.RequestUri?.AbsolutePath != "/auth/me" || token is not ("alice" or "bob"))
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Unauthorized));
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
@@ -138,6 +141,55 @@ public sealed class UserDataHttpTests
         Assert.Equal(allowed, response.Headers.TryGetValues("Access-Control-Allow-Origin", out var values));
         if (allowed) Assert.Equal(origin, Assert.Single(values!));
         Assert.False(response.Headers.Contains("Access-Control-Allow-Credentials"));
+    });
+
+    [Fact]
+    public Task Correlation_id_is_unique_server_generated_and_exposed_for_allowed_origin() => Run(async (client, _) =>
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/health?token=private-query");
+        request.Headers.Add("Origin", "https://app.example.test");
+        request.Headers.Add(RequestMonitoring.HeaderName, "attacker-supplied");
+        using var first = await client.SendAsync(request);
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+        var id = Assert.Single(first.Headers.GetValues(RequestMonitoring.HeaderName));
+        Assert.True(Guid.TryParseExact(id, "N", out _));
+        Assert.Contains(RequestMonitoring.HeaderName, string.Join(",", first.Headers.GetValues("Access-Control-Expose-Headers")), StringComparison.OrdinalIgnoreCase);
+        using var second = await client.GetAsync("/api/nonexistent");
+        Assert.Equal(HttpStatusCode.NotFound, second.StatusCode);
+        Assert.NotEqual(id, Assert.Single(second.Headers.GetValues(RequestMonitoring.HeaderName)));
+    });
+
+    [Fact]
+    public Task Unexpected_provider_exception_returns_sanitized_correlated_500() => Run(async (client, _) =>
+    {
+        client.DefaultRequestHeaders.Authorization = new("Bearer", "synthetic-fault");
+        using var response = await client.GetAsync(Data);
+        Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+        Assert.True(response.Headers.CacheControl?.NoStore == true);
+        var raw = await response.Content.ReadAsStringAsync();
+        Assert.DoesNotContain("private-provider-detail", raw);
+        var body = JsonNode.Parse(raw)!;
+        Assert.Equal(Assert.Single(response.Headers.GetValues(RequestMonitoring.HeaderName)), body["correlationId"]!.GetValue<string>());
+    });
+
+    [Fact]
+    public Task Readiness_checks_alert_preferences_storage_without_exposing_path() => Run(async (client, directory) =>
+    {
+        using var healthy = await client.GetAsync("/health/ready");
+        Assert.Equal(HttpStatusCode.OK, healthy.StatusCode);
+        if (OperatingSystem.IsWindows()) return;
+        var preferences = Path.Combine(directory, "alert-preferences");
+        var mode = File.GetUnixFileMode(preferences);
+        try
+        {
+            File.SetUnixFileMode(preferences, mode | UnixFileMode.OtherRead);
+            using var response = await client.GetAsync("/health/ready");
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+            var raw = await response.Content.ReadAsStringAsync();
+            Assert.DoesNotContain(directory, raw);
+            Assert.Equal("unavailable", JsonNode.Parse(raw)!["dependencies"]!["storage"]!.GetValue<string>());
+        }
+        finally { File.SetUnixFileMode(preferences, mode); }
     });
 
     [Fact]
