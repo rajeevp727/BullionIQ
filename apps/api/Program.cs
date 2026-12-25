@@ -15,8 +15,8 @@ builder.Services.Configure<Microsoft.AspNetCore.Routing.RouteHandlerOptions>(opt
 builder.WebHost.ConfigureKestrel(options => { options.Limits.MaxRequestBodySize = 1_048_576; options.AddServerHeader = false; });
 var trisendBase = (builder.Configuration["TriSend:BaseUrl"] ?? "").TrimEnd('/');
 var provider = builder.Configuration["Storage:Provider"] ?? "Cosmos";
-if (provider is not ("Json" or "Cosmos")) throw new InvalidOperationException("Storage:Provider must be Json or Cosmos.");
-var useJson = provider == "Json";
+if (provider is not ("Json" or "Cosmos" or "UnifiedJson")) throw new InvalidOperationException("Storage:Provider must be Json, UnifiedJson or Cosmos.");
+var useJson = provider != "Cosmos";
 var cosmosEndpoint = builder.Configuration["Cosmos:Endpoint"];
 var cosmosKey = builder.Configuration["Cosmos:Key"];
 var databaseId = builder.Configuration["Cosmos:DatabaseId"] ?? "BullionIQ";
@@ -58,6 +58,7 @@ app.Use(async (context, next) =>
 });
 app.UseCors("frontend");
 
+UnifiedAccountStore? unifiedStore = null;
 JsonUserDataStore? jsonStore = null;
 JsonUserDataStore? alertStore = null;
 string? alertHistoryDirectory = null;
@@ -67,9 +68,13 @@ if (useJson)
     var storagePath = builder.Configuration["Storage:JsonDirectory"]
         ?? throw new InvalidOperationException("Storage:JsonDirectory is required.");
     storagePath = PrivateStoragePolicy.Validate(storagePath, app.Environment.ContentRootPath, app.Environment.WebRootPath);
-    jsonStore = new JsonUserDataStore(storagePath);
-    alertStore = new JsonUserDataStore(Path.Combine(storagePath, "alert-preferences"));
-    alertHistoryDirectory = Path.Combine(storagePath, "alert-history");
+    if (provider == "UnifiedJson") unifiedStore = new UnifiedAccountStore(storagePath);
+    else
+    {
+        jsonStore = new JsonUserDataStore(storagePath);
+        alertStore = new JsonUserDataStore(Path.Combine(storagePath, "alert-preferences"));
+        alertHistoryDirectory = Path.Combine(storagePath, "alert-history");
+    }
 }
 else
 {
@@ -83,7 +88,8 @@ app.MapGet("/health/ready", async (HttpContext context, IHttpClientFactory clien
     context.Response.Headers["Cache-Control"] = "no-store";
     var storageProbe = ApiSecurityPolicy.CheckReadyAsync(async ct =>
     {
-        if (jsonStore is not null)
+        if (unifiedStore is not null) await unifiedStore.ProbeAsync(ct);
+        else if (jsonStore is not null)
         {
             await jsonStore.ProbeAsync(ct);
             await alertStore!.ProbeAsync(ct);
@@ -118,7 +124,9 @@ app.MapGet("/api/me/data", async (HttpContext context, IHttpClientFactory client
     if (user is null) return Results.Unauthorized();
     try
     {
-        var saved = jsonStore is not null
+        var saved = unifiedStore is not null
+            ? await unifiedStore.ReadAsync(user.Value.UserId, context.RequestAborted)
+            : jsonStore is not null
             ? await jsonStore.ReadAsync(user.Value.UserId, context.RequestAborted)
             : await cosmosStore!.ReadAsync(user.Value.UserId, context.RequestAborted);
         if (saved is not null) return Results.Ok(saved);
@@ -164,7 +172,9 @@ app.MapPut("/api/me/data", async (HttpContext context, JsonObject payload, IHttp
     };
     try
     {
-        var saved = jsonStore is not null
+        var saved = unifiedStore is not null
+            ? await unifiedStore.SaveAsync(user.Value.UserId, document, revision, context.RequestAborted)
+            : jsonStore is not null
             ? await jsonStore.SaveAsync(user.Value.UserId, document, revision, context.RequestAborted)
             : await cosmosStore!.SaveAsync(user.Value.UserId, document, revision, context.RequestAborted);
         return Results.Ok(saved);
@@ -190,7 +200,9 @@ app.MapGet("/api/me/backup", async (HttpContext context, IHttpClientFactory clie
     if (user is null) return Results.Unauthorized();
     try
     {
-        var backup = jsonStore is not null
+        var backup = unifiedStore is not null
+            ? await unifiedStore.PreviewBackupAsync(user.Value.UserId, context.RequestAborted)
+            : jsonStore is not null
             ? await jsonStore.PreviewBackupAsync(user.Value.UserId, context.RequestAborted)
             : await cosmosStore!.PreviewBackupAsync(user.Value.UserId, context.RequestAborted);
         return backup is null ? Results.NotFound() : Results.Ok(backup);
@@ -213,7 +225,9 @@ app.MapPut("/api/me/backup", async (HttpContext context, JsonObject payload, IHt
         return Results.BadRequest(new { message = "Current and previewed backup revisions are required." });
     try
     {
-        var restored = jsonStore is not null
+        var restored = unifiedStore is not null
+            ? await unifiedStore.RestoreBackupAsync(user.Value.UserId, current, backup, context.RequestAborted)
+            : jsonStore is not null
             ? await jsonStore.RestoreBackupAsync(user.Value.UserId, current, backup, context.RequestAborted)
             : await cosmosStore!.RestoreBackupAsync(user.Value.UserId, user.Value.Email, current, backup, context.RequestAborted);
         return Results.Ok(restored);
@@ -236,7 +250,9 @@ app.MapGet("/api/me/alerts/preferences", async (HttpContext context, IHttpClient
     if (user is null) return Results.Unauthorized();
     try
     {
-        var saved = alertStore is not null
+        var saved = unifiedStore is not null
+            ? await unifiedStore.ReadPreferencesAsync(user.Value.UserId, context.RequestAborted)
+            : alertStore is not null
             ? await alertStore.ReadAsync(user.Value.UserId, context.RequestAborted)
             : await cosmosStore!.ReadPreferencesAsync(user.Value.UserId, context.RequestAborted);
         if (saved is null) return Results.Ok(new { revision = "new", preferences = AlertPreferences.Defaults(), emailDeliveryAvailable = user.Value.VerifiedDeliveryEmail is not null });
@@ -263,7 +279,9 @@ app.MapPut("/api/me/alerts/preferences", async (HttpContext context, JsonObject 
     try
     {
         var recipient = emailDelivery ? user.Value.VerifiedDeliveryEmail : null;
-        var saved = alertStore is not null
+        var saved = unifiedStore is not null
+            ? await unifiedStore.SavePreferencesAsync(user.Value.UserId, preferences, recipient, revision, context.RequestAborted)
+            : alertStore is not null
             ? await alertStore.SaveAsync(user.Value.UserId, new JsonObject
             {
                 ["preferences"] = preferences,
@@ -286,7 +304,9 @@ app.MapGet("/api/me/alerts/history", async (HttpContext context, IHttpClientFact
     if (user is null) return Results.Unauthorized();
     try
     {
-        var history = alertHistoryDirectory is not null
+        var history = unifiedStore is not null
+            ? await unifiedStore.ReadHistoryAsync(user.Value.UserId, context.RequestAborted)
+            : alertHistoryDirectory is not null
             ? await AlertPreferences.ReadHistoryAsync(alertHistoryDirectory, user.Value.UserId, context.RequestAborted)
             : await cosmosStore!.ReadHistoryAsync(user.Value.UserId, context.RequestAborted);
         return Results.Ok(history);
