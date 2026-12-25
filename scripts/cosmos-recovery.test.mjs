@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { auxiliaryId, claimId } from '../apps/worker/src/cosmos-alert-store.js';
 import { createBackup, openCosmosRecovery, sealCosmosRecovery } from './private-backup.mjs';
 import { convertJsonSnapshot, convertCosmosExport, verifyCapsule, rehearseRecovery, MemoryRecoveryGateway,
-  createMigrationArchive, createCosmosArchive, verifyRecoveryArchive, rehearseRecoveryArchive, prepareImportFile } from './cosmos-recovery.mjs';
+  createMigrationArchive, createCosmosArchive, verifyRecoveryArchive, rehearseRecoveryArchive, prepareImportFile, verifyTargetExport } from './cosmos-recovery.mjs';
 
 const hash = value=>createHash('sha256').update(value).digest('hex');
 const user='alice', other='बॉब', date='2026-12-05', event='monthly:2026-12';
@@ -246,4 +246,22 @@ test('explicit owner-only import handoff is created only after verification and 
   assert.ok(raw.documents.slice(0,2).every(d=>d.kind==='recovery-hold'));
   assert.equal(verifyCapsule(convertCosmosExport(await readFile(target))).length,14);
   await assert.rejects(prepareImportFile(f.cosmosArchive,target,key2,{offline:true,privatePlaintext:true}),/already exists/);
+});
+
+test('complete target export verifies independent document equality despite ordering and native metadata',()=>{
+  const c=convertJsonSnapshot(source()),docs=verifyCapsule(c);
+  const raw=exportBytes(docs.reverse().map(d=>({...d,_etag:'"new"',_rid:'fixture',_ts:1})));
+  const r=verifyTargetExport(c,raw);assert.equal(r.status,'offline_target_export_verified');assert.equal(r.readBackVerified,true);
+  assert.equal(r.documents,14);assert.equal(r.liveCosmosVerified,false);
+});
+test('target comparison refuses missing hold, missing/extra account, changed purchase or TTL without rebuilding them',()=>{
+  const c=convertJsonSnapshot(source()),docs=verifyCapsule(c);
+  assert.throws(()=>verifyTargetExport(c,exportBytes(docs.filter(d=>d.kind!=='recovery-hold'))),/RECOVERY_HOLD_MISSING/);
+  assert.throws(()=>verifyTargetExport(c,exportBytes(docs.filter(d=>d.userId!==other))),/TARGET_EXPORT_MISMATCH/);
+  const changed=structuredClone(docs);doc(changed,user,'ledger').purchases[0].totalPaid+=3;
+  assert.throws(()=>verifyTargetExport(c,exportBytes(changed)),/TARGET_EXPORT_MISMATCH/);
+  const noTtl=structuredClone(docs);delete noTtl[0].ttl;
+  assert.throws(()=>verifyTargetExport(c,exportBytes(noTtl)),/TARGET_TTL_MISSING_OR_INVALID/);
+  const extra=verifyCapsule(convertJsonSnapshot(source(['charlie'])));
+  assert.throws(()=>verifyTargetExport(c,exportBytes([...docs,...extra])),/TARGET_EXPORT_MISMATCH/);
 });

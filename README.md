@@ -97,4 +97,4 @@ See [Cosmos setup and storage contracts](docs/COSMOS-SETUP.md) for transactional
 
 ## F84 Cosmos migration and disaster recovery
 
-Use the [offline migration and recovery runbook](docs/COSMOS-MIGRATION-RECOVERY.md) to convert authenticated F75 JSON backups or complete private Cosmos exports into encrypted integrity-checked capsules, rehearse create-only recovery, and optionally prepare an explicitly authorized owner-only import handoff. Recovery holds prevent real delivery until reconciliation. No cloud import, provisioning, deployment, external email or actual cost certification is performed.
+Use the [offline migration and recovery runbook](docs/COSMOS-MIGRATION-RECOVERY.md) to convert authenticated F75 JSON backups or complete private Cosmos exports into encrypted integrity-checked capsules, rehearse create-only recovery, verify a complete target export, and optionally prepare an explicitly authorized owner-only import handoff. Recovery holds prevent real delivery until reconciliation. No cloud import, provisioning, deployment, external email or actual cost certification is performed.

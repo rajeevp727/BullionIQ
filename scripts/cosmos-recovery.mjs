@@ -249,11 +249,25 @@ export function convertJsonSnapshot(snapshot) {
   }
   return makeCapsule(raw,'json-v1',sha(canonical(index.sort((a,b)=>byKey(a[0],b[0])))));
 }
-export function convertCosmosExport(raw) {
+function parseCosmosExport(raw) {
   check(Buffer.isBuffer(raw)&&raw.length<=MAX_BYTES,'SOURCE_SIZE_LIMIT');
   const exp=parsePrivate(raw);
-  check(exact(exp,['version','partitionKey','documents'])&&exp.version===1&&exp.partitionKey==='/userId','INVALID_EXPORT_CONTRACT');
-  return makeCapsule(exp.documents,'cosmos-export-v1',sha(raw),true);
+  check(exact(exp,['version','partitionKey','documents'])&&exp.version===1&&exp.partitionKey==='/userId'&&
+    Array.isArray(exp.documents),'INVALID_EXPORT_CONTRACT');
+  return exp.documents;
+}
+export function convertCosmosExport(raw) {
+  return makeCapsule(parseCosmosExport(raw),'cosmos-export-v1',sha(raw),true);
+}
+export function verifyTargetExport(capsule,raw) {
+  const expected=verifyCapsule(capsule);
+  const exported=parseCosmosExport(raw);
+  // A post-import target must have ALL holds and explicit no-expiration items;
+  // never auto-add or normalize away missing destination state for comparison.
+  check(exported.every(d=>plain(d)&&d.ttl===-1),'TARGET_TTL_MISSING_OR_INVALID');
+  const actual=validateSet(exported,{allowMetadata:true});
+  check(canonical(actual)===canonical(expected),'TARGET_EXPORT_MISMATCH');
+  return {...report(capsule,expected),status:'offline_target_export_verified',readBackVerified:true};
 }
 function makeCapsule(raw,source,sourceSha256,allowMetadata=false) {
   const docs=validateSet(raw,{addHolds:true,allowMetadata});
@@ -349,6 +363,8 @@ async function main() {
   const key=process.env.BULLION_COSMOS_RECOVERY_KEY_BASE64;
   if((command==='verify'||command==='rehearse')&&source&&!target)
     return command==='verify'?verifyRecoveryArchive(source,key):rehearseRecoveryArchive(source,key);
+  if(command==='verify-target'&&source&&target&&flag==='--offline'&&!other.length)
+    return verifyTargetExport(await readCapsule(source,key),await readPrivateRecoveryFile(target));
   if(command==='prepare-import'&&source&&target&&flag==='--offline'&&other.length===1&&other[0]==='--private-plaintext')
     return prepareImportFile(source,target,key,{offline:true,privatePlaintext:true});
   check(source&&target&&flag==='--offline'&&!other.length,'INVALID_RECOVERY_COMMAND');
