@@ -1,5 +1,7 @@
 # Secure private Cosmos export/import adapter (F85)
 
+**F88 runtime retired:** retained solely as historical schema and explicitly authorized offline legacy capture/recovery documentation. Do not enable or deploy a Cosmos runtime profile. Use [unified migration](UNIFIED-MIGRATION.md); no cloud data deletion or live transfer is authorized.
+
 **Code and synthetic verification only.** Nothing in this repository invocation deploys, provisions, modifies throughput, executes actual exports/imports, enables email or verifies actual billing. Both F82 deployment profiles remain inactive. The CLI described below can perform metered data-plane reads and create-only writes if an authorized operator later explicitly invokes it with a real private account. Do not run it as part of deployment, public CI, the API, browser or daily market workflow.
 
 ## What F85 adds

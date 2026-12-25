@@ -108,6 +108,9 @@ export async function verifyRoot(root) {
     if (p === dirname(p)) break;
   }
   if (await readPrivate(join(root,MARKER)) !== FORMAT) throw new Error('Unified storage format not initialized');
+  const names = await readdir(root);
+  if (names.some(n=>['alert-preferences','alert-history','alert-claims'].includes(n)||/\.json\.backup$/.test(n)))
+    throw new Error('Legacy storage layout requires offline migration');
 }
 export class UnifiedAccountStore {
   constructor(root) { this.root = root; }

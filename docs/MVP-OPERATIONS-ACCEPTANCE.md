@@ -1,5 +1,7 @@
 # BullionIQ MVP operations and acceptance
 
+**F88 update:** UnifiedJson is the sole runtime provider. Any Cosmos or split-JSON runtime/configuration below is historical; follow [current deployment](JSON-DEPLOYMENT.md) and [offline migration](UNIFIED-MIGRATION.md). Existing source data stays untouched. Real deployment, migration, durable recovery and billing remain unverified.
+
 This document closes the implementation-side work for the six MVP hardening areas. A checklist item requiring deployed credentials or infrastructure is deliberately marked as an operator acceptance step; a code change cannot prove a live service works.
 
 ## 1. API endpoint integration and deployment smoke test

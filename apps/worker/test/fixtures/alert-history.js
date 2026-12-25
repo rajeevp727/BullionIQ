@@ -1,7 +1,8 @@
+// Historical split JSON test fixture; not imported by runtime.
 import { mkdir, readFile, writeFile, rename, rm, lstat } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
-import { evaluateAlerts, pendingAlertDisposition } from './alerts.js';
+import { evaluateAlerts, pendingAlertDisposition } from '../../src/alerts.js';
 
 export class AlertHistory {
   #tail = Promise.resolve();

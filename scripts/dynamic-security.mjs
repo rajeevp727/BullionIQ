@@ -2,10 +2,11 @@ import { spawn, execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { createServer, request as httpRequest } from 'node:http';
 import { request as httpsRequest } from 'node:https';
-import { access, mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { access, mkdir, mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { MARKER, FORMAT } from '../apps/worker/src/unified-account-store.js';
 
 const HOST = '127.0.0.1';
 const ALLOWED = 'https://app.example.test';
@@ -119,6 +120,7 @@ async function startFixture(root, dll, stub) {
   const runtime = join(root, 'runtime'), storage = join(root, 'private');
   await mkdir(runtime, { mode: 0o700 });
   await mkdir(storage, { mode: 0o700 });
+  await writeFile(join(storage,MARKER),FORMAT,{mode:0o600});
   const key = join(root, 'key.pem'), certificate = join(root, 'certificate.pem'), pfx = join(root, 'certificate.pfx');
   const password = randomBytes(24).toString('hex');
   const env = isolatedEnv(root);
@@ -130,7 +132,7 @@ async function startFixture(root, dll, stub) {
     { env: { ...env, F80_CERT_PASSWORD: password }, cwd: root, stdio: 'ignore', timeout: 15000 });
   const cert = await readFile(certificate);
   const child = spawn('dotnet', [dll], { cwd: runtime, stdio: ['ignore','pipe','pipe'], env: {
-    ...env, Storage__Provider: 'Json', Storage__JsonDirectory: storage,
+    ...env, Storage__Provider: 'UnifiedJson', Storage__JsonDirectory: storage,
     TriSend__BaseUrl: 'http://' + HOST + ':' + stub.port, Cors__AllowedOrigins__0: ALLOWED,
     Kestrel__Endpoints__Http__Url: 'http://' + HOST + ':0',
     Kestrel__Endpoints__Https__Url: 'https://' + HOST + ':0',
@@ -340,7 +342,7 @@ export async function main(args = process.argv.slice(2)) {
   }
   for (const name of GROUPS) if (!results.some(result => result.name === name)) results.push({ name, status:'not_run' });
   const passed = results.filter(result => result.status === 'passed').length;
-  const report = { version: 1, scope: 'isolated_loopback_kestrel_https_json_synthetic_identity',
+  const report = { version: 1, scope: 'isolated_loopback_kestrel_https_unified_json_synthetic_identity',
     status: !failure && passed === GROUPS.length ? 'passed_targeted_dynamic_checks' : 'blocked',
     passed, total: GROUPS.length, liveDeploymentVerified: false, ...(failure ? { failure } : {}), results };
   // No request/response bodies, tokens, certificate secrets, URLs, raw subprocess output or paths.

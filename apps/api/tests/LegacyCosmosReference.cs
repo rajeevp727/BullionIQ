@@ -1,7 +1,6 @@
-using System.Net;
+// Test-only historical in-memory state model. No Azure SDK or transport.
 using System.Text;
 using System.Text.Json.Nodes;
-using Microsoft.Azure.Cosmos;
 
 namespace BullionIQ.Api;
 
@@ -69,79 +68,6 @@ public interface ICosmosAccountGateway
     Task<CosmosStoredDocument> ReplaceAsync(string userId, string id, JsonObject body, string revision, CancellationToken ct);
     Task<CosmosStoredDocument> ReplaceWithBackupAsync(string userId, JsonObject ledger, string revision,
         JsonObject backup, string? expectedBackupRevision, CancellationToken ct);
-}
-
-public sealed class CosmosAccountGateway(Container container) : ICosmosAccountGateway
-{
-    private static PartitionKey Partition(string userId) => new(UserDataPartition.ForUser(userId));
-    private static bool IsConflict(HttpStatusCode code) =>
-        code is HttpStatusCode.Conflict or HttpStatusCode.PreconditionFailed or HttpStatusCode.NotFound;
-    private static CosmosStoredDocument Result(JsonObject body, string? etag) =>
-        !string.IsNullOrWhiteSpace(etag) && etag != "new"
-            ? new(body, etag) : throw new InvalidDataException("Cosmos response is missing a revision.");
-
-    public async Task ProbeAsync(CancellationToken ct)
-    {
-        var metadata = await container.ReadContainerAsync(cancellationToken: ct);
-        UserDataPartition.ValidateContainerPath(metadata.Resource.PartitionKeyPath);
-        if (metadata.Resource.DefaultTimeToLive is > 0)
-            throw new InvalidOperationException("A private account container cannot have a default expiration.");
-    }
-
-    public async Task<CosmosStoredDocument?> ReadAsync(string userId, string id, CancellationToken ct)
-    {
-        try
-        {
-            var response = await container.ReadItemAsync<JsonObject>(id, Partition(userId), cancellationToken: ct);
-            return Result(response.Resource, response.ETag);
-        }
-        catch (CosmosException ex) when (ex.StatusCode == HttpStatusCode.NotFound) { return null; }
-    }
-
-    public async Task<CosmosStoredDocument> CreateAsync(string userId, JsonObject body, CancellationToken ct)
-    {
-        try
-        {
-            var response = await container.CreateItemAsync(body, Partition(userId), cancellationToken: ct);
-            return Result(response.Resource, response.ETag);
-        }
-        catch (CosmosException ex) when (IsConflict(ex.StatusCode)) { throw new UserDataConflictException(); }
-    }
-
-    public async Task<CosmosStoredDocument> ReplaceAsync(string userId, string id, JsonObject body, string revision, CancellationToken ct)
-    {
-        try
-        {
-            var response = await container.ReplaceItemAsync(body, id, Partition(userId),
-                new ItemRequestOptions { IfMatchEtag = revision }, ct);
-            return Result(response.Resource, response.ETag);
-        }
-        catch (CosmosException ex) when (IsConflict(ex.StatusCode)) { throw new UserDataConflictException(); }
-    }
-
-    public async Task<CosmosStoredDocument> ReplaceWithBackupAsync(string userId, JsonObject ledger, string revision,
-        JsonObject backup, string? expectedBackupRevision, CancellationToken ct)
-    {
-        // Keep a conservative margin under the 2 MB Cosmos transactional request
-        // limit; never fall back to separate writes that could lose the backup.
-        CosmosAccountDocuments.RequireBatchSize(ledger, backup);
-        var batch = container.CreateTransactionalBatch(Partition(userId))
-            .ReplaceItem(userId, ledger, new TransactionalBatchItemRequestOptions { IfMatchEtag = revision });
-        if (expectedBackupRevision is null)
-            batch.CreateItem(backup);
-        else
-            batch.ReplaceItem(CosmosAccountDocuments.AuxiliaryId(userId, CosmosAccountDocuments.Backup), backup,
-                new TransactionalBatchItemRequestOptions { IfMatchEtag = expectedBackupRevision });
-        using var response = await batch.ExecuteAsync(ct);
-        if (!response.IsSuccessStatusCode)
-        {
-            if (IsConflict(response.StatusCode) || response.Any(operation => IsConflict(operation.StatusCode)))
-                throw new UserDataConflictException();
-            throw new IOException("Cosmos account transaction did not complete.");
-        }
-        var result = response.GetOperationResultAtIndex<JsonObject>(0);
-        return Result(ledger, result.ETag);
-    }
 }
 
 public sealed class CosmosUserDataStore(ICosmosAccountGateway gateway)

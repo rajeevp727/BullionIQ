@@ -1,5 +1,7 @@
 # Cosmos migration, independent recovery and integrity (F84)
 
+**F88 runtime retired:** retained solely as historical schema and explicitly authorized offline legacy capture/recovery documentation. Do not enable or deploy a Cosmos runtime profile. Use [unified migration](UNIFIED-MIGRATION.md); no cloud data deletion or live transfer is authorized.
+
 **Offline code preparation.** F84 does not connect to, create, modify or deploy any Cosmos account, call TriSend, run a real migration, change consistency, activate an alert worker, or certify costs. The live Azure export/import and recovery acceptance boundary remains external. F85 now supplies a separately approved operator adapter; see [private transfer runbook](COSMOS-TRANSFER.md). Both F82 profiles stay inactive.
 
 ## What is supported

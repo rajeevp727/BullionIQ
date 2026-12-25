@@ -207,7 +207,7 @@ public sealed class CosmosParityTests
 }
 
 [Collection("Startup configuration")]
-public sealed class CosmosParityHttpTests
+public sealed class UnifiedParityHttpTests
 {
     private sealed class IdentityHandler : HttpMessageHandler
     {
@@ -222,36 +222,39 @@ public sealed class CosmosParityHttpTests
             });
         }
     }
-    private sealed class Factory(MemoryCosmosGateway db) : WebApplicationFactory<Program>
+    private sealed class Factory : WebApplicationFactory<Program>
     {
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
             builder.UseEnvironment("Development");
             builder.ConfigureServices(services =>
             {
-                services.RemoveAll<ICosmosAccountGateway>();
-                services.AddSingleton<ICosmosAccountGateway>(db);
                 services.AddHttpClient("trisend").ConfigurePrimaryHttpMessageHandler(()=>new IdentityHandler());
             });
         }
     }
-    private static async Task Run(Func<HttpClient,MemoryCosmosGateway,Task> test)
+    private static async Task Run(Func<HttpClient,string,Task> test)
     {
-        var db = new MemoryCosmosGateway();
+        var directory = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
         var settings = new Dictionary<string,string>
         {
-            ["Storage__Provider"]="Cosmos",["Cosmos__Endpoint"]="https://fixture.documents.azure.com",["Cosmos__Key"]="synthetic-fixture",
+            ["Storage__Provider"]="UnifiedJson",["Storage__JsonDirectory"]=directory,
             ["TriSend__BaseUrl"]="https://identity.example.test",["Cors__AllowedOrigins__0"]="https://app.example.test"
         };
         var prior=settings.Keys.ToDictionary(k=>k,Environment.GetEnvironmentVariable);
         try
         {
             foreach(var pair in settings) Environment.SetEnvironmentVariable(pair.Key,pair.Value);
-            using var factory=new Factory(db);
+            if (!OperatingSystem.IsLinux()) throw new PlatformNotSupportedException();
+            Directory.CreateDirectory(directory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            var marker = Path.Combine(directory, UnifiedAccountStore.Marker);
+            await File.WriteAllTextAsync(marker, UnifiedAccountStore.Format);
+            File.SetUnixFileMode(marker, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+            using var factory=new Factory();
             using var client=factory.CreateClient(new WebApplicationFactoryClientOptions{BaseAddress=new Uri("https://localhost"),AllowAutoRedirect=false});
-            await test(client,db);
+            await test(client,directory);
         }
-        finally {foreach(var pair in prior) Environment.SetEnvironmentVariable(pair.Key,pair.Value);}
+        finally {foreach(var pair in prior) Environment.SetEnvironmentVariable(pair.Key,pair.Value);if(Directory.Exists(directory))Directory.Delete(directory,true);}
     }
     private static async Task<JsonObject> Save(HttpClient client,string route,JsonObject body)
     {
@@ -262,7 +265,7 @@ public sealed class CosmosParityHttpTests
     private static string Revision(JsonObject body)=>body["revision"]!.GetValue<string>();
 
     [Fact]
-    public Task Cosmos_http_ledger_backup_and_alerts_are_authorized_and_isolated()=>Run(async(client,db)=>
+    public Task Unified_http_ledger_backup_and_alerts_are_authorized_and_isolated()=>Run(async(client,directory)=>
     {
         const string data="/api/me/data",backup="/api/me/backup",preferences="/api/me/alerts/preferences",history="/api/me/alerts/history";
         foreach(var route in new[]{data,backup,preferences,history})
@@ -282,9 +285,10 @@ public sealed class CosmosParityHttpTests
         var saved=await Save(client,preferences,new JsonObject{["revision"]="new",["preferences"]=p});
         Assert.DoesNotContain("alice@example.test",saved.ToJsonString());
         Assert.True(saved["emailDeliveryAvailable"]!.GetValue<bool>());
-        var hist=CosmosAccountDocuments.Envelope("alice",CosmosAccountDocuments.History);
-        hist["events"]=new JsonArray(new JsonObject{["id"]="monthly:2026-12",["deliveryStatus"]="simulated"});
-        db.Inject("alice",hist["id"]!.GetValue<string>(),hist);
+        var file=Assert.Single(Directory.GetFiles(directory,"*.json"));
+        var envelope=JsonNode.Parse(await File.ReadAllTextAsync(file))!.AsObject();
+        envelope["events"]=new JsonArray(new JsonObject{["id"]="monthly:2026-12",["deliveryStatus"]="simulated"});
+        await File.WriteAllTextAsync(file,envelope.ToJsonString());
         Assert.Single((await client.GetFromJsonAsync<JsonArray>(history))!);
         client.DefaultRequestHeaders.Authorization=new("Bearer","bob");
         Assert.Equal(HttpStatusCode.NotFound,(await client.GetAsync(backup)).StatusCode);
@@ -293,7 +297,7 @@ public sealed class CosmosParityHttpTests
         Assert.Equal("new",Revision(other));Assert.False(other["emailDeliveryAvailable"]!.GetValue<bool>());
         using var denied=await client.PutAsJsonAsync(preferences,new{revision="new",preferences=p});
         Assert.Equal(HttpStatusCode.BadRequest,denied.StatusCode);
-        db.Unavailable=true;
+        File.Delete(Path.Combine(directory,UnifiedAccountStore.Marker));
         Assert.Equal(HttpStatusCode.ServiceUnavailable,(await client.GetAsync("/health/ready")).StatusCode);
         Assert.Equal(HttpStatusCode.ServiceUnavailable,(await client.GetAsync(history)).StatusCode);
     });

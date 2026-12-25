@@ -4,9 +4,9 @@ import { mkdtemp, mkdir, writeFile, rm, readFile, readdir, chmod } from 'node:fs
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createHash } from 'node:crypto';
-import { runConfiguredAlerts } from '../src/run-alerts.js';
-import { AlertHistory } from '../src/alert-history.js';
-import { DeliveryClaims } from '../src/delivery-claims.js';
+import { runConfiguredAlerts } from './fixtures/legacy-run-alerts.js';
+import { AlertHistory } from './fixtures/alert-history.js';
+import { DeliveryClaims } from './fixtures/delivery-claims.js';
 
 const today = '2026-12-05';
 const report = { asOfDate: today, gold: { status: 'OK', signal: 'BUY', asOf: today, priceInrPerGram: 12000, drawdownFrom30dHighPct: -5 } };

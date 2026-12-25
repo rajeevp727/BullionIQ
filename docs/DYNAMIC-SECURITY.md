@@ -1,5 +1,7 @@
 # F80 — Targeted dynamic application security testing
 
+**F88 update:** UnifiedJson is the sole runtime provider. Any Cosmos or split-JSON runtime/configuration below is historical; follow [current deployment](JSON-DEPLOYMENT.md) and [offline migration](UNIFIED-MIGRATION.md). Existing source data stays untouched. Real deployment, migration, durable recovery and billing remain unverified.
+
 **Scope:** a real Kestrel process using loopback HTTP and HTTPS, an ephemeral self-signed certificate, isolated synthetic JSON data and a local mock of the TriSend identity responses. This is not a scan of a live deployment, real TriSend, Cosmos, real email delivery or the end-user browser. No paid scanner, provider API, operator credentials, live data, external targets or service provisioning.
 
 ## Run

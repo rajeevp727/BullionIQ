@@ -5,7 +5,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { GROUPS } from './dynamic-security.mjs';
 
 const MAX_BYTES = 2 * 1024 * 1024;
-const MINIMUMS = Object.freeze({ worker: 113, web: 168, operations: 139, api: 160 });
+const MINIMUMS = Object.freeze({ worker: 117, web: 168, operations: 140, api: 162 });
 const STATIC_MINIMUMS = Object.freeze({ javascript: 40, dotnetSource: 11, androidJava: 3, androidManifest: 1, workflows: 5, credentialFiles: 154 });
 const TAP_KEYS = ['tests','pass','fail','cancelled','skipped','todo'];
 const integer = n => Number.isSafeInteger(n) && n >= 0;
@@ -75,7 +75,7 @@ function validateDynamicGroups(groups) {
   return [...GROUPS];
 }
 export function parseDynamicReport(report) {
-  check(record(report) && report.version===1 && report.scope==='isolated_loopback_kestrel_https_json_synthetic_identity' &&
+  check(record(report) && report.version===1 && report.scope==='isolated_loopback_kestrel_https_unified_json_synthetic_identity' &&
     report.status==='passed_targeted_dynamic_checks' && report.liveDeploymentVerified===false &&
     report.passed===GROUPS.length && report.total===GROUPS.length && !Object.hasOwn(report,'failure') &&
     Array.isArray(report.results) && report.results.every(r=>exactKeys(r,['name','status']) && r.status==='passed'), 'DYNAMIC_GATE_INCOMPLETE');
@@ -131,7 +131,7 @@ export function combineEvidence(context, web, api, webResult, apiResult) {
     productionStatus:'blocked_external_acceptance', productionCertified:false,
     liveDeploymentVerified:false, actualCostVerified:false,
     externalGates:EXTERNAL_GATES.map(id=>({id,status:'unverified'})),
-    cosmos:{ status:'conditional_not_live_verified', note:'Required only if Cosmos is selected instead of private JSON.' }
+    cosmos:{ status:'retired_runtime_legacy_migration_only', note:'Runtime retired; original data and isolated migration tooling preserved. Real migration unverified.' }
   };
 }
 

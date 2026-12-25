@@ -1,10 +1,9 @@
+// Test-only historical split JSON reference; not compiled into the API.
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
 
 namespace BullionIQ.Api;
-
-public sealed class UserDataConflictException : Exception { }
 
 public sealed class JsonUserDataStore
 {

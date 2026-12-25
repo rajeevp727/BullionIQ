@@ -1,5 +1,7 @@
 # Cosmos DB user-data API and alert worker (F83/F84)
 
+**F88 runtime retired:** retained solely as historical schema and explicitly authorized offline legacy capture/recovery documentation. Do not enable or deploy a Cosmos runtime profile. Use [unified migration](UNIFIED-MIGRATION.md); no cloud data deletion or live transfer is authorized.
+
 **Code preparation only.** No deployment, account/container creation, throughput/consistency change, actual email or migration is authorized by this feature. Synthetic contract tests do not prove live Cosmos behavior or zero billing.
 
 ## Data model and transactional account backup

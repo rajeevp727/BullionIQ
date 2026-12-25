@@ -4,8 +4,8 @@ import { mkdtemp, rm, readdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { evaluateAlerts } from '../src/alerts.js';
-import { AlertHistory } from '../src/alert-history.js';
-import { runAlerts, runConfiguredAlerts } from '../src/run-alerts.js';
+import { AlertHistory } from './fixtures/alert-history.js';
+import { runAlerts, runConfiguredAlerts } from './fixtures/legacy-run-alerts.js';
 
 const today = '2026-12-05';
 const row = { status:'OK', signal:'BUY', asOf:today, priceInrPerGram:13000, drawdownFrom30dHighPct:-3 };

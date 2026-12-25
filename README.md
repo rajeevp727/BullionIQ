@@ -56,7 +56,7 @@ The market report includes collection mode, UTC target, actual start, completion
 
 ## Data persistence and cost
 
-The market collector persists observations in the repository JSON store and commits through GitHub Actions. User data persistence is implemented in the .NET 10 API with a private JSON adapter and optional server-side Cosmos credentials and per-user partitioning. This is not a live cloud sync until the API is deployed, durable JSON storage (or Cosmos) is configured, TriSend is reachable, and the frontend API URL is configured. Do not put a Cosmos DB account key in browser code. Azure Cosmos DB free tier may cover limited provisioned throughput and storage when eligible, but it is not a blanket guarantee of zero billing; serverless consumption can incur charges. No cloud resources are provisioned by this repository.
+The market collector persists public observations in the repository JSON store and commits through GitHub Actions. Private user data uses the .NET 10 unified account JSON store, outside the repository and web assets.
 
 ## Signal policy
 
@@ -66,9 +66,9 @@ These are transparent heuristic signals, not guaranteed predictions or personali
 
 ## User data persistence
 
-The authenticated data API is in `apps/api` (.NET 10). It validates each bearer token by calling TriSend `GET /auth/me`, derives the user ID from that response, and reads/writes one private JSON or user-partitioned Cosmos DB document containing profile preferences, monthly gold/silver targets and purchase records. The React client migrates the existing browser purchase ledger into the account on first successful sign-in and retains a local backup. Cosmos credentials are server-only. See [Cosmos setup](docs/COSMOS-SETUP.md).
+The authenticated data API is in `apps/api` (.NET 10). It validates each bearer token by calling TriSend `GET /auth/me`, derives the account ID from the validated response, and reads/writes one private unified JSON envelope per account. See [storage format](docs/UNIFIED-JSON.md) and [offline migration](docs/UNIFIED-MIGRATION.md).
 
-The code is not a live cloud sync until the API is deployed, durable JSON storage (or Cosmos) is configured, TriSend is reachable, and `VITE_BULLIONIQ_DATA_API_URL` is configured. No Azure resource is provisioned by the repository change.
+Live sync requires an authorized deployed API, an initialized verified durable Linux private volume, reachable TriSend, and the configured public `VITE_BULLIONIQ_DATA_API_URL`. No Cosmos SDK or runtime connection is required. No deployment is implied.
 
 ## Private JSON backup and recovery
 
@@ -89,11 +89,11 @@ The [F81 final readiness matrix](docs/FINAL-READINESS.md) distinguishes implemen
 
 ## Deployment preparation (F82)
 
-See the [₹0 hosting preparation and profile runbook](docs/PRODUCTION-DEPLOYMENT-PREPARATION.md). JSON requires a durable private volume, and Cosmos on a free cloud host is still a staging profile pending live feature parity, independent recovery, worker and cost acceptance. Generate a non-secret local plan with `node scripts/deployment-plan.mjs --template`. Passing the local plan gate is not live deployment or actual cost evidence.
+See the [₹0 hosting preparation](docs/PRODUCTION-DEPLOYMENT-PREPARATION.md). Both inactive profiles require a verified durable private Linux volume; ephemeral cloud disks are not supported.
 
-## F83 Cosmos persistence
+## Historical F83 Cosmos persistence (retired runtime)
 
-See [Cosmos setup and storage contracts](docs/COSMOS-SETUP.md) for transactional previous-version backup/restore, revision-safe alert preferences, durable private history and create-only delivery claims. Existing ledger IDs remain unchanged; no data migration, resources, actual emails or deployment are activated.
+F83 Cosmos runtime is retired. [Historical schema](docs/COSMOS-SETUP.md) and F84–F85 legacy capture/verification tooling remain available solely to preserve existing data before offline migration.
 
 ## F84 Cosmos migration and disaster recovery
 
@@ -102,3 +102,7 @@ Use the [offline migration and recovery runbook](docs/COSMOS-MIGRATION-RECOVERY.
 ## F85 private Cosmos export and import adapter
 
 The [private transfer runbook](docs/COSMOS-TRANSFER.md) describes bounded Strong-consistency source capture, authenticated encrypted archive provenance, short-lived encrypted import plans, create-only dedicated-target import with recovery holds first, and full target readback verification. Not executed against live Azure; all deployment profiles remain inactive and no cloud resources or real email are enabled.
+
+## Active account storage
+
+UnifiedJson is the sole runtime provider as of F88. Existing data must be captured and independently migrated before configuration is changed. The previous-version copy is not disaster recovery; complete the unified encrypted recovery gate before production.
