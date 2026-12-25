@@ -89,4 +89,8 @@ The [F81 final readiness matrix](docs/FINAL-READINESS.md) distinguishes implemen
 
 ## Deployment preparation (F82)
 
-See the [₹0 hosting preparation and profile runbook](docs/PRODUCTION-DEPLOYMENT-PREPARATION.md). JSON requires a durable private volume, and Cosmos on a free cloud host is a limited staging profile until feature parity. Generate a non-secret local plan with `node scripts/deployment-plan.mjs --template`. Passing the local plan gate is not live deployment or actual cost evidence.
+See the [₹0 hosting preparation and profile runbook](docs/PRODUCTION-DEPLOYMENT-PREPARATION.md). JSON requires a durable private volume, and Cosmos on a free cloud host is still a staging profile pending F83 live feature-parity, independent recovery, worker and cost acceptance. Generate a non-secret local plan with `node scripts/deployment-plan.mjs --template`. Passing the local plan gate is not live deployment or actual cost evidence.
+
+## F83 Cosmos persistence
+
+See [Cosmos setup and storage contracts](docs/COSMOS-SETUP.md) for transactional previous-version backup/restore, revision-safe alert preferences, durable private history and create-only delivery claims. Existing ledger IDs remain unchanged; no data migration, resources, actual emails or deployment are activated.

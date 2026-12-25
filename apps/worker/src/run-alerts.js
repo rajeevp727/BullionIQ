@@ -3,6 +3,7 @@ import { isAbsolute, join, resolve, dirname } from 'node:path';
 import { createHash } from 'node:crypto';
 import { AlertHistory } from './alert-history.js';
 import { DeliveryClaims } from './delivery-claims.js';
+import { CosmosAlertGateway, CosmosAlertHistory } from './cosmos-alert-store.js';
 import { createTriSendEmailSender, isDeliveryMailbox } from './trisend-email.js';
 
 export async function runAlerts({ report, accounts, history, today, simulate = false, delivery = null }) {
@@ -75,6 +76,26 @@ async function requireDeliveryReviewComplete(root) {
 
 export async function runConfiguredAlerts(report, today, env = process.env, fetchImpl = globalThis.fetch) {
   if (env.BULLION_ALERTS_ENABLED !== 'true') return null;
+  const provider = env.BULLION_ALERT_STORAGE_PROVIDER ?? 'Json';
+  if (provider === 'Cosmos') {
+    if (env.GITHUB_ACTIONS === 'true' ||
+        [env.BULLION_ALERT_ACCOUNTS_FILE, env.BULLION_ALERT_HISTORY_DIR, env.BULLION_ALERT_PREFERENCES_DIR, env.BULLION_ALERT_CLAIMS_DIR].some(Boolean))
+      throw new Error('Cosmos alerts require a private worker without JSON paths');
+    const simulate = env.BULLION_ALERT_SIMULATE === 'true';
+    const live = env.BULLION_ALERT_EMAIL_ENABLED === 'true';
+    if ((!simulate && !live) || (live && (simulate || env.BULLION_ALERT_SIMULATE !== 'false' ||
+        env.BULLION_COSMOS_DELIVERY_REVIEWED !== 'true')))
+      throw new Error('Cosmos alerts require simulation or explicitly reconciled delivery');
+    const gateway = new CosmosAlertGateway({ endpoint: env.BULLION_COSMOS_ENDPOINT, key: env.BULLION_COSMOS_KEY,
+      database: env.BULLION_COSMOS_DATABASE_ID, container: env.BULLION_COSMOS_CONTAINER_ID, fetchImpl, strongReads: live });
+    await gateway.probe();
+    const ids = await gateway.preferenceIds();
+    const accounts = ids.map(id => ({ id }));
+    const delivery = live ? { send: createTriSendEmailSender({ origin: env.BULLION_TRISEND_MESSAGING_ORIGIN,
+      apiKey: env.BULLION_TRISEND_MESSAGING_API_KEY, fetchImpl }) } : null;
+    return runAlerts({ report, accounts, history: new CosmosAlertHistory(gateway), today, simulate, delivery });
+  }
+  if (provider !== 'Json') throw new Error('Unsupported alert storage provider');
   const config = env.BULLION_ALERT_ACCOUNTS_FILE;
   const directory = env.BULLION_ALERT_HISTORY_DIR;
   const preferencesDirectory = env.BULLION_ALERT_PREFERENCES_DIR;

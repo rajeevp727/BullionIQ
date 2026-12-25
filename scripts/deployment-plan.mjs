@@ -55,7 +55,7 @@ export function assessPlan(plan) {
   if (plan.mode === 'cloud-cosmos-staging') {
     if (plan.storageProvider !== 'Cosmos' || plan.durablePrivateVolume !== false) issues.push('CLOUD_STAGING_REQUIRES_COSMOS_PROFILE');
     if (plan.privateWorkerInstances !== 0 || plan.alertsMode !== 'disabled') issues.push('CLOUD_PRIVATE_ALERTS_MUST_BE_DISABLED');
-    blockers.push('COSMOS_JSON_ONLY_FEATURES_UNAVAILABLE', 'COSMOS_FREE_TIER_ACCOUNT_UNVERIFIED');
+    blockers.push('COSMOS_FEATURE_PARITY_LIVE_UNVERIFIED', 'COSMOS_FREE_TIER_ACCOUNT_UNVERIFIED');
   }
   blockers.push('LIVE_HTTPS_AUTH_STORAGE_ACCEPTANCE_UNVERIFIED', 'LIVE_EMAIL_AND_SCHEDULE_UNVERIFIED', 'ACTUAL_COST_UNVERIFIED');
   return result();

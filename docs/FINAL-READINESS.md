@@ -55,10 +55,13 @@ It deliberately always reports `productionStatus: blocked_external_acceptance`, 
 | Owner end-to-end acceptance | Unverified | User verifies final integrated MVP against the approved environment. |
 | Cosmos (conditional) | Not live verified | JSON-first baseline; only if operator selects Cosmos, verify actual free-tier/account, partition isolation, CRUD, backup and cost. No Cosmos provisioning. |
 
-### Schedule timing evidence
+### Schedule evidence, not a recording
 
-Primary schedule 08:00 IST, conditional recovery 08:30 IST. Repository report at F80 main records a **24 Dec 2026** scheduled-primary start 09:05:36 UTC (14:35:36 IST), target 02:30 UTC, delay **395 minutes**, completion 09:05:38 UTC (approximately two seconds after start). Latest observed scheduled runs 51551741393 and 51558953588 succeeded on Dec 24, but the requested time was not met; no Dec 25 scheduled run was visible at the 25 Dec check. GitHub schedule delay remains an external blocker; do not claim exact timing acceptance.
+Primary schedule 08:00 IST, conditional recovery 08:30 IST. Repository report at F80 main records a **24 Dec 2026** scheduled-primary start 09:05:36 UTC (14:35:36 IST), target 02:30 UTC, delay **395 minutes**, completion 09:05:38 UTC (approximately two seconds after start). Latest observed scheduled runs 51551741393 and 51558953588 succeeded on Dec 24, but the requested time was not met; no Dec 25 scheduled run was visible at the 25 Dec check. GitHub schedule delay remains an external blocker; do not claim exact timing or a continuous recording. No audio/video recording exists.
 
 ## Hand-off and scope
 
 Use [functional acceptance](MVP-ACCEPTANCE.md), [operations acceptance](MVP-OPERATIONS-ACCEPTANCE.md), [JSON deployment](JSON-DEPLOYMENT.md), [monitoring](MONITORING.md), [static security](STATIC-SECURITY.md), [dynamic security](DYNAMIC-SECURITY.md), [zero-cost evidence](ZERO-COST-VERIFICATION.md), and the Android guide. Do not send real emails, purchase infrastructure, run destructive live operations or enable external services just to make the gate green. User may choose/configure a verified staging or production environment later. Do not mark production certified until the listed gates have real, authorized evidence.
+
+
+**F83 follow-up:** Cosmos account-level backup/restore, preferences, history and private-worker claim storage are implemented for synthetic verification. Real account/emulator CRUD, atomic rollback, migration, independent disaster recovery, worker delivery/consistency, cost and production acceptance remain external. See [Cosmos setup](COSMOS-SETUP.md). The F82 deployment profiles remain inactive.
