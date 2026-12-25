@@ -413,3 +413,12 @@ F77 initial PR #101 CI 51730453919 built the API Release with zero errors and pa
 - F78 adds a private operator-only cost evidence template and fail-closed consistency gate; no live billing evidence or production cost certification is claimed. See [zero-cost verification](ZERO-COST-VERIFICATION.md). Integrations, actual charges and plan controls must be reviewed privately. No services provisioned, no real sends, no schedule changes.
 
 - Local full Node regression: 87 worker + 168 web + 29 ops (14 new) = 284 passed, zero failures. Full GitHub application regression, production web build and other applicable PR checks required before merge.
+
+
+### F78 closure — 25 Dec 2026
+PR #102 independently verified merged at `021742a1d40738c2774872dede1e3083aa857021`; PR CI 51731226572, 51731226275, 51731226317, 51731226272 passed. Post-merge main CI 51731373616 independently confirmed 143 API + 87 worker + 168 web + 29 operations = 427 tests, zero failures; API Release build zero warnings/errors and production web build passed. Main daily workflow validation 51731373570 passed. Actual cost evidence remains external.
+
+### Feature 79 — Static application security testing
+Add fail-closed, targeted local static source gate with pinned existing Babel parser, compiler-enforced selected .NET security rules, lightweight Android Java/manifest, credential and CI security policy scans. Synthetic positive/negative regression fixtures, source inventory and sanitized findings; no paid provider or source upload. Existing dependency audit, Android lint and full app CI remain required as applicable. This is a limited static security gate, not a complete taint/pentest certification; browser and live DAST/acceptance separate. See [static security runbook](STATIC-SECURITY.md). Fresh GitHub CI and clean source scan required before merge.
+
+Local source snapshot: syntax validation of both new modules passed; existing Node regression 87 worker + 168 web + 29 ops = 284 passed. No local installed Babel dependency or .NET SDK; new fixtures, actual source scan, compiler analyzers and builds require fresh GitHub CI.

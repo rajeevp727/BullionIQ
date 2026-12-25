@@ -20,6 +20,8 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+      - name: Static source security gate
+        run: npm run verify:static-security
       - name: Measure synthetic application hot paths
         run: |
           set -o pipefail
