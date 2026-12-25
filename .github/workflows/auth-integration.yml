@@ -6,6 +6,9 @@ on:
   push:
     branches: [feature/cto-auth-hardening-oauth]
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
