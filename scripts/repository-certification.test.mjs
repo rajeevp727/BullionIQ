@@ -8,18 +8,20 @@ import {parseNodeRegression,parseApiRegression,parseStaticReport,parseDynamicRep
 const ctx={commit:'a'.repeat(40),runId:'123456',attempt:'1',event:'push'};
 const tap=(n,pass=n,fail=0,skip=0,cancelled=0,todo=0)=>
   ['# tests '+n,'# suites 0','# pass '+pass,'# fail '+fail,'# cancelled '+cancelled,'# skipped '+skip,'# todo '+todo,'# duration_ms 12'].join('\n');
-const nodeLog=[tap(117),tap(168),tap(148)].join('\n');
-const apiLog='Passed!  - Failed:     0, Passed:   164, Skipped:     0, Total:   164, Duration: 4 s - BullionIQ.Api.Tests.dll (net10.0)';
+const nodeLog=[tap(117),tap(168),tap(155)].join('\n');
+const apiLog='Passed!  - Failed:     0, Passed:   165, Skipped:     0, Total:   165, Duration: 4 s - BullionIQ.Api.Tests.dll (net10.0)';
 const staticReport=()=>({version:1,status:'passed_targeted_static_checks',findingCount:0,findings:[],
   counts:{javascript:42,dotnetSource:11,androidJava:3,androidManifest:1,workflows:5,credentialFiles:160}});
 const dynamicReport=()=>({version:1,scope:'isolated_loopback_kestrel_https_unified_json_synthetic_identity',
   status:'passed_targeted_dynamic_checks',passed:15,total:15,liveDeploymentVerified:false,
   results:GROUPS.map(name=>({name,status:'passed'}))});
-const make=()=>[webEvidence(ctx,nodeLog,staticReport()),apiEvidence(ctx,apiLog,dynamicReport())];
+const sourcePolicy=()=>({version:1,scope:'tracked_runtime_and_private_layout',status:'passed_json_only_source_policy',findings:0,sourceFiles:68,templateFiles:4});
+const apiGraph=()=>({version:1,scope:'restored_api_dependency_graph',status:'passed_json_only_api_graph',findings:0});
+const make=()=>[webEvidence(ctx,nodeLog,staticReport(),sourcePolicy()),apiEvidence(ctx,apiLog,dynamicReport(),apiGraph())];
 
 test('Node TAP parser preserves three distinct real suite counts',()=>{
   const result=parseNodeRegression(nodeLog);
-  assert.equal(result.worker.tests,117); assert.equal(result.web.passed,168); assert.equal(result.operations.tests,148);
+  assert.equal(result.worker.tests,117); assert.equal(result.web.passed,168); assert.equal(result.operations.tests,155);
 });
 test('Node regressions fail closed for missing or extra suite summaries',()=>{
   assert.throws(()=>parseNodeRegression(tap(117)),/NODE_SUITE_COUNT_MISMATCH/);
@@ -29,16 +31,16 @@ test('Node regressions fail closed for missing or extra suite summaries',()=>{
 });
 test('reduced coverage, failed, skipped, cancelled or todo tests are rejected',()=>{
   for(const entry of [tap(116),tap(117,116,1),tap(117,116,0,1),tap(117,116,0,0,1),tap(117,116,0,0,0,1)])
-    assert.throws(()=>parseNodeRegression([entry,tap(168),tap(148)].join('\n')),/REGRESSION_INCOMPLETE_OR_FAILED/);
+    assert.throws(()=>parseNodeRegression([entry,tap(168),tap(155)].join('\n')),/REGRESSION_INCOMPLETE_OR_FAILED/);
 });
 test('API result authentic format and current framework must match exactly one summary',()=>{
-  assert.equal(parseApiRegression(apiLog).passed,164);
+  assert.equal(parseApiRegression(apiLog).passed,165);
   assert.throws(()=>parseApiRegression(apiLog+'\n'+apiLog),/API_SUMMARY_MISSING_OR_AMBIGUOUS/);
   assert.throws(()=>parseApiRegression(apiLog.replace('net10.0','net8.0')),/API_SUMMARY_MISSING_OR_AMBIGUOUS/);
   assert.throws(()=>parseApiRegression(apiLog.replace('Passed!','Failed!')),/API_SUMMARY_MISSING_OR_AMBIGUOUS/);
 });
 test('API omitted or skipped tests fail the coverage policy',()=>{
-  assert.throws(()=>parseApiRegression(apiLog.replaceAll('164','163')),/REGRESSION_INCOMPLETE_OR_FAILED/);
+  assert.throws(()=>parseApiRegression(apiLog.replaceAll('165','164')),/REGRESSION_INCOMPLETE_OR_FAILED/);
   assert.throws(()=>parseApiRegression(apiLog.replace('Skipped:     0','Skipped:     1')),/REGRESSION_INCOMPLETE_OR_FAILED/);
 });
 test('static scan requires zero findings and minimum coverage of each source category',()=>{
@@ -55,11 +57,12 @@ test('dynamic report requires isolated scope and every distinct mandatory group'
 });
 test('combined same-run evidence passes repository only, never production',()=>{
   const [w,a]=make();const r=combineEvidence(ctx,w,a,'success','success');
-  assert.equal(r.status,'repository_checks_passed');assert.equal(r.regression.total,597);
+  assert.equal(r.status,'repository_checks_passed');assert.equal(r.regression.total,605);
   assert.equal(r.dynamicSecurity.passed,15);assert.equal(r.staticSecurity.findings,0);
   assert.equal(r.productionStatus,'blocked_external_acceptance');assert.equal(r.productionCertified,false);
   assert.equal(r.liveDeploymentVerified,false);assert.equal(r.actualCostVerified,false);
   assert.equal(r.externalGates.length,EXTERNAL_GATES.length);assert.ok(r.externalGates.every(g=>g.status==='unverified'));
+  assert.equal(r.storage.provider,'UnifiedJson');assert.equal(r.storage.realDataMigrationVerified,false);
   assert.equal(r.cosmos.status,'retired_runtime_legacy_migration_only');
 });
 test('upstream failure, skipped or cancelled jobs cannot combine',()=>{
@@ -83,10 +86,22 @@ test('tampered evidence cannot introduce a production certification claim',()=>{
 });
 test('invalid CI metadata is rejected',()=>{
   for(const c of [{...ctx,commit:'main'},{...ctx,runId:'abc'},{...ctx,attempt:'0'},{...ctx,event:'schedule'}])
-    assert.throws(()=>webEvidence(c,nodeLog,staticReport()),/INVALID_|UNSUPPORTED_EVENT/);
+    assert.throws(()=>webEvidence(c,nodeLog,staticReport(),sourcePolicy()),/INVALID_|UNSUPPORTED_EVENT/);
 });
 test('CLI refuses local execution without printing caller-controlled contents',()=>{
   const cli=fileURLToPath(new URL('./repository-certification.mjs',import.meta.url));
   const result=spawnSync(process.execPath,[cli,'combine'],{encoding:'utf8',env:{...process.env,GITHUB_ACTIONS:'false',BULLIONIQ_WEB_EVIDENCE:'private-marker'}});
   assert.equal(result.status,1);assert.match(result.stderr,/CI_EXECUTION_ONLY/);assert.ok(!result.stderr.includes('private-marker'));
+});
+
+
+test('JSON-only source and real restored API graph evidence are both mandatory and cannot assert real-data migration',()=>{
+  assert.throws(()=>webEvidence(ctx,nodeLog,staticReport()),/JSON_SOURCE_POLICY_INCOMPLETE/);
+  assert.throws(()=>apiEvidence(ctx,apiLog,dynamicReport()),/JSON_API_GRAPH_INCOMPLETE/);
+  const [w,a]=make();w.sourcePolicy.findings=1;
+  assert.throws(()=>combineEvidence(ctx,w,a,'success','success'),/JSON_SOURCE_POLICY_INCOMPLETE/);
+  const [w2,a2]=make();a2.apiGraph.status='fake';
+  assert.throws(()=>combineEvidence(ctx,w2,a2,'success','success'),/JSON_API_GRAPH_INCOMPLETE/);
+  const [w3,a3]=make();a3.apiGraph.realDataMigrationVerified=true;
+  assert.throws(()=>combineEvidence(ctx,w3,a3,'success','success'),/JSON_API_GRAPH_INCOMPLETE/);
 });

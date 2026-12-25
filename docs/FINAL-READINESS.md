@@ -1,6 +1,6 @@
-# BullionIQ — final repository-validation and production acceptance boundary (F81)
+# BullionIQ — final repository-validation and production acceptance boundary (F90)
 
-**F88 architecture update:** UnifiedJson on a private durable Linux volume is the only runtime provider. Cosmos and split JSON are retired runtime profiles; F75/F85 source capture and F87 offline migration remain available for real-data preservation. All external production gates remain unverified; see [current deployment](JSON-DEPLOYMENT.md). Historical tables below describe the original gate at F81.
+**Current F90 architecture:** UnifiedJson on a private durable Linux volume is the only runtime provider. Cosmos and split JSON are retired runtime profiles; F75/F85 source capture and F87 offline migration remain available for real-data preservation. All external production gates remain unverified; see [current deployment](JSON-DEPLOYMENT.md). Historical tables below describe the original gate at F81.
 
 **Status at F81 implementation:** The original functional roadmap closed 54/54 at F54; F65–F80 production-readiness packages are merged. F81 adds the CI certification gate. Its own merge and passing CI must be verified independently; no deployment, live integration, actual cost, user acceptance, or comprehensive security certification is claimed.
 
@@ -31,11 +31,27 @@ The following merge records were independently read from GitHub on 25 December. 
 
 F80 PR CI 51755092842 passed 449 regression tests (143 API, 87 worker, 168 web, 51 ops), zero failures and all 12 targeted isolated HTTPS dynamic groups. Static scan zero findings within its limited scope, builds and dependency gates passed. PR frontend 51755092904, daily validation 51755092886 and dependency 51755092822 passed. Post-merge CI 51755292271 and daily validation 51755292406 passed. Initial F80 duplicate-authorization harness omitted Host; correction preserved both Authorization fields and the fresh dynamic suite passed. F76 Android PR CI 51012366157 verified the configuration-pending APK and synthetic emulator launcher; no configured physical-device acceptance, production signing or real OAuth proven.
 
+## Unified JSON implementation reconciliation (25 December 2026)
+
+| Feature | PR | Verified merge | PR CI / regressions |
+|---|---|---|---|
+| F86 — Unified account JSON | [#110](https://github.com/rajeevp727/BullionIQ/pull/110) | `745db835662728c2424ccc0e9b1880d2f1660ae6` | 51793186985 / 571 |
+| F87 — Non-destructive migration | [#111](https://github.com/rajeevp727/BullionIQ/pull/111) | `a4d7c7ff25d1f8aa6d708a56eb2ad6f3f7ed1149` | 51793863628 / 580 |
+| F88 — Retire runtime dependencies | [#112](https://github.com/rajeevp727/BullionIQ/pull/112) | `62a4981981c7d2f7d939c41bb2404fb5cea32c9e` | 51795094693 / 587 |
+| F89 — Durability and recovery | [#113](https://github.com/rajeevp727/BullionIQ/pull/113) | `2849ae3129d787f80f11a38653a10ceaa3526101` | 51795779113 / 597 |
+
+All listed PRs passed their applicable workflows before merge, with zero failures/skips.
+F90 adds the explicit runtime dependency/layout gate, actual restored NuGet graph evidence,
+private path ignore safeguards, and refuses residual retired provider configuration. Final target
+is at least 605 passing regressions and all 15 dynamic groups. Verify final PR and main push
+CI independently; the resulting merge record and same-run artifact are authoritative. Real data,
+auth provider, durable hosting and cost remain external. No deployment.
+
 ## Same-run repository gate
 
-The main BullionIQ CI workflow runs on pull requests and main pushes. The web job must complete installation, high/critical npm audit, all three Node TAP suites, production build, static source scan, benchmark and syntax checks. The API job performs strict all-transitive NuGet audit restore (high/critical and audit availability warnings fail), Release build with security analyzers, all API tests, and 12 isolated Kestrel HTTPS dynamic groups. The independent PR dependency audit and other applicable workflows remain in place; no external source uploads or paid scanners are used.
+The main BullionIQ CI workflow runs on pull requests and main pushes. The web job must complete installation, high/critical npm audit, all three Node TAP suites, production build, static source scan, benchmark and syntax checks. The API job performs strict all-transitive NuGet audit restore (high/critical and audit availability warnings fail), Release build with security analyzers, all API tests, and 15 isolated Kestrel HTTPS dynamic groups, including cross-runtime contention, process restart and encrypted backup recovery. The web job verifies tracked runtime sources, templates and absence of recognizable private account/archive paths; the API job verifies the actual restored API dependency graph has no retired SDK. Both results are mandatory same-run evidence. The independent PR dependency audit and other applicable workflows remain in place; no external source uploads or paid scanners are used.
 
-Each successful job captures the actual test summary and sanitized source/dynamic reports, validates minimum suite/source coverage (the previous F80 baseline), and records evidence stamped with the **checked-out Git SHA**, GitHub run ID, attempt and trigger. PR checkouts may be GitHub's test merge commit rather than the PR head; the evidence identifies what actually ran. A required downstream repository-certification job verifies both jobs succeeded, the same checkout/run/attempt is used, all regression tests pass with none skipped, static findings are zero, all 12 DAST groups ran, and both dependency/build gates passed. Missing, malformed, stale, reduced, cross-run evidence or changed context fails closed. Rerun all jobs rather than only failed jobs if evidence attempts differ. It publishes the small `bullioniq-repository-validation` artifact for 14 days, containing counts, commit/run context, limited security scope and the external gates below. This is CI-backed evidence, not a signed attestation or independent audit. The gate validates job outputs, not screenshots, manually edited manifests or historical run assertions.
+Each successful job captures the actual test summary and sanitized source/dynamic reports, validates minimum suite/source coverage (the latest F89 baseline and F90 regression coverage), and records evidence stamped with the **checked-out Git SHA**, GitHub run ID, attempt and trigger. PR checkouts may be GitHub's test merge commit rather than the PR head; the evidence identifies what actually ran. A required downstream repository-certification job verifies both jobs succeeded, the same checkout/run/attempt is used, all regression tests pass with none skipped, static findings are zero, all 15 DAST groups ran, and both dependency/build gates passed. Missing, malformed, stale, reduced, cross-run evidence or changed context fails closed. Rerun all jobs rather than only failed jobs if evidence attempts differ. It publishes the small `bullioniq-repository-validation` artifact for 14 days, containing counts, commit/run context, limited security scope and the external gates below. This is CI-backed evidence, not a signed attestation or independent audit. The gate validates job outputs, not screenshots, manually edited manifests or historical run assertions.
 
 It deliberately always reports `productionStatus: blocked_external_acceptance`, `productionCertified: false`, `liveDeploymentVerified: false`, `actualCostVerified: false`. No arguments, credentials or private evidence can override these fields. Do not interpret passing checks as absence of vulnerabilities. Current high/critical audit passes are not a claim of zero lower-severity advisories. The separate release/production acceptance must be observed on the authorized deployed system.
 
@@ -55,7 +71,7 @@ It deliberately always reports `productionStatus: blocked_external_acceptance`, 
 | Live monitoring | Unverified | Health/5xx/provider and scheduler alerts, retention and access, real operational exercise. |
 | Actual INR costs | Unverified | Review private actual statements and plan/overage limits for all relevant components; F78 only structural verification. |
 | Owner end-to-end acceptance | Unverified | User verifies final integrated MVP against the approved environment. |
-| Cosmos (conditional) | Not live verified | JSON-first baseline; only if operator selects Cosmos, verify actual free-tier/account, partition isolation, CRUD, backup and cost. No Cosmos provisioning. |
+| Authenticated legacy data migration | Unverified | Non-destructive source capture, exact migration manifest, independent recovery and consent/claim reconciliation. No legacy runtime, paid resources or cloud deletion. |
 
 ### Schedule evidence, not a recording
 
