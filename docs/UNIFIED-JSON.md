@@ -1,6 +1,6 @@
 # Unified private account JSON (F86, inactive)
 
-F86 introduced `UnifiedJson` on Linux; F88 makes it the sole runtime provider. This is **not a live cutover**. Never point the API at an existing split JSON directory or enable real delivery during migration. Use F87 to produce a separately verified root from existing data; F89 must certify restart, backup and recovery. A temporary or ephemeral container filesystem is not a durable host.
+F86 introduced `UnifiedJson` on Linux; F88 makes it the sole runtime provider. This is **not a live cutover**. Never point the API at an existing split JSON directory or enable real delivery during migration. Use F87 to produce a separately verified root from existing data; F89 supplies encrypted backup, process-restart and recovery checks. A temporary or ephemeral container filesystem is not a durable host.
 
 ## Format and writers
 
@@ -22,4 +22,4 @@ A killed writer can leave a lock or temporary file. Stop **all** API/worker writ
 
 ## Acceptance
 
-F86 provides the unified runtime path and synthetic API/worker tests. F87 supplies complete create-only migration; F88 retires legacy runtime dependencies with unified parity tests. F89 must verify encrypted private backup/recovery, concurrency and host restart. F90 must re-run repository security/provenance gates. No actual migration, host change, email, cloud resource change, deployment or cost certification is authorized by F86.
+F86 provides the unified runtime path and synthetic API/worker tests. F87 supplies complete create-only migration; F88 retires legacy runtime dependencies with unified parity tests. F89 adds [encrypted unified backup and recovery](UNIFIED-BACKUP.md), cross-runtime concurrency and isolated process restart checks. Actual durable-host acceptance remains required. F90 must re-run repository security/provenance gates. No actual migration, host change, email, cloud resource change, deployment or cost certification is authorized by F86.

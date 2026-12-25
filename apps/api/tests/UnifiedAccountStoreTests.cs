@@ -119,6 +119,37 @@ public sealed class UnifiedAccountStoreTests : IDisposable
         Assert.Throws<InvalidDataException>(() => new UnifiedAccountStore(root));
     }
 
+    [Fact]
+    public async Task Symlink_account_never_reads_or_replaces_another_accounts_file()
+    {
+        var store = Init();
+        var original = await store.SaveAsync("alice", Payload("A"), "new");
+        var path = Assert.Single(Directory.GetFiles(root, "*.json"));
+        var bob = Path.Combine(root, Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+            System.Text.Encoding.UTF8.GetBytes("bob"))) + ".json");
+        File.CreateSymbolicLink(bob, path);
+        await Assert.ThrowsAsync<InvalidDataException>(() => store.ReadAsync("bob"));
+        await Assert.ThrowsAsync<InvalidDataException>(() => store.SaveAsync("bob", Payload("Wrong"), "new"));
+        Assert.Equal(Rev(original), Rev((await store.ReadAsync("alice"))!));
+    }
+
+    [Fact]
+    public async Task Invalid_utf8_cannot_silently_replace_financial_data()
+    {
+        var store = Init();
+        var original = await store.SaveAsync("alice", Payload("A"), "new");
+        var path = Assert.Single(Directory.GetFiles(root, "*.json"));
+        var raw = await File.ReadAllBytesAsync(path);
+        var marker = System.Text.Encoding.UTF8.GetBytes("\"name\":\"A\"");
+        var offset = raw.AsSpan().IndexOf(marker);
+        Assert.True(offset >= 0);
+        raw[offset + marker.Length - 2] = 0xff;
+        await File.WriteAllBytesAsync(path, raw);
+        await Assert.ThrowsAsync<InvalidDataException>(() => store.ReadAsync("alice"));
+        await Assert.ThrowsAsync<InvalidDataException>(() => store.SaveAsync("alice", Payload("Wrong"), Rev(original)));
+        Assert.Equal(raw, await File.ReadAllBytesAsync(path));
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(root)) Directory.Delete(root, true);

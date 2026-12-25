@@ -2,11 +2,12 @@ import { spawn, execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { createServer, request as httpRequest } from 'node:http';
 import { request as httpsRequest } from 'node:https';
-import { access, mkdir, mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
+import { access, mkdir, mkdtemp, readFile, writeFile, rm, link, unlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { MARKER, FORMAT } from '../apps/worker/src/unified-account-store.js';
+import { MARKER, FORMAT, filename, UnifiedAccountStore } from '../apps/worker/src/unified-account-store.js';
+import { createUnifiedBackup, restoreUnifiedBackup } from './unified-backup.mjs';
 
 const HOST = '127.0.0.1';
 const ALLOWED = 'https://app.example.test';
@@ -116,12 +117,13 @@ function isolatedEnv(root) {
     DOTNET_ENVIRONMENT: 'Development', ASPNETCORE_ENVIRONMENT: 'Development' };
 }
 
-async function startFixture(root, dll, stub) {
-  const runtime = join(root, 'runtime'), storage = join(root, 'private');
-  await mkdir(runtime, { mode: 0o700 });
-  await mkdir(storage, { mode: 0o700 });
-  await writeFile(join(storage,MARKER),FORMAT,{mode:0o600});
-  const key = join(root, 'key.pem'), certificate = join(root, 'certificate.pem'), pfx = join(root, 'certificate.pfx');
+async function startFixture(root, dll, stub, existingStorage = null) {
+  const runtime = await mkdtemp(join(root,'runtime-')), storage = existingStorage ?? join(root,'private');
+  if (!existingStorage) {
+    await mkdir(storage, { mode: 0o700 });
+    await writeFile(join(storage,MARKER),FORMAT,{mode:0o600});
+  }
+  const key = join(runtime, 'key.pem'), certificate = join(runtime, 'certificate.pem'), pfx = join(runtime, 'certificate.pfx');
   const password = randomBytes(24).toString('hex');
   const env = isolatedEnv(root);
   // One-day, throwaway loopback certificate. No system trust-store modification.
@@ -172,7 +174,7 @@ async function startFixture(root, dll, stub) {
     }
     // These ports must be emitted by this child; no guessed ports or external fallback.
     check(ports.http && ports.https && ports.http !== ports.https, 'FIXTURE_LISTEN_TIMEOUT');
-    return { ports, cert, stop, logs: () => { check(!logOverflow, 'FIXTURE_LOG_LIMIT_EXCEEDED'); return log; } };
+    return { ports, cert, stop, storage, logs: () => { check(!logOverflow, 'FIXTURE_LOG_LIMIT_EXCEEDED'); return log; } };
   } catch (error) { await stop(); throw error; }
 }
 
@@ -188,7 +190,8 @@ const preference = (enabled, emailDelivery = false) => ({
 export const GROUPS = Object.freeze([
   'https_transport_and_redirect', 'wire_headers_and_correlation', 'cors_exact_origin', 'anonymous_private_routes',
   'invalid_identity_and_redirect', 'two_account_data_isolation', 'invalid_payload_and_revision', 'request_size_limit',
-  'backup_account_isolation', 'alert_consent_and_history_isolation', 'dependency_readiness', 'sensitive_log_redaction'
+  'backup_account_isolation', 'alert_consent_and_history_isolation', 'dependency_readiness', 'sensitive_log_redaction',
+  'cross_runtime_concurrent_account_writes', 'private_file_integrity_and_restart', 'encrypted_backup_restore_restart'
 ]);
 
 async function verifyFixture(fixture, stub, runGroup) {
@@ -315,6 +318,87 @@ async function verifyFixture(fixture, stub, runGroup) {
   });
 }
 
+// Extend the same isolated HTTPS fixture with the actual shared Node storage
+// writer. A fresh Kestrel process is used after the original has stopped.
+async function verifyDurability(fixture,root,dll,stub,runGroup) {
+  const call = (f,path,token,body) => requestLoopback({port:f.ports.https,cert:f.cert,path,
+    headers:{...auth(token),...(body?{'Content-Type':'application/json'}:{})},
+    method:body?'PUT':'GET',body});
+  const get=async(f,path,token)=>json(safeHeaders(expect(await call(f,path,token),200)));
+  const account='f80-alice', store=new UnifiedAccountStore(fixture.storage);
+  let expectedLedger,expectedPrefs,expectedHistory,expectedBob;
+  await runGroup(GROUPS[12],async()=>{
+    const [ledger,prefs,bob]=await Promise.all([get(fixture,DATA,ALICE),get(fixture,PREFS,ALICE),get(fixture,DATA,BOB)]);
+    expectedBob=bob;
+    let locked;const lockReady=new Promise(resolve=>{locked=resolve;});
+    // Worker holds the real exclusive-create lock while independent authenticated
+    // requests reach Kestrel. Same-revision writes must not both succeed.
+    const mutation=store.mutate(account,async data=>{
+      locked();await delay(500);
+      data.events.push({id:'dip:gold:2026-12-05',type:'price-dip',metal:'gold',
+        observationDate:'2026-12-05',createdDate:'2026-12-05',priceInrPerGram:12000,dipPct:5,deliveryStatus:'simulated'});
+    });
+    await Promise.race([lockReady,mutation.then(()=>{throw new CheckFailure('WORKER_LOCK_NOT_OBSERVED');})]);
+    const results=await Promise.all([mutation,
+      call(fixture,DATA,ALICE,payload(ledger.revision,'f89-concurrent-one')),
+      call(fixture,DATA,ALICE,payload(ledger.revision,'f89-concurrent-two')),
+      call(fixture,PREFS,ALICE,{revision:prefs.revision,preferences:preference(true,false)})]);
+    const writes=results.slice(1,3).map(r=>r.status).sort();
+    check(writes.join(',')==='200,409','CONCURRENT_REVISION_POLICY_FAILED');
+    expect(results[3],200);
+    expectedLedger=await get(fixture,DATA,ALICE);expectedPrefs=await get(fixture,PREFS,ALICE);
+    expectedHistory=await get(fixture,HISTORY,ALICE);
+    check(expectedLedger.revision!==ledger.revision&&expectedPrefs.revision!==prefs.revision,'CONCURRENT_SECTION_LOST');
+    check(expectedHistory.length===1&&expectedHistory[0].deliveryStatus==='simulated','WORKER_HISTORY_LOST');
+    check(JSON.stringify(await get(fixture,DATA,BOB))===JSON.stringify(bob)&&
+      (await get(fixture,HISTORY,BOB)).length===0,'CONCURRENT_ACCOUNT_ISOLATION_FAILED');
+    const envelope=await store.read(account);
+    check(envelope.ledgerBackup&&JSON.parse(envelope.ledgerBackup.content).revision===ledger.revision&&
+      envelope.preferencesBackup&&JSON.parse(envelope.preferencesBackup.content).revision===prefs.revision,'PREVIOUS_VERSION_LOST');
+  });
+  await runGroup(GROUPS[13],async()=>{
+    const path=join(fixture.storage,filename(account)), alias=join(root,'synthetic-hardlink');
+    await link(path,alias);
+    try { expect(await call(fixture,DATA,ALICE),503); }
+    finally { await unlink(alias); }
+    const before=await readFile(path);
+    await writeFile(path+'.lock','synthetic-orphan',{mode:0o600,flag:'wx'});
+    try {
+      expect(await call(fixture,DATA,ALICE,payload(expectedLedger.revision,'must-not-write')),503);
+      check((await readFile(path)).equals(before),'STALE_LOCK_CHANGED_DATA');
+    } finally { await unlink(path+'.lock'); }
+    await fixture.stop();
+    const restarted=await startFixture(root,dll,stub,fixture.storage);
+    try {
+      check(JSON.stringify(await get(restarted,DATA,ALICE))===JSON.stringify(expectedLedger),'LEDGER_RESTART_LOSS');
+      check(JSON.stringify(await get(restarted,PREFS,ALICE))===JSON.stringify(expectedPrefs),'PREFERENCES_RESTART_LOSS');
+      check(JSON.stringify(await get(restarted,HISTORY,ALICE))===JSON.stringify(expectedHistory),'HISTORY_RESTART_LOSS');
+      check(JSON.stringify(await get(restarted,DATA,BOB))===JSON.stringify(expectedBob),'BOB_RESTART_LOSS');
+      // Fresh Node process must see the same event and avoid duplicate simulation.
+      const workerUrl=new URL('../apps/worker/src/run-alerts.js',import.meta.url).href;
+      const code=`import {runConfiguredAlerts} from ${JSON.stringify(workerUrl)};
+        const today='2026-12-05', report={asOfDate:today,gold:{status:'OK',signal:'BUY',asOf:today,priceInrPerGram:12000,drawdownFrom30dHighPct:-5}};
+        const result=await runConfiguredAlerts(report,today,{BULLION_ALERTS_ENABLED:'true',BULLION_ALERT_UNIFIED_DIR:process.argv[1],BULLION_ALERT_SIMULATE:'true',BULLION_ALERT_EMAIL_ENABLED:'false'},()=>{throw Error('network forbidden');});
+        if(result.created!==0||result.simulated!==0)process.exitCode=1;`;
+      execFileSync(process.execPath,['--input-type=module','-e',code,fixture.storage],{env:isolatedEnv(root),stdio:'ignore',timeout:8000});
+    } finally {await restarted.stop();}
+  });
+  await runGroup(GROUPS[14],async()=>{
+    const archive=join(root,'synthetic-snapshot.enc'),target=join(root,'recovered'),key=randomBytes(32).toString('base64');
+    const saved=await createUnifiedBackup(fixture.storage,archive,key,{offline:true});
+    const recovered=await restoreUnifiedBackup(archive,target,key,{apply:true,offline:true});
+    check(saved.accounts===2&&recovered.accounts===2&&recovered.manifestSha256===saved.manifestSha256&&recovered.liveDeliveryReviewRequired,'RECOVERY_MANIFEST_MISMATCH');
+    const restarted=await startFixture(root,dll,stub,target);
+    try {
+      check(JSON.stringify(await get(restarted,DATA,ALICE))===JSON.stringify(expectedLedger),'RECOVERY_LEDGER_LOSS');
+      check(JSON.stringify(await get(restarted,PREFS,ALICE))===JSON.stringify(expectedPrefs),'RECOVERY_PREFERENCES_LOSS');
+      check(JSON.stringify(await get(restarted,HISTORY,ALICE))===JSON.stringify(expectedHistory),'RECOVERY_HISTORY_LOSS');
+      check(JSON.stringify(await get(restarted,DATA,BOB))===JSON.stringify(expectedBob),'RECOVERY_ACCOUNT_LOSS');
+      check((await get(restarted,HISTORY,BOB)).length===0,'RECOVERY_HISTORY_ISOLATION_FAILED');
+    } finally {await restarted.stop();}
+  });
+}
+
 export async function main(args = process.argv.slice(2)) {
   // Never accept a target, live credential, app URL or user storage path.
   if (args.length) {
@@ -334,6 +418,7 @@ export async function main(args = process.argv.slice(2)) {
     stub = await createIdentityStub();
     fixture = await startFixture(root,dll,stub);
     await verifyFixture(fixture,stub,runGroup);
+    await verifyDurability(fixture,root,dll,stub,runGroup);
   } catch (error) { failure = error instanceof CheckFailure ? error.message : 'FIXTURE_SETUP_OR_EXECUTION_FAILED'; }
   finally {
     try { if (fixture) await fixture.stop(); } catch { failure = 'FIXTURE_PROCESS_CLEANUP_FAILED'; }

@@ -89,8 +89,15 @@ async function readPrivate(path) {
     const s = await fd.stat();
     if (!s.isFile() || s.nlink !== 1 || s.uid !== process.getuid() || (s.mode & 0o077) || s.size > MAX_BYTES)
       throw new Error('Invalid private storage entry');
-    const bytes = await fd.readFile();
-    if (bytes.length > MAX_BYTES) throw new Error('Account storage size limit exceeded');
+    const bytes = Buffer.alloc(s.size);
+    let offset = 0;
+    while (offset < bytes.length) {
+      const {bytesRead} = await fd.read(bytes,offset,bytes.length-offset,offset);
+      if (!bytesRead) throw new Error('Account storage changed during read');
+      offset += bytesRead;
+    }
+    if ((await fd.read(Buffer.alloc(1),0,1,offset)).bytesRead)
+      throw new Error('Account storage changed during read');
     return new TextDecoder('utf-8',{fatal:true}).decode(bytes);
   } finally { await fd.close(); }
 }
