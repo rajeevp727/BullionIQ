@@ -39,12 +39,15 @@ F80 PR CI 51755092842 passed 449 regression tests (143 API, 87 worker, 168 web, 
 | F87 — Non-destructive migration | [#111](https://github.com/rajeevp727/BullionIQ/pull/111) | `a4d7c7ff25d1f8aa6d708a56eb2ad6f3f7ed1149` | 51793863628 / 580 |
 | F88 — Retire runtime dependencies | [#112](https://github.com/rajeevp727/BullionIQ/pull/112) | `62a4981981c7d2f7d939c41bb2404fb5cea32c9e` | 51795094693 / 587 |
 | F89 — Durability and recovery | [#113](https://github.com/rajeevp727/BullionIQ/pull/113) | `2849ae3129d787f80f11a38653a10ceaa3526101` | 51795779113 / 597 |
+| F90 — Final repository certification | [#114](https://github.com/rajeevp727/BullionIQ/pull/114) | `82451a145a400e98874e002e02e8738c457c824e` | 51796372082 / 605 |
 
 All listed PRs passed their applicable workflows before merge, with zero failures/skips.
 F90 adds the explicit runtime dependency/layout gate, actual restored NuGet graph evidence,
-private path ignore safeguards, and refuses residual retired provider configuration. Final target
-is at least 605 passing regressions and all 15 dynamic groups. Verify final PR and main push
-CI independently; the resulting merge record and same-run artifact are authoritative. Real data,
+private path ignore safeguards, and refuses residual retired provider configuration. The final PR and
+[main push CI 51796566931](https://github.com/rajeevp727/BullionIQ/actions/runs/51796566931) independently confirmed
+605/605 passing regressions, 15/15 targeted dynamic groups, zero targeted static findings, both
+JSON-only policy checks and both dependency/build gates. Main daily validation 51796566899 passed.
+F86–F90 repository implementation is complete, not production-certified. Real data,
 auth provider, durable hosting and cost remain external. No deployment.
 
 ## Same-run repository gate
