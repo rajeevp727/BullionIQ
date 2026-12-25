@@ -1,0 +1,23 @@
+[Unit]
+Description=BullionIQ private data API
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=bullioniq
+Group=bullioniq
+WorkingDirectory=/opt/bullioniq/current/api
+EnvironmentFile=/etc/bullioniq/api.env
+ExecStart=/usr/bin/dotnet /opt/bullioniq/current/api/BullionIQ.Api.dll
+Restart=on-failure
+RestartSec=10
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/bullioniq/private
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,25 @@
+[Unit]
+Description=BullionIQ private collection and simulated alerts
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=bullioniq
+Group=bullioniq
+WorkingDirectory=/opt/bullioniq/current/worker
+Environment=BULLION_ALERTS_ENABLED=true
+Environment=BULLION_ALERT_SIMULATE=true
+Environment=BULLION_ALERT_EMAIL_ENABLED=false
+Environment=BULLION_ALERT_PREFERENCES_DIR=/var/lib/bullioniq/private/alert-preferences
+Environment=BULLION_ALERT_HISTORY_DIR=/var/lib/bullioniq/private/alert-history
+Environment=BULLION_DATA_FILE=/var/lib/bullioniq/market-work/observations.json
+Environment=BULLION_REPORT_FILE=/var/lib/bullioniq/market-work/report.json
+ExecStart=/usr/bin/node /opt/bullioniq/current/worker/src/index.js
+TimeoutStartSec=600
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/bullioniq/private/alert-history /var/lib/bullioniq/market-work

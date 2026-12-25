@@ -1,0 +1,10 @@
+[Unit]
+Description=BullionIQ 08:00 IST private collection target
+
+[Timer]
+OnCalendar=*-*-* 02:30:00 UTC
+Persistent=true
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target

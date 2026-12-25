@@ -1,0 +1,32 @@
+# TEMPLATE: replace the three .invalid names and configure authorized certificates
+# before validation; never install/start it automatically. The API certificate
+# must be trusted by Caddy and valid for the API hostname.
+web.bullioniq.invalid {
+    root * /opt/bullioniq/current/web
+    header {
+        -Server
+        X-Content-Type-Options nosniff
+        X-Frame-Options DENY
+        Referrer-Policy no-referrer
+        Permissions-Policy "camera=(), microphone=(), geolocation=()"
+        Strict-Transport-Security "max-age=31536000"
+        Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://api.bullioniq.invalid https://identity.bullioniq.invalid; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'"
+    }
+    @assets path /assets/* /data/* /favicon.ico /manifest.webmanifest
+    handle @assets {
+        file_server
+    }
+    handle {
+        try_files {path} /index.html
+        file_server
+    }
+}
+api.bullioniq.invalid {
+    header -Server
+    reverse_proxy https://127.0.0.1:9443 {
+        transport http {
+            tls_server_name api.bullioniq.invalid
+        }
+        header_down -Server
+    }
+}

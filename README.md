@@ -86,3 +86,7 @@ The operator-only encrypted disaster-recovery commands and dry-run restore proce
 ## Repository validation and production readiness
 
 The [F81 final readiness matrix](docs/FINAL-READINESS.md) distinguishes implementation delivery from production acceptance. Core CI publishes same-run regression, build, dependency audit and targeted static/isolated dynamic security evidence as `bullioniq-repository-validation`. Production deployment, real integration, actual ₹0 cost and owner acceptance cannot be certified by synthetic CI.
+
+## Deployment preparation (F82)
+
+See the [₹0 hosting preparation and profile runbook](docs/PRODUCTION-DEPLOYMENT-PREPARATION.md). JSON requires a durable private volume, and Cosmos on a free cloud host is a limited staging profile until feature parity. Generate a non-secret local plan with `node scripts/deployment-plan.mjs --template`. Passing the local plan gate is not live deployment or actual cost evidence.
