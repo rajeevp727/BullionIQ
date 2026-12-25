@@ -30,14 +30,14 @@ public sealed class UserDataHttpTests
         }
     }
 
-    private sealed class Factory(string directory) : WebApplicationFactory<Program>
+    private sealed class Factory(string directory, string provider) : WebApplicationFactory<Program>
     {
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
             builder.UseEnvironment("Development");
             builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["Storage:Provider"] = "Json",
+                ["Storage:Provider"] = provider,
                 ["Storage:JsonDirectory"] = directory,
                 ["TriSend:BaseUrl"] = "https://identity.example.test",
                 ["Cors:AllowedOrigins:0"] = "https://app.example.test"
@@ -87,12 +87,12 @@ public sealed class UserDataHttpTests
         }
     }
 
-    private static async Task Run(Func<HttpClient, string, Task> test)
+    private static async Task Run(Func<HttpClient, string, Task> test, string provider = "Json")
     {
         var directory = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
         var settings = new Dictionary<string, string>
         {
-            ["Storage__Provider"] = "Json", ["Storage__JsonDirectory"] = directory,
+            ["Storage__Provider"] = provider, ["Storage__JsonDirectory"] = directory,
             ["TriSend__BaseUrl"] = "https://identity.example.test",
             ["Cors__AllowedOrigins__0"] = "https://app.example.test"
         };
@@ -100,7 +100,15 @@ public sealed class UserDataHttpTests
         try
         {
             foreach (var pair in settings) Environment.SetEnvironmentVariable(pair.Key, pair.Value);
-            using var factory = new Factory(directory);
+            if (provider == "UnifiedJson")
+            {
+                if (!OperatingSystem.IsLinux()) throw new PlatformNotSupportedException();
+                Directory.CreateDirectory(directory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+                var marker = Path.Combine(directory, UnifiedAccountStore.Marker);
+                await File.WriteAllTextAsync(marker, UnifiedAccountStore.Format);
+                File.SetUnixFileMode(marker, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+            }
+            using var factory = new Factory(directory, provider);
             using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), AllowAutoRedirect = false });
             await test(client, directory);
         }
@@ -207,8 +215,10 @@ public sealed class UserDataHttpTests
         await Expect(await client.PutAsync(Data, badJson), HttpStatusCode.BadRequest);
     });
 
-    [Fact]
-    public Task Two_accounts_cannot_spoof_identity_and_purchase_lifecycle_is_revision_safe() => Run(async (client, _) =>
+    [Theory]
+    [InlineData("Json")]
+    [InlineData("UnifiedJson")]
+    public Task Two_accounts_cannot_spoof_identity_and_purchase_lifecycle_is_revision_safe(string provider) => Run(async (client, _) =>
     {
         client.DefaultRequestHeaders.Authorization = new("Bearer", "alice");
         client.DefaultRequestHeaders.Add("X-User-Id", "bob");
@@ -235,7 +245,7 @@ public sealed class UserDataHttpTests
         var again = await Read(client);
         Assert.Equal("Updated", again["profile"]!["name"]!.GetValue<string>());
         Assert.Empty(again["purchases"]!.AsArray());
-    });
+    }, provider);
 
     [Fact]
     public Task Unix_storage_permission_failure_returns_no_store_503_and_preserves_both_accounts() => Run(async (client, directory) =>
@@ -260,8 +270,10 @@ public sealed class UserDataHttpTests
         Assert.Equal(Revision(bob), Revision(await Read(client)));
     });
 
-    [Fact]
-    public Task Invalid_payloads_never_change_saved_revision() => Run(async (client, _) =>
+    [Theory]
+    [InlineData("Json")]
+    [InlineData("UnifiedJson")]
+    public Task Invalid_payloads_never_change_saved_revision(string provider) => Run(async (client, _) =>
     {
         client.DefaultRequestHeaders.Authorization = new("Bearer", "alice");
         var saved = await Put(client, Payload("new"));
@@ -277,10 +289,12 @@ public sealed class UserDataHttpTests
         invalid["purchases"]![1]!["id"] = "p0";
         await Expect(await client.PutAsJsonAsync(Data, invalid), HttpStatusCode.BadRequest);
         Assert.Equal(rev, Revision(await Read(client)));
-    });
+    }, provider);
 
-    [Fact]
-    public Task Backup_preview_restore_and_rollback_are_scoped_to_authenticated_account() => Run(async (client, _) =>
+    [Theory]
+    [InlineData("Json")]
+    [InlineData("UnifiedJson")]
+    public Task Backup_preview_restore_and_rollback_are_scoped_to_authenticated_account(string provider) => Run(async (client, _) =>
     {
         client.DefaultRequestHeaders.Authorization = new("Bearer", "alice");
         await Expect(await client.GetAsync(Backup), HttpStatusCode.NotFound);
@@ -300,5 +314,27 @@ public sealed class UserDataHttpTests
         Assert.NotEqual(Revision(second), Revision(restored));
         Assert.Equal(Revision(second), Revision(await Read(client, Backup)));
         Assert.Equal(Revision(restored), Revision(await Read(client)));
-    });
+    }, provider);
+
+    [Fact]
+    public Task Unified_routes_keep_private_sections_in_one_file_and_return_only_public_contract() => Run(async (client, directory) =>
+    {
+        client.DefaultRequestHeaders.Authorization = new("Bearer", "alice");
+        var first = await Put(client, Payload("new"));
+        var prefs = await Read(client, "/api/me/alerts/preferences");
+        prefs["preferences"]!["gold"]!["enabled"] = true;
+        var saved = await Put(client, new JsonObject { ["revision"] = "new", ["preferences"] = prefs["preferences"]!.DeepClone() }, "/api/me/alerts/preferences");
+        Assert.Null(saved["verifiedDeliveryEmail"]);
+        var updated = await Put(client, Payload(Revision(first), "Updated", 0));
+        Assert.Null(updated["preferences"]);
+        Assert.Null(updated["claims"]);
+        var file = Assert.Single(Directory.GetFiles(directory, "*.json"));
+        var envelope = JsonNode.Parse(await File.ReadAllTextAsync(file))!.AsObject();
+        Assert.Equal(Revision(updated), Revision(envelope["ledger"]!.AsObject()));
+        Assert.Equal(Revision(saved), Revision(envelope["preferences"]!.AsObject()));
+        Assert.Equal("alice", envelope["accountId"]!.GetValue<string>());
+        Assert.Empty(Directory.GetFiles(directory, "*.backup"));
+        Assert.Empty(Directory.GetFiles(directory, "*.lock"));
+        Assert.Empty((await client.GetFromJsonAsync<JsonArray>("/api/me/alerts/history"))!);
+    }, "UnifiedJson");
 }

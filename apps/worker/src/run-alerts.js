@@ -2,6 +2,7 @@ import { readFile, readdir, lstat, mkdir } from 'node:fs/promises';
 import { isAbsolute, join, resolve, dirname } from 'node:path';
 import { createHash } from 'node:crypto';
 import { AlertHistory } from './alert-history.js';
+import { UnifiedAccountStore, UnifiedAlertHistory } from './unified-account-store.js';
 import { DeliveryClaims } from './delivery-claims.js';
 import { CosmosAlertGateway, CosmosAlertHistory } from './cosmos-alert-store.js';
 import { createTriSendEmailSender, isDeliveryMailbox } from './trisend-email.js';
@@ -77,6 +78,29 @@ async function requireDeliveryReviewComplete(root) {
 export async function runConfiguredAlerts(report, today, env = process.env, fetchImpl = globalThis.fetch) {
   if (env.BULLION_ALERTS_ENABLED !== 'true') return null;
   const provider = env.BULLION_ALERT_STORAGE_PROVIDER ?? 'Json';
+  if (provider === 'UnifiedJson') {
+    if (env.GITHUB_ACTIONS === 'true' ||
+        [env.BULLION_ALERT_ACCOUNTS_FILE, env.BULLION_ALERT_HISTORY_DIR, env.BULLION_ALERT_PREFERENCES_DIR, env.BULLION_ALERT_CLAIMS_DIR].some(Boolean))
+      throw new Error('Unified alerts require a private worker with one unified storage root');
+    const simulate = env.BULLION_ALERT_SIMULATE === 'true';
+    const live = env.BULLION_ALERT_EMAIL_ENABLED === 'true';
+    if (live && (simulate || env.BULLION_ALERT_SIMULATE !== 'false'))
+      throw new Error('Email delivery requires explicit non-simulation');
+    const store = new UnifiedAccountStore(env.BULLION_ALERT_UNIFIED_DIR);
+    const ids = await store.preferenceIds();
+    if (live) {
+      await requireDeliveryReviewComplete(store.root);
+      for (const id of ids) if ((await store.read(id)).recoveryHold)
+        throw new Error('Account requires recovery reconciliation');
+    }
+    const sender = live ? createTriSendEmailSender({origin:env.BULLION_TRISEND_MESSAGING_ORIGIN,
+      apiKey:env.BULLION_TRISEND_MESSAGING_API_KEY,fetchImpl}) : null;
+    const delivery = sender ? {send:async message=>{
+      await requireDeliveryReviewComplete(store.root);
+      await sender(message);
+    }} : null;
+    return runAlerts({report,accounts:ids.map(id=>({id})),history:new UnifiedAlertHistory(store),today,simulate,delivery});
+  }
   if (provider === 'Cosmos') {
     if (env.GITHUB_ACTIONS === 'true' ||
         [env.BULLION_ALERT_ACCOUNTS_FILE, env.BULLION_ALERT_HISTORY_DIR, env.BULLION_ALERT_PREFERENCES_DIR, env.BULLION_ALERT_CLAIMS_DIR].some(Boolean))
