@@ -115,3 +115,15 @@ test('worker rereads consent after claim and never overwrites another account se
   assert.equal(calls,1);assert.equal(result.accepted,1);
   assert.equal((await f.store.read('alice')).preferences.revision,'p2');
 });
+
+test('legacy history numeric tokens survive transitions and newly generated events',async t=>{
+  const f=await setup(t),doc=f.account('alice');
+  doc.events=[{id:'dip:gold:2026-12-05',type:'price-dip',metal:'gold',observationDate:today,createdDate:today,
+    priceInrPerGram:1234,dipPct:5,deliveryStatus:'pending'}];
+  const raw=JSON.stringify(doc).replace('"priceInrPerGram":1234','"priceInrPerGram":1234.1234567890123456789012345');
+  await writeFile(join(f.root,filename('alice')),raw,{mode:0o600});
+  await runConfiguredAlerts(report,today,f.env);
+  const saved=await readFile(join(f.root,filename('alice')),'utf8');
+  assert.match(saved,/"priceInrPerGram":1234\.1234567890123456789012345/);
+  assert.ok(JSON.parse(saved).events.every(e=>e.deliveryStatus==='simulated'));
+});
