@@ -94,7 +94,7 @@ See the [₹0 hosting preparation](docs/PRODUCTION-DEPLOYMENT-PREPARATION.md). B
 ## Account storage and data preservation
 
 UnifiedJson is the only application storage provider. See the [unified format](docs/UNIFIED-JSON.md),
-[offline source migration](docs/UNIFIED-MIGRATION.md), and [encrypted backup and recovery](docs/UNIFIED-BACKUP.md).
+[clean no-data initialization](docs/CLEAN-INITIALIZATION.md), [offline source migration](docs/UNIFIED-MIGRATION.md), and [encrypted backup and recovery](docs/UNIFIED-BACKUP.md).
 Historical storage capture and conversion utilities are isolated from the runtime solely to preserve
 pre-existing data. They must never be invoked as part of deployment or normal operation.
 Before switching any private host, stop writers, capture existing data without deletion, independently

@@ -53,6 +53,7 @@ jobs:
           node --check scripts/restore-market-data.mjs
           node --check scripts/unified-backup.mjs
           node --check scripts/unified-migration.mjs
+          node --check scripts/unified-initialize.mjs
       - name: Record successful web evidence
         id: certify_web
         run: node scripts/repository-certification.mjs web

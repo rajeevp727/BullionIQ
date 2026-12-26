@@ -11,7 +11,7 @@ TriSend__BaseUrl=https://identity.example.test
 Cors__AllowedOrigins__0=https://app.example.test
 ```
 
-Replace example origins with actual exact HTTPS origins. Use Linux, a durable local filesystem and a single private API/worker service identity; root 0700, files 0600, outside repository/application/web roots. Marker must be created only in a verified isolated migrated root or intentionally empty synthetic root. Never mark a legacy or partial root. No automatic fallback to old data. See [format and commit protocol](UNIFIED-JSON.md).
+Replace example origins with actual exact HTTPS origins. Use Linux, a durable local filesystem and a single private API/worker service identity; root 0700, files 0600, outside repository/application/web roots. Marker must be published only by verified isolated migration or the guarded [clean initialization procedure](CLEAN-INITIALIZATION.md) when the owner confirms no existing account records. Never mark a legacy or partial root. No automatic fallback to old data. See [format and commit protocol](UNIFIED-JSON.md).
 
 Frontend public build configuration:
 ```sh
