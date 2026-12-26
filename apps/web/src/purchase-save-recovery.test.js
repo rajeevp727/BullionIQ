@@ -17,3 +17,11 @@ test('purchase submission and deletion share synchronous lock and release it on 
  }
  assert.match(tracker,/disabled=\{saving\}/);
 });
+
+test('editing and deletion keep the original reviewed invoice baseline even after background refresh',()=>{
+ assert.match(tracker,/editBaseline.current=structuredClone\(record\)/);
+ assert.match(tracker,/deleteBaseline.current=structuredClone\(p\)/);
+ assert.match(tracker,/purchases:editingId\?\[editBaseline.current\]:\[\]/);
+ assert.match(tracker,/purchases:\[deleteBaseline.current\]/);
+ assert.match(app,/settingsBaseline.current=await onSave\(validateSettings\(profile, targets\),settingsBaseline.current\)/);
+});
