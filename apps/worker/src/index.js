@@ -4,7 +4,6 @@ import { fetchHistory } from './provider.js';
 import { buildReport } from './analysis.js';
 import { upsertObservations, saveReport } from './store.js';
 import { withRetry } from './retry.js';
-import { runConfiguredAlerts } from './run-alerts.js';
 import { configuredCollectionPlan, completeCollection } from './collection-schedule.js';
 
 // Fixed event names/stages and server-generated run ID; never serialize exception
@@ -32,15 +31,7 @@ try {
   report.collection = completeCollection(plan);
   stage = 'report_storage';
   await saveReport(report);
-  // GitHub public collection never processes private alert preferences.
-  stage = 'alert_processing';
-  const alerts = plan.mode === 'local' ? await runConfiguredAlerts(report, today) : null;
-  if (alerts) {
-    event('alerts_processed', { accounts: alerts.accounts, created: alerts.created, simulated: alerts.simulated,
-      accepted: alerts.accepted ?? 0, uncertain: alerts.uncertain ?? 0 });
-    if (alerts.uncertain > 0)
-      event('alert_delivery_uncertain', { count: alerts.uncertain }, 'warn');
-  }
+  // Public collection only. Private alerts are evaluated in each browser.
   const summary = {
     collectedAt: new Date().toISOString(), collection: report.collection, startDate, endDate: today,
     importedOrUpdated: incoming.length, storedObservations: observations.length,

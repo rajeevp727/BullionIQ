@@ -1,5 +1,7 @@
 # Unified JSON deployment and acceptance (inactive)
 
+**F92 supersession:** Historical retired backend reference only. The active static React application requires no .NET API or server-side private storage. See [React-only hosting and acceptance](REACT-ONLY.md). Do not deploy the profiles below for F92.
+
 No deployment, real migration or paid provisioning performed. The only runtime provider is UnifiedJson. The legacy split JSON source layout and F75 encrypted capture runbook are preserved [here](LEGACY-SPLIT-JSON-BACKUP.md) for migration. Keep the original data and archives untouched; follow [UNIFIED-MIGRATION](UNIFIED-MIGRATION.md), verify exact readback and complete the independent [encrypted unified recovery drill](UNIFIED-BACKUP.md) before changing any live paths.
 
 ## Configuration

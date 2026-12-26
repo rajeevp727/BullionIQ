@@ -1,5 +1,7 @@
 # BullionIQ production deployment preparation (inactive, ₹0 target)
 
+**F92 supersession:** Historical retired backend reference only. The active static React application requires no .NET API or server-side private storage. See [React-only hosting and acceptance](REACT-ONLY.md). Do not deploy the profiles below for F92.
+
 F88 supersedes the old Cosmos-staging profile. Both manual templates now use UnifiedJson and require a verified durable private Linux volume, never an ephemeral disk. No host, database, disk, DNS or real email has been provisioned or enabled.
 
 | Field | Existing host | Cloud staging |

@@ -1,5 +1,7 @@
 # Clean UnifiedJson initialization (no legacy account data)
 
+**F92 supersession:** Historical retired backend reference only. The active static React application requires no .NET API or server-side private storage. See [React-only hosting and acceptance](REACT-ONLY.md). Do not deploy the profiles below for F92.
+
 Use this path **only when the owner has confirmed there are no existing BullionIQ account records to preserve**. The owner reported no existing account data on 26 December 2026; this is an operator statement, not an independent scan of the former provider. If any legacy records or archived account data are discovered, stop and use [non-destructive migration](UNIFIED-MIGRATION.md) instead. Do not delete the old cloud account or any archives.
 
 The command is offline, does not connect to Cosmos or TriSend, creates no cloud resource, and does not start or deploy the app. It requires Linux, Node 22+ with raw JSON support, a pre-existing owner-only (0700), service-owned parent directory on a verified persistent local filesystem outside Git/application/public roots, and a **new nonexistent child path**. Do not initialize a pre-existing mount directory, even if it appears empty. Instead initialize a new child on the mounted volume, or initialize the host source directory before binding it into a container. Both future writers must use the same service UID. Do not acquire storage or incur cost merely to run these checks.
