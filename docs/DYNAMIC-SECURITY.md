@@ -1,6 +1,6 @@
 # Targeted dynamic application security testing (F80–F90)
 
-**F88 update:** UnifiedJson is the sole runtime provider. Any Cosmos or split-JSON runtime/configuration below is historical; follow [current deployment](JSON-DEPLOYMENT.md) and [offline migration](UNIFIED-MIGRATION.md). Existing source data stays untouched. F89 adds three process/durability/recovery groups; all 15 groups are mandatory. Real deployment, migration, durable-host recovery and billing remain unverified.
+**F88 update:** UnifiedJson is the sole runtime provider. Any Cosmos or split-JSON runtime/configuration below is historical; follow [current deployment](JSON-DEPLOYMENT.md) and [offline migration](UNIFIED-MIGRATION.md). Existing source data stays untouched. F89 adds three process/durability/recovery groups; F91 uses the same guarded initializer for the empty fixture and verifies pristine account reads and first persisted envelopes; all 16 groups are mandatory. Real deployment, migration, durable-host recovery and billing remain unverified.
 
 **Scope:** a real Kestrel process using loopback HTTP and HTTPS, an ephemeral self-signed certificate, isolated synthetic JSON data and a local mock of the TriSend identity responses. This is not a scan of a live deployment, real TriSend, Cosmos, real email delivery or the end-user browser. No paid scanner, provider API, operator credentials, live data, external targets or service provisioning.
 

@@ -2,12 +2,13 @@ import { spawn, execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { createServer, request as httpRequest } from 'node:http';
 import { request as httpsRequest } from 'node:https';
-import { access, mkdir, mkdtemp, readFile, writeFile, rm, link, unlink } from 'node:fs/promises';
+import { access, lstat, readdir, mkdtemp, readFile, writeFile, rm, link, unlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { MARKER, FORMAT, filename, UnifiedAccountStore } from '../apps/worker/src/unified-account-store.js';
+import { MARKER, filename, UnifiedAccountStore } from '../apps/worker/src/unified-account-store.js';
 import { createUnifiedBackup, restoreUnifiedBackup } from './unified-backup.mjs';
+import { initializeEmptyRoot } from './unified-initialize.mjs';
 
 const HOST = '127.0.0.1';
 const ALLOWED = 'https://app.example.test';
@@ -120,8 +121,8 @@ function isolatedEnv(root) {
 async function startFixture(root, dll, stub, existingStorage = null) {
   const runtime = await mkdtemp(join(root,'runtime-')), storage = existingStorage ?? join(root,'private');
   if (!existingStorage) {
-    await mkdir(storage, { mode: 0o700 });
-    await writeFile(join(storage,MARKER),FORMAT,{mode:0o600});
+    const initialized=await initializeEmptyRoot(storage,{apply:true,offline:true,confirmedNoData:true});
+    check(initialized.initialized&&initialized.accounts===0,'CLEAN_INITIALIZATION_FAILED');
   }
   const key = join(runtime, 'key.pem'), certificate = join(runtime, 'certificate.pem'), pfx = join(runtime, 'certificate.pfx');
   const password = randomBytes(24).toString('hex');
@@ -191,7 +192,8 @@ export const GROUPS = Object.freeze([
   'https_transport_and_redirect', 'wire_headers_and_correlation', 'cors_exact_origin', 'anonymous_private_routes',
   'invalid_identity_and_redirect', 'two_account_data_isolation', 'invalid_payload_and_revision', 'request_size_limit',
   'backup_account_isolation', 'alert_consent_and_history_isolation', 'dependency_readiness', 'sensitive_log_redaction',
-  'cross_runtime_concurrent_account_writes', 'private_file_integrity_and_restart', 'encrypted_backup_restore_restart'
+  'cross_runtime_concurrent_account_writes', 'private_file_integrity_and_restart', 'encrypted_backup_restore_restart',
+  'clean_initialization_without_phantom_accounts'
 ]);
 
 async function verifyFixture(fixture, stub, runGroup) {
@@ -243,15 +245,37 @@ async function verifyFixture(fixture, stub, runGroup) {
     }
     check(stub.state.redirectTrapCalls === 0, 'UPSTREAM_REDIRECT_FOLLOWED');
   });
+  await runGroup(GROUPS[15],async()=>{
+    const root=fixture.storage, initial=await readdir(root);
+    check(initial.length===1&&initial[0]===MARKER,'ROOT_NOT_PRISTINE_AT_STARTUP');
+    check(((await lstat(root)).mode&0o7777)===0o700&&((await lstat(join(root,MARKER))).mode&0o7777)===0o600,'UNSAFE_GENESIS_PERMISSIONS');
+    for(const token of [ALICE,BOB]) {
+      const account=await getData(token);
+      check(account.revision==='new'&&Array.isArray(account.purchases)&&account.purchases.length===0,'NEW_ACCOUNT_NOT_EMPTY');
+      const prefs=json(safeHeaders(expect(await call(PREFS,{token}),200)));
+      check(prefs.revision==='new'&&prefs.preferences.emailDelivery===false,'NEW_ACCOUNT_AUTO_DELIVERY');
+      check(json(safeHeaders(expect(await call(HISTORY,{token}),200))).length===0,'NEW_ACCOUNT_HISTORY_NOT_EMPTY');
+      safeHeaders(expect(await call(BACKUP,{token}),404));
+    }
+    const worker=new UnifiedAccountStore(root);
+    check((await worker.preferenceIds()).length===0,'PHANTOM_WORKER_ACCOUNT');
+    check(JSON.stringify(await readdir(root))===JSON.stringify([MARKER]),'READS_CREATED_PRIVATE_ACCOUNTS');
+  });
   await runGroup(GROUPS[5], async () => {
     check((await getData(ALICE)).revision === 'new', 'ALICE_INITIAL_NOT_EMPTY');
     first = json(safeHeaders(expect(await put(DATA + '?userId=f80-bob', ALICE, payload('new'), {'X-User-Id':'f80-bob'}), 200)));
     check(first.userId === 'f80-alice' && first.email === 'f80-alice@example.test', 'SPOOFED_IDENTITY_ACCEPTED');
+    const firstName=filename('f80-alice');
+    check(JSON.stringify((await readdir(fixture.storage)).sort())===JSON.stringify([MARKER,firstName].sort()),'FIRST_WRITE_INVENTORY_INVALID');
+    check(((await lstat(join(fixture.storage,firstName))).mode&0o7777)===0o600,'FIRST_WRITE_PERMISSIONS_INVALID');
+    const initialAccount=await new UnifiedAccountStore(fixture.storage).read('f80-alice');
+    check(initialAccount.ledger.revision===first.revision&&initialAccount.ledgerBackup===null&&initialAccount.preferences===null&&initialAccount.claims.length===0,'FIRST_WRITE_ENVELOPE_INVALID');
     const other = await getData(BOB);
     check(other.revision === 'new' && !JSON.stringify(other).includes(PRIVATE_MARKER), 'CROSS_ACCOUNT_DATA_EXPOSED');
     safeHeaders(expect(await put(DATA, BOB, payload(first.revision, 'cross-account-attempt')), 409));
     bob = json(safeHeaders(expect(await put(DATA, BOB, payload('new','f80-bob-private-marker')), 200)));
     check(bob.id === 'f80-bob' && (await getData(ALICE)).profile.name === PRIVATE_MARKER, 'ACCOUNT_WRITE_ISOLATION_FAILED');
+    check(JSON.stringify((await readdir(fixture.storage)).sort())===JSON.stringify([MARKER,firstName,filename('f80-bob')].sort()),'TWO_ACCOUNT_INVENTORY_INVALID');
     current = json(safeHeaders(expect(await put(DATA, ALICE, payload(first.revision,'f80-alice-updated')), 200)));
     check(current.revision !== first.revision, 'REVISION_NOT_CHANGED');
   });

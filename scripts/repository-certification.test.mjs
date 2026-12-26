@@ -8,12 +8,12 @@ import {parseNodeRegression,parseApiRegression,parseStaticReport,parseDynamicRep
 const ctx={commit:'a'.repeat(40),runId:'123456',attempt:'1',event:'push'};
 const tap=(n,pass=n,fail=0,skip=0,cancelled=0,todo=0)=>
   ['# tests '+n,'# suites 0','# pass '+pass,'# fail '+fail,'# cancelled '+cancelled,'# skipped '+skip,'# todo '+todo,'# duration_ms 12'].join('\n');
-const nodeLog=[tap(117),tap(168),tap(155)].join('\n');
+const nodeLog=[tap(117),tap(168),tap(164)].join('\n');
 const apiLog='Passed!  - Failed:     0, Passed:   165, Skipped:     0, Total:   165, Duration: 4 s - BullionIQ.Api.Tests.dll (net10.0)';
 const staticReport=()=>({version:1,status:'passed_targeted_static_checks',findingCount:0,findings:[],
   counts:{javascript:42,dotnetSource:11,androidJava:3,androidManifest:1,workflows:5,credentialFiles:160}});
 const dynamicReport=()=>({version:1,scope:'isolated_loopback_kestrel_https_unified_json_synthetic_identity',
-  status:'passed_targeted_dynamic_checks',passed:15,total:15,liveDeploymentVerified:false,
+  status:'passed_targeted_dynamic_checks',passed:16,total:16,liveDeploymentVerified:false,
   results:GROUPS.map(name=>({name,status:'passed'}))});
 const sourcePolicy=()=>({version:1,scope:'tracked_runtime_and_private_layout',status:'passed_json_only_source_policy',findings:0,sourceFiles:68,templateFiles:4});
 const apiGraph=()=>({version:1,scope:'restored_api_dependency_graph',status:'passed_json_only_api_graph',findings:0});
@@ -21,7 +21,7 @@ const make=()=>[webEvidence(ctx,nodeLog,staticReport(),sourcePolicy()),apiEviden
 
 test('Node TAP parser preserves three distinct real suite counts',()=>{
   const result=parseNodeRegression(nodeLog);
-  assert.equal(result.worker.tests,117); assert.equal(result.web.passed,168); assert.equal(result.operations.tests,155);
+  assert.equal(result.worker.tests,117); assert.equal(result.web.passed,168); assert.equal(result.operations.tests,164);
 });
 test('Node regressions fail closed for missing or extra suite summaries',()=>{
   assert.throws(()=>parseNodeRegression(tap(117)),/NODE_SUITE_COUNT_MISMATCH/);
@@ -31,7 +31,7 @@ test('Node regressions fail closed for missing or extra suite summaries',()=>{
 });
 test('reduced coverage, failed, skipped, cancelled or todo tests are rejected',()=>{
   for(const entry of [tap(116),tap(117,116,1),tap(117,116,0,1),tap(117,116,0,0,1),tap(117,116,0,0,0,1)])
-    assert.throws(()=>parseNodeRegression([entry,tap(168),tap(155)].join('\n')),/REGRESSION_INCOMPLETE_OR_FAILED/);
+    assert.throws(()=>parseNodeRegression([entry,tap(168),tap(164)].join('\n')),/REGRESSION_INCOMPLETE_OR_FAILED/);
 });
 test('API result authentic format and current framework must match exactly one summary',()=>{
   assert.equal(parseApiRegression(apiLog).passed,165);
@@ -57,8 +57,8 @@ test('dynamic report requires isolated scope and every distinct mandatory group'
 });
 test('combined same-run evidence passes repository only, never production',()=>{
   const [w,a]=make();const r=combineEvidence(ctx,w,a,'success','success');
-  assert.equal(r.status,'repository_checks_passed');assert.equal(r.regression.total,605);
-  assert.equal(r.dynamicSecurity.passed,15);assert.equal(r.staticSecurity.findings,0);
+  assert.equal(r.status,'repository_checks_passed');assert.equal(r.regression.total,614);
+  assert.equal(r.dynamicSecurity.passed,16);assert.equal(r.staticSecurity.findings,0);
   assert.equal(r.productionStatus,'blocked_external_acceptance');assert.equal(r.productionCertified,false);
   assert.equal(r.liveDeploymentVerified,false);assert.equal(r.actualCostVerified,false);
   assert.equal(r.externalGates.length,EXTERNAL_GATES.length);assert.ok(r.externalGates.every(g=>g.status==='unverified'));

@@ -4,7 +4,7 @@
 **Product:** Personal gold and silver buying intelligence for India  
 **Current stack (repository baseline):** React + Vite, JavaScript market-data worker, .NET 10 data API, TriSend authentication, unified private account JSON; legacy Cosmos/split JSON capture and migration tooling retained (runtime retired in F88).
 **Budget objective:** ₹0/month. This is a target, not a verified billing guarantee.  
-**Last updated:** 15 December 2026
+**Last updated:** 26 December 2026
 
 ## 1. Working agreement
 
@@ -492,3 +492,7 @@ Require checkout-stamped evidence of sole UnifiedJson runtime: scan tracked runt
 
 ### F90 closure — 25 Dec 2026
 PR #114 squash-merged at 82451a145a400e98874e002e02e8738c457c824e. PR CI [51796372082](https://github.com/rajeevp727/BullionIQ/actions/runs/51796372082) independently verified 165 API + 117 worker + 168 web + 155 operations = **605 passing regressions**, zero failures/skips; all 15 isolated HTTPS dynamic groups passed, targeted SAST zero findings, strict high/critical npm/NuGet audits and both builds passed. JSON-only gate passed for 68 tracked source files and four configuration templates; the actual restored API graph contained no retired storage SDK. Frontend 51796372034, dependency audit 51796371993 and daily validation 51796372029 passed. Main push [51796566931](https://github.com/rajeevp727/BullionIQ/actions/runs/51796566931) independently confirmed the identical 605-test, 15-group and JSON-only certification outcome; main daily validation 51796566899 passed. F86–F90 repository implementation **complete**; all five feature PRs merged. Existing cloud source data was not accessed, changed or deleted; actual migration and live durable-host/real TriSend/₹0 cost acceptance remain unverified. No deployment or paid provisioning. Offline legacy capture/conversion remains isolated for data preservation.
+
+
+### Feature 91 — Verified clean initialization (owner reports no legacy account data)
+Owner reports no existing BullionIQ account data on 26 Dec 2026; no independent legacy scan performed. Provide an operator-only guarded, dry-run-first empty root setup and offline verification command. Require new nonexistent canonical outside-repo root under existing private owner-only parent, stopped writers and explicit no-data confirmation. Publish exact format marker via create-only/durable readback; never touch an existing root, cloud source or production configuration. Nine operations tests cover dry run, explicit confirmation, owner-only marker/no phantom accounts and empty simulation, existing roots, unsafe paths/links, concurrency, integrity, empty backup/recovery and CLI guards. Isolated Kestrel now boots using that initializer and verifies fresh account reads/default alerts/history, first authenticated hashed file and two-account isolation; existing restart/recovery checks retained. Required floor 614 tests and 16 targeted HTTPS groups; verify CI before merge. See [clean initialization](CLEAN-INITIALIZATION.md). No deployment, production data, paid resource, actual provider access or durable-host certification.
