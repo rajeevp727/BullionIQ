@@ -1,5 +1,7 @@
 # Unified private account JSON (F86, inactive)
 
+**F92 supersession:** Historical retired backend reference only. The active static React application requires no .NET API or server-side private storage. See [React-only hosting and acceptance](REACT-ONLY.md). Do not deploy the profiles below for F92.
+
 F86 introduced `UnifiedJson` on Linux; F88 makes it the sole runtime provider. This is **not a live cutover**. Never point the API at an existing split JSON directory or enable real delivery during migration. Use F87 to produce a separately verified root from existing data; F89 supplies encrypted backup, process-restart and recovery checks. A temporary or ephemeral container filesystem is not a durable host.
 
 ## Format and writers

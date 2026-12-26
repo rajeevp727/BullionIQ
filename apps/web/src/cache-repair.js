@@ -4,8 +4,8 @@ const migration = base + ':legacy-migrated-to';
 const keyFor = id => base + ':account:' + encodeURIComponent(id);
 const validDate = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && value >= '0001-01-01' && Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0,10) === value;
 const object = value => value && typeof value === 'object' && !Array.isArray(value);
-export function validateRepairLedger(raw) {
-  if (typeof raw !== 'string' || raw.length > 1048576) throw new Error('Repair JSON exceeds the supported size.');
+export function validateRepairLedger(raw, maxLength=1048576) {
+  if (typeof raw !== 'string' || raw.length > maxLength) throw new Error('Repair JSON exceeds the supported size.');
   let v;
   try { v = JSON.parse(raw); } catch { throw new Error('Correct the JSON syntax first.'); }
   if (!object(v) || !object(v.profile) || !object(v.targets) || !Array.isArray(v.purchases)) throw new Error('Supply a complete ledger with profile, targets and purchases.');

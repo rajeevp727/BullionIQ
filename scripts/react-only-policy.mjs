@@ -1,0 +1,21 @@
+// Active static artifact boundary. Historical server regression is separate.
+import { readdir, readFile } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
+const root=new URL('../',import.meta.url);
+const read=p=>readFile(new URL(p,root),'utf8');
+const build=new URL('apps/web/dist/',root);
+const files=await readdir(new URL('assets/',build));
+const js=files.filter(file=>file.endsWith('.js'));
+if(!js.length)throw new Error('No application bundle.');
+const source=(await Promise.all(js.map(file=>readFile(new URL('assets/'+file,build),'utf8')))).join('\n');
+if(!source.includes('bullioniq-private-accounts-v1')||!source.includes('/auth/me')||!source.includes('data/report.json'))throw new Error('Missing browser persistence, TriSend identity or public market data.');
+if(/VITE_BULLIONIQ_DATA_API_URL|\/api\/me\/(?:data|alerts|backup)|runConfiguredAlerts/.test(source))throw new Error('Retired BullionIQ API reachable from production bundle.');
+const collector=await read('apps/worker/src/index.js');
+if(/runConfiguredAlerts|run-alerts\.js/.test(collector))throw new Error('Public worker can reach private alert processor.');
+const config=JSON.parse(await read('apps/web/dist/staticwebapp.config.json'));
+if(!config.globalHeaders?.['Content-Security-Policy']?.includes("connect-src 'self' https://auth.trisend.rajeevstech.in;")||config.routes?.some(route=>String(route.route).startsWith('/api')))throw new Error('Invalid static hosting policy.');
+const paths=execFileSync('git',['ls-files','-z'],{cwd:root,encoding:'utf8'}).split('\0');
+if(paths.some(p=>/(?:^|\/)bullioniq-private-(?:account|cache-recovery).*\.json$/i.test(p)))throw new Error('Tracked private account export.');
+const publicFiles=await readdir(new URL('apps/web/dist/',root),{recursive:true});
+if(publicFiles.some(p=>/bullioniq-private-(?:account|cache-recovery).*\.json$|\.dll$|\.csproj$/i.test(p)))throw new Error('Private account or .NET file in published static artifact.');
+console.log(JSON.stringify({status:'passed_react_only_bundle_policy',javascriptBundles:js.length,liveDeploymentVerified:false}));

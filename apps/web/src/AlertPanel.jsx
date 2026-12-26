@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { alertRequest } from './alert-client.js';
 
-export default function AlertPanel({ apiBase, token, onClose }) {
+export default function AlertPanel({ request, accountReady, onClose }) {
   const [record, setRecord] = useState(null);
   const [history, setHistory] = useState([]);
   const [error, setError] = useState('');
@@ -13,12 +12,12 @@ export default function AlertPanel({ apiBase, token, onClose }) {
     const abort = new AbortController();
     controller.current = abort;
     setRecord(null); setHistory([]); setError(''); setNotice(''); setBusy(true);
-    Promise.all(['preferences','history'].map(resource => alertRequest(apiBase, token, resource, undefined, fetch, abort.signal)))
+    Promise.all(['preferences','history'].map(resource => request(resource)))
       .then(([prefs, events]) => { if (!abort.signal.aborted) { setRecord(prefs); setHistory(events); } })
       .catch(e => { if (!abort.signal.aborted) setError(e.message); })
       .finally(() => { if (!abort.signal.aborted) setBusy(false); });
     return () => abort.abort();
-  }, [apiBase, token, reload]);
+  }, [accountReady, reload]);
   function change(metal, key, value) {
     setRecord(old => ({...old, preferences: {...old.preferences, [metal]: {...old.preferences[metal], [key]: value}}}));
   }
@@ -28,7 +27,7 @@ export default function AlertPanel({ apiBase, token, onClose }) {
     if (!record || busy || !abort || abort.signal.aborted) return;
     setBusy(true); setError(''); setNotice('');
     try {
-      const saved = await alertRequest(apiBase, token, 'preferences', record, fetch, abort.signal);
+      const saved = await request('preferences', record);
       if (!abort.signal.aborted) { setRecord(saved); setNotice('Alert preferences saved.'); }
     } catch (e) { if (!abort.signal.aborted) setError(e.message); }
     finally { if (!abort.signal.aborted) setBusy(false); }
@@ -36,7 +35,7 @@ export default function AlertPanel({ apiBase, token, onClose }) {
   return <div className="modal-backdrop"><section className="modal" role="dialog" aria-modal="true" aria-labelledby="alerts-title" tabIndex={-1}>
     <button type="button" className="text-button" onClick={onClose} aria-label="Close alerts">Close</button>
     <div className="eyebrow">PRIVATE ACCOUNT</div><h2 id="alerts-title">Price alerts</h2>
-    <p className="modal-copy">Choose independent gold and silver dip thresholds. Monthly reminders run on the fifth. Email delivery requires a verified TriSend address and service configuration. Provider acceptance does not confirm inbox delivery.</p>
+    <p className="modal-copy">Choose independent gold and silver dip thresholds. Monthly reminders appear on the fifth when BullionIQ is open. Alerts are evaluated and stored in this browser; background email delivery is not available.</p>
     {busy && <p role="status">Working…</p>}
     {error && <p role="alert">{error}</p>}{notice && <p role="status">{notice}</p>}
     <button type="button" className="text-button" disabled={busy} onClick={()=>setReload(x=>x+1)}>Reload saved preferences and history</button>
@@ -47,9 +46,9 @@ export default function AlertPanel({ apiBase, token, onClose }) {
       </div>)}
       <label><input type="checkbox" checked={record.preferences.monthlyReminder} onChange={e=>setRecord(old=>({...old,preferences:{...old.preferences,monthlyReminder:e.target.checked}}))}/> Monthly reminder</label>
       <label><input type="checkbox" checked={record.preferences.emailDelivery === true} disabled={!record.emailDeliveryAvailable && record.preferences.emailDelivery !== true} onChange={e=>setRecord(old=>({...old,preferences:{...old.preferences,emailDelivery:e.target.checked}}))}/> Send alerts to my verified TriSend email</label>
-      {!record.emailDeliveryAvailable && <p role="status">Verified email delivery is unavailable for this account.</p>}
+      {!record.emailDeliveryAvailable && <p role="status">Email delivery is unavailable in static mode.</p>}
       <button className="primary-button" type="submit">Save alerts</button></fieldset></form>}
     <h3>Notification history</h3>
-    {record && (history.length ? <ul>{history.map((event,i)=><li key={event.id || i}>{event.type === 'monthly-reminder' ? 'Monthly reminder' : event.metal + ' price dip'} — {event.createdDate} ({event.deliveryStatus === "provider-accepted" ? "Accepted by email provider" : event.deliveryStatus === "delivery-uncertain" ? "Delivery uncertain — no automatic retry" : event.deliveryStatus})</li>)}</ul> : <p>No notifications yet.</p>)}
+    {record && (history.length ? <ul>{history.map((event,i)=><li key={event.id || i}>{event.type === 'monthly-reminder' ? 'Monthly reminder' : event.metal + ' price dip'} — {event.createdDate} ({event.deliveryStatus === "provider-accepted" ? "Accepted by email provider" : event.deliveryStatus === "delivery-uncertain" ? "Delivery uncertain — no automatic retry" : event.deliveryStatus})</li>)}</ul> : <p>No notifications yet. Open BullionIQ to check for new alerts.</p>)}
   </section></div>;
 }

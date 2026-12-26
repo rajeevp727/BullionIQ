@@ -27,6 +27,12 @@ jobs:
           set -o pipefail
           npm test | tee "$RUNNER_TEMP/bullioniq-node-tests.log"
       - run: npm run build
+      - name: Verify static-only production bundle
+        run: node scripts/react-only-policy.mjs
+      - name: Real Chromium account JSON transaction and restart gate
+        env:
+          CHROME_BIN: google-chrome
+        run: node scripts/browser-account-security.mjs
       - name: Static source security gate
         run: |
           set -o pipefail
@@ -59,6 +65,7 @@ jobs:
         run: node scripts/repository-certification.mjs web
 
   data-api:
+    name: Retired API reference regression (not deployed)
     runs-on: ubuntu-latest
     outputs:
       evidence: ${{ steps.certify_api.outputs.evidence }}

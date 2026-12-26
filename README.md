@@ -5,7 +5,8 @@ Personal gold and silver buying intelligence for India.
 ## Current implementation
 
 - React + Vite dashboard in `apps/web`.
-- JavaScript worker in `apps/worker`.
+- JavaScript worker in `apps/worker` for public market data only; no deployed application backend.
+- One private IndexedDB JSON envelope per validated TriSend account, committed transactionally on every mutation.
 - IBJA benchmark rate history provider via India API.
 - Independent 24K/999 gold and 999 silver analysis.
 - Idempotent observation storage in `data/observations.json`.
@@ -19,13 +20,14 @@ Set these Vite variables in the frontend deployment:
 
 - `VITE_TRISEND_API_URL`: deployed TriSend API base URL, without a trailing slash.
 - `VITE_TRISEND_APP_ID`: `bullioniq`.
-- `VITE_BULLIONIQ_DATA_API_URL`: deployed BullionIQ .NET data API base URL.
 
 TriSend must allow the exact BullionIQ frontend origin in `Cors:AllowedOrigins`, register the exact OAuth callback URL in `Auth:AllowedRedirectUris`, configure Google/Microsoft provider credentials and callbacks, enable `bullioniq` in `Auth:EmailOtp:AllowedApps`, apply migration `004_email_otp.sql`, and have the email OTP pepper, Resend and PostgreSQL configuration deployed.
 
 The browser calls `POST /auth/email-otp/request`, `POST /auth/email-otp/verify`, `POST /auth/exchange`, `GET /auth/me`, `POST /auth/refresh` and `POST /auth/logout` directly. Google and Microsoft use TriSend's authorization-code + PKCE routes; BullionIQ exchanges the returned one-time auth code directly with TriSend. Access and refresh tokens are held in React memory only, never localStorage/sessionStorage. Reloading the page ends the local session and requires another sign-in. This is less secure than a BFF with HttpOnly cookies; use only over HTTPS and protect the frontend against XSS. The TriSend API must enforce exact CORS origins and rate limits.
 
-See [JSON-first deployment guide](docs/JSON-DEPLOYMENT.md) and [CTO decisions and deployment checklist](docs/CTO-DECISIONS.md) for OAuth registration, browser security headers, the zero-billing data policy, and production readiness requirements.\n\n## Market-data basis
+See [React-only static hosting](docs/REACT-ONLY.md) for setup, storage limitations and the verification boundary.
+
+## Market-data basis
 
 The collector uses the India API bullion history endpoint, whose published source is IBJA. Gold 999 is quoted per 10 grams and silver 999 per kilogram; the worker normalises both to INR per gram. These benchmark rates exclude GST and making charges.
 
@@ -56,7 +58,7 @@ The market report includes collection mode, UTC target, actual start, completion
 
 ## Data persistence and cost
 
-The market collector persists public observations in the repository JSON store and commits through GitHub Actions. Private user data uses the .NET 10 unified account JSON store, outside the repository and web assets.
+The market collector persists public observations in the repository JSON store and commits through GitHub Actions. Private user data is stored only within the browser profile, outside the repository and web assets.
 
 ## Signal policy
 
@@ -64,39 +66,16 @@ BUY is intentionally conservative. Each metal is scored independently using rece
 
 These are transparent heuristic signals, not guaranteed predictions or personalised financial advice. The benchmark excludes tax and dealer/making premiums; compare the jeweller's final invoice price before purchase.
 
-## User data persistence
+## Private account data
 
-The authenticated data API is in `apps/api` (.NET 10). It validates each bearer token by calling TriSend `GET /auth/me`, derives the account ID from the validated response, and reads/writes one private unified JSON envelope per account. See [storage format](docs/UNIFIED-JSON.md) and [offline migration](docs/UNIFIED-MIGRATION.md).
+Each successful authenticated create, edit, delete, settings change, alert preference change or local alert evaluation updates one serialized JSON envelope in an IndexedDB transaction. Revisions prevent concurrent stale edits; previous ledger and alert history are included. JSON export and same-account restore are available in Backups. Keep exported files private: they contain unencrypted financial and personal data. Browser storage is device/origin-specific, and clearing site data or losing the device can destroy it. TriSend authenticates account selection, not an encrypted server database.
 
-Live sync requires an authorized deployed API, an initialized verified durable Linux private volume, reachable TriSend, and the configured public `VITE_BULLIONIQ_DATA_API_URL`. No Cosmos SDK or runtime connection is required. No deployment is implied.
+## Static hosting — not deployed
 
-## Private JSON backup and recovery
+Build from the repository root with `npm ci && npm run build`. Publish only `apps/web/dist` to Azure Static Web Apps (Free plan), with no API directory and no BullionIQ API host. Configure the exact frontend origin and callback with the existing TriSend service. The included CSP permits the existing expected TriSend origin; verify it against actual configuration before deployment. See [React-only guide](docs/REACT-ONLY.md).
 
-The operator-only encrypted disaster-recovery commands and dry-run restore procedure are documented in the [unified JSON backup and recovery guide](docs/UNIFIED-BACKUP.md). Back up the full private JSON root offline, retain keys and encrypted archives separately, and restore only into a new directory. Restored roots block real alert email until claim and consent reconciliation. Production recovery and cost acceptance remain separate.
+The daily GitHub Actions public data collector remains separate from the interactive web app. No private alerts are sent when the application is closed; local alerts appear when the user opens it.
 
-## Not yet enabled
+## Historical references
 
-- Official IBJA commercial API credentials.
-- Live retail/jeweller quote feeds (manual invoice entry, GST and making-charge calculations are implemented).
-- Live email notifications (guarded integration requires explicit verified TriSend identity, consent, private worker credentials and deployment acceptance; disabled by default).
-- Production deployment and live end-to-end cloud sync verification.
-- Configured Android website and real-device service acceptance; see [Android APK build and test guide](apps/android/README.md).
-
-
-## Repository validation and production readiness
-
-The [Final readiness matrix](docs/FINAL-READINESS.md) distinguishes implementation delivery from production acceptance. Core CI publishes same-run regression, build, dependency audit and targeted static/isolated dynamic security evidence as `bullioniq-repository-validation`. Production deployment, real integration, actual ₹0 cost and owner acceptance cannot be certified by synthetic CI.
-
-## Deployment preparation (F82)
-
-See the [₹0 hosting preparation](docs/PRODUCTION-DEPLOYMENT-PREPARATION.md). Both inactive profiles require a verified durable private Linux volume; ephemeral cloud disks are not supported.
-
-## Account storage and data preservation
-
-UnifiedJson is the only application storage provider. See the [unified format](docs/UNIFIED-JSON.md),
-[clean no-data initialization](docs/CLEAN-INITIALIZATION.md), [offline source migration](docs/UNIFIED-MIGRATION.md), and [encrypted backup and recovery](docs/UNIFIED-BACKUP.md).
-Historical storage capture and conversion utilities are isolated from the runtime solely to preserve
-pre-existing data. They must never be invoked as part of deployment or normal operation.
-Before switching any private host, stop writers, capture existing data without deletion, independently
-verify migration and an off-volume recovery drill, and reconcile alert claims and consent. No real
-migration, production deployment or billing verification is implied by passing repository CI.
+The retired .NET API source, previous backend deployment templates, old server-only test harness and encrypted server root recovery utilities remain solely as historical regression and nondestructive recovery references. Do not host them for F92. Previous server certification is not certification of browser storage or live production. See [F92 acceptance boundary](docs/REACT-ONLY.md) and the [feature tracker](docs/MVP-FEATURE-TRACKER.md). No paid resources or deployment are implied.

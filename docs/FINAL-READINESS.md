@@ -1,5 +1,7 @@
 # BullionIQ — final repository-validation and production acceptance boundary (F90)
 
+**F92 supersession:** Historical retired backend reference only. The active static React application requires no .NET API or server-side private storage. See [React-only hosting and acceptance](REACT-ONLY.md). Do not deploy the profiles below for F92.
+
 **Current F90 architecture:** UnifiedJson on a private durable Linux volume is the only runtime provider. Cosmos and split JSON are retired runtime profiles; F75/F85 source capture and F87 offline migration remain available for real-data preservation. All external production gates remain unverified; see [current deployment](JSON-DEPLOYMENT.md). Historical tables below describe the original gate at F81.
 
 **Status at F81 implementation:** The original functional roadmap closed 54/54 at F54; F65–F80 production-readiness packages are merged. F81 adds the CI certification gate. Its own merge and passing CI must be verified independently; no deployment, live integration, actual cost, user acceptance, or comprehensive security certification is claimed.

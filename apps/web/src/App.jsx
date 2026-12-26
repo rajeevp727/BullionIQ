@@ -12,11 +12,11 @@ class WorkspaceBoundary extends Component {
 }
 const AlertPanel = lazy(() => import('./AlertPanel.jsx'));
 const BackupPanel = lazy(() => import('./BackupPanel.jsx'));
-import { fetchCurrentAccount, previewAccountBackup, restoreAccountBackup, assertRestoreReady } from './backup-client.js';
 const PurchaseTracker = lazy(() => import('./PurchaseTracker.jsx'));
 import PriceHistoryChart from './PriceHistoryChart.jsx';
 import { describeFreshness, sourceLabel } from './market-metadata.js';
-import { commitSyncAcknowledgement, commitAccountMutation, hasUncertainRestore, markUncertainRestore, clearUncertainRestore, applyPurchaseOperation, reconcileAndSave, syncAccountOnSignIn, loadPendingPurchaseIds, recordPendingPurchases, acknowledgePendingPurchases, applyPurchaseChanges, createAccountSyncQueue, loadAccountUserData, loadDeletedPurchaseIds, recordPurchaseDeletions, acknowledgePurchaseDeletions, DEFAULT_USER_DATA, hasPendingTargets, setPendingTargets, hasPendingProfile, setPendingProfile, fetchUserData, loadAnonymousUserData, assertAnonymousWritable, mergeUserData, migrateLegacyUserDataOnce, saveAccountUserData, saveAnonymousUserData, saveUserData } from './cloud-data.js';
+import { applyPurchaseOperation, applyPurchaseChanges, createAccountSyncQueue, DEFAULT_USER_DATA, loadAnonymousUserData, assertAnonymousWritable, saveAnonymousUserData } from './cloud-data.js';
+import { initializeAccount, transactAccount, changeLedger, restoreLedger, changeAlerts, alertView, collectLocalAlerts, indiaToday, downloadAccount, readAccountRaw, downloadRawAccount, combineImportedAccount } from './account-json.js';
 import { Activity, Bell, Coins, Gauge, History, LayoutDashboard, RefreshCw, Settings, ShieldCheck, TrendingUp, X, Mail, CalendarDays, UserRound, Chrome, Building2 } from 'lucide-react';
 
 const currencyFormatter = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 });
@@ -111,12 +111,13 @@ function SettingsPanel({ onClose, userData, onSave, syncError, onExportRecovery,
   const [confirmed, setConfirmed] = useState(false);
   const [profile, setProfile] = useState(userData.profile);
   const [targets, setTargets] = useState(userData.targets);
+  const settingsBaseline=useRef(userData);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   async function submit(event) {
     event.preventDefault(); setBusy(true); setMessage('');
     try {
-      await onSave(validateSettings(profile, targets));
+      settingsBaseline.current=await onSave(validateSettings(profile, targets),settingsBaseline.current);
       setMessage('Preferences saved.');
     } catch (error) { setMessage(error.message); }
     finally { setBusy(false); }
@@ -131,10 +132,10 @@ function SettingsPanel({ onClose, userData, onSave, syncError, onExportRecovery,
         <label><span>Gold target (grams / month)</span><input type="number" min="0" max="100000" step="0.1" required value={targets.gold} onChange={e=>setTargets({...targets,gold:e.target.value})}/></label>
         <label><span>Silver target (grams / month)</span><input type="number" min="0" max="100000" step="0.1" required value={targets.silver} onChange={e=>setTargets({...targets,silver:e.target.value})}/></label>
       </div>
-      <p className="integration-note" role="status">{[message, syncError].filter(Boolean).join(' ') || 'Sign in to sync these preferences and purchases to your private account. Without sign-in, they remain on this device.'}</p>
+      <p className="integration-note" role="status">{[message, syncError].filter(Boolean).join(' ') || 'Preferences and purchases stay on this device. Sign in to keep them separated by account.'}</p>
       <button className="primary-button" disabled={busy}>{busy ? 'Saving…' : 'Save preferences'}</button>
     </form>
-    <div className="integration-note"><p>Cache recovery: export a private copy of this account's local records, including unreadable records. This does not change or upload your data. Keep the file private.</p><button type="button" className="text-button" onClick={()=>{try { onExportRecovery(); setMessage('Recovery export requested. Keep the file private.'); } catch (error) { setMessage(error.message); }}}>Export private recovery file</button></div>
+    <div className="integration-note"><p>Cache recovery: export a private copy of this account's local records, including unreadable records. This does not change or upload your data. Keep the file private.</p><button type="button" className="text-button" onClick={async()=>{try { await onExportRecovery(); setMessage('Recovery export requested. Keep the file private.'); } catch (error) { setMessage(error.message); }}}>Export private recovery file</button></div>
     {onOpenRepair && <div className="integration-note"><button type="button" className="text-button" disabled={busy} onClick={()=>{try { const snapshot=onOpenRepair(); setRepair(snapshot); setCorrected(snapshot.raw); setConfirmed(false); setMessage('Edit the damaged JSON only after exporting a private backup.'); } catch (error) { setMessage(error.message); }}}>Open damaged account cache for repair</button>{repair && <><label>Corrected ledger JSON<textarea rows={6} value={corrected} disabled={busy} onChange={e=>{setCorrected(e.target.value);setConfirmed(false);}}/></label><label><input type="checkbox" checked={confirmed} disabled={busy} onChange={e=>setConfirmed(e.target.checked)}/> I reviewed this corrected ledger and exported a private backup.</label><p>Repair writes only to this browser; the original is retained. Sign in again to resume normal synchronization.</p><button type="button" className="text-button" disabled={busy} onClick={()=>{setRepair(null);setCorrected('');setConfirmed(false);}}>Cancel repair</button><button type="button" className="primary-button" disabled={!confirmed || busy} onClick={async()=>{setBusy(true);try { const repaired=await onApplyRepair(repair,corrected); setProfile(repaired.profile); setTargets(repaired.targets); setRepair(null);setCorrected('');setConfirmed(false);setMessage('Local repair saved. Sign out and back in to resume synchronization.'); } catch(error){setMessage(error.message);} finally {setBusy(false);}}}>Save local repair</button></>}</div>}
     <p className="privacy-note"><ShieldCheck size={14}/> Email address is managed by your verified sign-in provider.</p>
   </section></div>;
@@ -176,112 +177,83 @@ export default function App() {
   const activeSessionRef = useRef(null);
   const authAttemptRef = useRef(0);
   const oauthCallbackRef = useRef(null);
-  const dataApiUrl = (import.meta.env.VITE_BULLIONIQ_DATA_API_URL || '').replace(/\/$/, '');
+  const [accountReady,setAccountReady]=useState(false);
   async function syncUserData(session) {
     if (!session?.accessToken || !session?.user?.id) return;
-    const userId = String(session.user.id);
-    // Never merge the old, unscoped browser ledger into every account. Migrate
-    // it once to the first account, then keep each account in its own local key.
+    const userId=String(session.user.id);
+    const guard=()=>activeSessionRef.current===session;
     const publishData = data => { if (activeSessionRef.current === session) setUserData(data); };
-    const publishError = error => { if (activeSessionRef.current === session) setSyncError(error); };
-    return enqueueAccountSync(userId, async () => {
-    if (activeSessionRef.current !== session) return;
-    let accountLocal;
-    try {
-      if(hasUncertainRestore(userId)){
-        if(!dataApiUrl)throw new Error('Restore recovery requires the configured data API.');
-        const authoritative=await fetchCurrentAccount(dataApiUrl,session.accessToken,userId);
-        const persisted=saveAccountUserData(userId,authoritative);
-        acknowledgePendingPurchases(userId,loadPendingPurchaseIds(userId));
-        acknowledgePurchaseDeletions(userId,loadDeletedPurchaseIds(userId));
-        setPendingTargets(userId,false);setPendingProfile(userId,false);
-        clearUncertainRestore(userId);
-        publishData(persisted);publishError('');return;
-      }
-      accountLocal = migrateLegacyUserDataOnce(userId);
-    }
-    catch (error) { publishError(error.message); return; }
-    publishData(accountLocal);
-    if (!dataApiUrl) {
-      publishError('Cloud sync API is not configured. This account remains on this device.');
-      return;
-    }
-    try {
-
-      const deletedPurchaseIds = loadDeletedPurchaseIds(userId);
-      const pendingPurchaseIds = loadPendingPurchaseIds(userId);
-      const saved = await syncAccountOnSignIn(dataApiUrl, session.accessToken, accountLocal, { userId, pendingTargets: hasPendingTargets(userId), pendingProfile: hasPendingProfile(userId), deletedPurchaseIds, pendingPurchaseIds });
-      const persisted = commitSyncAcknowledgement(userId, saved, { deletedPurchaseIds, pendingPurchaseIds, profile:true, targets:true });
-      publishData(persisted); publishError('');
-    } catch (error) { publishError(error.message + ' This account\'s local records are preserved on this device.'); }
+    return enqueueAccountSync(userId,async()=>{
+      if (activeSessionRef.current !== session) return;
+      try {
+        const document=await initializeAccount(userId,{guard});
+        publishData(document.ledger);
+        if(guard()){setAccountReady(true);setSyncError('');}
+      } catch(error){if(guard()){setAccountReady(false);setSyncError(error.message+' Original records remain untouched.');}}
     });
   }
-  async function updateUserData(patch) {
-    const userId = authSession?.user?.id ? String(authSession.user.id) : null;
-    const session = authSession;
-    const baselinePurchases = userData.purchases;
+  async function updateUserData(patch, baseline=userData) {
+    const session=authSession;
+    const userId=session?.user?.id?String(session.user.id):null;
     const publishData = data => { if (activeSessionRef.current === session) setUserData(data); };
-    const publishError = error => { if (activeSessionRef.current === session) setSyncError(error); };
-    const operation = async () => {
-    if (activeSessionRef.current !== session) throw new Error('Account changed. Please reopen settings or purchases.');
-    let current;
-    try { if (!userId) assertAnonymousWritable(); current = userId ? loadAccountUserData(userId) : loadAnonymousUserData(); }
-    catch (error) { publishError(error.message); throw error; }
-    if (patch.purchaseOperation) {
-      const { purchaseOperation, ...rest } = patch;
-      patch = { ...rest, purchases: applyPurchaseOperation(current.purchases, purchaseOperation) };
-    } else if (patch.purchases) {
-      patch = { ...patch, purchases: applyPurchaseChanges(baselinePurchases, patch.purchases, current.purchases) };
-    }
-    const next = { ...current, ...patch };
-    let local;
-    try { local=userId ? commitAccountMutation(userId,current,patch) : saveAnonymousUserData(next); }
-    catch(error){publishError(error.message);throw error;}
-    publishData(local);
-    if (authSession?.accessToken && dataApiUrl && userId) {
+    return enqueueAccountSync(userId || 'anonymous',async()=>{
+      if (activeSessionRef.current !== session) throw new Error('Account changed. Please reopen settings or purchases.');
       try {
-        const deletedPurchaseIds = loadDeletedPurchaseIds(userId);
-        const pendingPurchaseIds = loadPendingPurchaseIds(userId);
-
-        const saved = await reconcileAndSave(dataApiUrl, authSession.accessToken, local, { userId, pendingTargets: hasPendingTargets(userId), pendingProfile: hasPendingProfile(userId), deletedPurchaseIds, pendingPurchaseIds });
-        const normalized = commitSyncAcknowledgement(userId, saved, { deletedPurchaseIds, pendingPurchaseIds, profile:true, targets:true });
-        publishData(normalized); publishError('');
-      } catch (error) {
-        publishError(error.message + ' This account\'s local records are preserved on this device.');
-        // Purchase form must not retry a committed local mutation as a new invoice.
-        if (patch.purchases) return local;
-        throw error;
-      }
-    }
-    return local;
-    };
-    return enqueueAccountSync(userId || 'anonymous', operation);
+        let local;
+        if(userId){
+          if(!accountReady) throw new Error('Account storage is not ready. Sign out and sign in to retry.');
+          const document=await transactAccount(userId,doc=>changeLedger(doc,patch,baseline),{guard:()=>activeSessionRef.current===session});
+          local=document.ledger;
+        } else {
+          assertAnonymousWritable();
+          const current=loadAnonymousUserData();
+          const next={...current,...patch};
+          if(patch.purchaseOperation) {next.purchases=applyPurchaseOperation(current.purchases,patch.purchaseOperation);delete next.purchaseOperation;}
+          else if(patch.purchases) next.purchases=applyPurchaseChanges(baseline.purchases,patch.purchases,current.purchases);
+          local=saveAnonymousUserData(next);
+        }
+        publishData(local);
+        if(activeSessionRef.current===session)setSyncError('');
+        return local;
+      } catch(error){if(activeSessionRef.current===session)setSyncError(error.message);throw error;}
+    });
+  }
+  function accountOperation(session,mutate) {
+    const userId=String(session?.user?.id ?? '');
+    const guard=()=>Boolean(accountReady && userId && session?.accessToken && activeSessionRef.current===session);
+    if(!guard())return Promise.reject(new Error('Verified account storage is not ready.'));
+    return transactAccount(userId,mutate,{guard}).then(document=>{
+      if(!guard() || !document)throw new Error('Account changed. Reopen this workspace.');
+      return document;
+    });
   }
   async function runBackupAction(preview) {
     const session=authSession;
-    const id=String(session?.user?.id ?? '');
-    const guard=()=>{if(!id || !session?.accessToken || activeSessionRef.current!==session) throw new Error('Account changed. Reopen backups.');};
-    return enqueueAccountSync(id,async()=>{
-      guard();
-      if(hasUncertainRestore(id))throw new Error('Restore outcome is uncertain. Sign out and sign in before using backups.');
-      if (!preview) { const result=await previewAccountBackup(dataApiUrl,session.accessToken,id);guard();return result; }
-      assertRestoreReady(id,preview.current);
-      // Persist an explicit empty pending marker before the restore, preventing stale local fallback on the next sign-in.
-      acknowledgePendingPurchases(id,[]);
-      guard();
-      markUncertainRestore(id);
-      try {
-        const restored=await restoreAccountBackup(dataApiUrl,session.accessToken,id,preview);
-        const normalized=saveAccountUserData(id,restored);
-        clearUncertainRestore(id);
-        if(activeSessionRef.current===session){setUserData(normalized);setSyncError('');}
-        return normalized;
-      } catch(error) {
-        if(activeSessionRef.current===session) setSyncError('Restore not confirmed on this device. Sign out and sign in to refresh the server ledger before retrying.');
-        throw new Error(error.message+' Check the current server ledger before retrying.');
-      }
-    });
+    const document=await accountOperation(session,preview?doc=>restoreLedger(doc,preview):null);
+    if(preview){setUserData(document.ledger);setSyncError('');return document.ledger;}
+    return {current:document.ledger,backup:document.backup};
   }
+  async function runImport(raw) {
+    const session=authSession;
+    const document=await accountOperation(session,doc=>{
+      if(doc.ledger.revision!==userData.revision)throw new Error('Ledger changed. Reopen backups before restoring.');
+      return combineImportedAccount(doc,raw);
+    });
+    setUserData(document.ledger);setSyncError('');
+  }
+  async function localAlertRequest(resource,payload) {
+    const document=await accountOperation(authSession,payload?doc=>changeAlerts(doc,payload):doc=>collectLocalAlerts(doc,report,indiaToday()));
+    return resource==='history'?document.alerts.history:alertView(document);
+  }
+  useEffect(()=>{
+    if(!accountReady || !authSession)return;
+    const refresh=()=>accountOperation(authSession,doc=>collectLocalAlerts(doc,report,indiaToday()))
+      .then(document=>{if(activeSessionRef.current===authSession)setUserData(document.ledger);})
+      .catch(error=>{if(activeSessionRef.current===authSession)setSyncError(error.message);});
+    refresh();
+    const timer=setInterval(refresh,60000);
+    return ()=>clearInterval(timer);
+  },[authSession,accountReady,report]);
   const rawTrisendBase = import.meta.env.VITE_TRISEND_API_URL || '';
   const trisendBase = rawTrisendBase.endsWith('/') ? rawTrisendBase.slice(0, -1) : rawTrisendBase;
   async function loadAuthSession(session, isCurrent = () => true) {
@@ -292,7 +264,7 @@ export default function App() {
       const { session: activeSession, user } = await validateAuthSession(trisendBase, session);
       if (!isCurrent()) return;
       if (attempt !== authAttemptRef.current) return;
-      setUserData(DEFAULT_USER_DATA); setSyncError(''); setPanel('');
+      setUserData(DEFAULT_USER_DATA); setAccountReady(false); setSyncError(''); setPanel('');
       activeSessionRef.current = activeSession;
       setAuthSession(activeSession); setAuthUser(user);
       await syncUserData(activeSession);
@@ -309,7 +281,7 @@ export default function App() {
     ++authAttemptRef.current;
     const session = authSession;
     activeSessionRef.current = null;
-    setAuthUser(null); setAuthSession(null); setUserData(DEFAULT_USER_DATA);
+    setAuthUser(null); setAuthSession(null); setUserData(DEFAULT_USER_DATA); setAccountReady(false);
     setSyncError(''); setPanel('');
     try {
       if (trisendBase && session?.accessToken) await logoutAuthSession(trisendBase, session);
@@ -393,11 +365,11 @@ export default function App() {
       <footer>BullionIQ <span>·</span> IBJA benchmark via India API <span>·</span> India / INR</footer>
     </main>
     {panel==='auth' && <AuthPanel initialNotice={authNotice} onClose={()=>{setPanel('');setAuthNotice('');}} onAuthenticated={loadAuthSession}/>}
-    {panel==='settings' && <SettingsPanel onClose={()=>setPanel('')} userData={userData} syncError={syncError || (!dataApiUrl ? 'Cloud sync API is not configured yet. Preferences are saved locally until it is deployed.' : '')} onSave={patch=>updateUserData(patch)} onExportRecovery={()=>{if (activeSessionRef.current !== authSession) throw new Error('Account changed. Reopen settings.'); downloadCacheRecovery(authSession?.user?.id ?? null);}} onOpenRepair={authSession?.user?.id ? ()=>{if(activeSessionRef.current!==authSession) throw new Error('Account changed.');return openAccountRepair(String(authSession.user.id));} : undefined} onApplyRepair={async(snapshot, corrected)=>{const session=authSession;const id=String(session?.user?.id ?? '');return enqueueAccountSync(id,()=>{if(!id || activeSessionRef.current!==session) throw new Error('Account changed.');const next=applyAccountRepair(id,snapshot,corrected);setUserData(next);setSyncError('Local cache repaired. Sign out and sign back in to resume synchronization.');return next;});}}/>}
+    {panel==='settings' && <SettingsPanel onClose={()=>setPanel('')} userData={userData} syncError={syncError} onSave={updateUserData} onExportRecovery={async()=>{if (activeSessionRef.current !== authSession) throw new Error('Account changed. Reopen settings.'); if(accountReady) downloadAccount(await accountOperation(authSession,null)); else if(authSession?.user?.id){const raw=await readAccountRaw(String(authSession.user.id),{guard:()=>activeSessionRef.current===authSession}); if(raw!==undefined)downloadRawAccount(raw);else downloadCacheRecovery(authSession.user.id);}else downloadCacheRecovery(null);}} onOpenRepair={authSession?.user?.id && !accountReady ? ()=>{if(activeSessionRef.current!==authSession) throw new Error('Account changed.');return openAccountRepair(String(authSession.user.id));} : undefined} onApplyRepair={async(snapshot, corrected)=>{const session=authSession;const id=String(session?.user?.id ?? '');return enqueueAccountSync(id,()=>{if(!id || activeSessionRef.current!==session) throw new Error('Account changed.');const next=applyAccountRepair(id,snapshot,corrected);setUserData(next);setSyncError('Local cache repaired. Sign out and sign back in to resume synchronization.');return next;});}}/>}
     <WorkspaceBoundary key={panel} onClose={()=>setPanel('')}><Suspense fallback={<div className="modal-backdrop"><section className="modal" role="dialog" aria-modal="true" aria-label="Loading workspace" tabIndex={-1}><p role="status">Loading workspace…</p><button onClick={()=>setPanel('')}>Cancel</button></section></div>}>
-    {panel==='backups' && authSession?.accessToken && <BackupPanel key={authUser?.id} configured={Boolean(dataApiUrl)} onClose={()=>setPanel('')} onPreview={()=>runBackupAction()} onRestore={runBackupAction}/>}
-    {panel==='alerts' && authSession?.accessToken && <AlertPanel key={authUser?.id} apiBase={dataApiUrl} token={authSession.accessToken} onClose={()=>setPanel('')}/>}
-    {panel==='purchases' && <PurchaseTracker onClose={()=>setPanel('')} userData={userData} onUserDataChange={updateUserData} syncError={syncError} isSignedIn={Boolean(authSession?.accessToken)} cloudSyncEnabled={Boolean(authSession?.accessToken && dataApiUrl)} marketReport={report}/>}
+    {panel==='backups' && authSession?.accessToken && <BackupPanel key={authUser?.id} configured={accountReady} onClose={()=>setPanel('')} onPreview={()=>runBackupAction()} onRestore={runBackupAction} onExport={async()=>downloadAccount(await accountOperation(authSession,null))} onImport={runImport}/>}
+    {panel==='alerts' && authSession?.accessToken && <AlertPanel key={authUser?.id} request={localAlertRequest} accountReady={accountReady} onClose={()=>setPanel('')}/>}
+    {panel==='purchases' && <PurchaseTracker onClose={()=>setPanel('')} userData={userData} onUserDataChange={updateUserData} syncError={syncError} isSignedIn={Boolean(authSession?.accessToken)} marketReport={report}/>}
     </Suspense></WorkspaceBoundary>
   </div>;
 }
