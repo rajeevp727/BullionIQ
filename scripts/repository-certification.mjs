@@ -20,7 +20,7 @@ export function parseUiReport(report) {
   return [...UI_GROUPS];
 }
 const MAX_BYTES = 2 * 1024 * 1024;
-const MINIMUMS = Object.freeze({ worker: 58, web: 172, operations: 76 });
+const MINIMUMS = Object.freeze({ worker: 58, web: 172, operations: 85 });
 const STATIC_MINIMUMS = Object.freeze({ javascript: 51, androidJava: 3, androidManifest: 1, workflows: 6, credentialFiles: 148 });
 const TAP_KEYS = ['tests','pass','fail','cancelled','skipped','todo'];
 const integer = n => Number.isSafeInteger(n) && n >= 0;

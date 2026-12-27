@@ -4,10 +4,10 @@ import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { d1AccountStore } from '../apps/sync-server/src/store.js';
 import { encryptedStore } from '../apps/sync-server/src/encrypted-store.js';
-import { base64,parseEncrypted } from '../apps/web/src/account-crypto.js';
+import { base64,parseEncrypted,sealBackup,openBackup } from '../apps/web/src/account-crypto.js';
 import { createHandler } from '../apps/sync-server/src/index.js';
 import { createSyncClient } from '../apps/web/src/sync-api.js';
-import { initialAccount,changeLedger } from '../apps/web/src/account-json.js';
+import { initialAccount,changeLedger,combineImportedAccount } from '../apps/web/src/account-json.js';
 import { validatePurchase } from '../apps/web/src/purchase-ledger.js';
 const keyring=(active='v1', keys={v1:base64(crypto.getRandomValues(new Uint8Array(32)))})=>JSON.stringify({active,keys});
 const origin='https://zealous-glacier-0da209200.4.azurestaticapps.net';
@@ -166,5 +166,143 @@ test('missing key and corrupted ciphertext never cause destructive updates; acco
   await assert.rejects(()=>protectedStore.compareAndSet('a-key',bad.revision,raw,'a'));
   assert.deepEqual(await store.read('a-key'),bad);
   assert.throws(()=>encryptedStore(store,undefined));
+  db.close();
+});
+
+test('orphaned parts fail closed even during create-only CAS; another account remains available',async()=>{
+  const {store,db,request}=fixture();
+  const created=await (await request('PUT','a',{expectedRevision:null,document:initialAccount('a')})).json();
+  const key=db.prepare('SELECT account_key FROM account_heads').get().account_key;
+  const bytes=db.prepare('SELECT * FROM account_parts').all();
+  db.prepare('DELETE FROM account_heads WHERE account_key=?').run(key);
+  await assert.rejects(store.read(key),/head missing/);
+  assert.equal(await store.compareAndSet(key,null,'replacement'),null);
+  assert.equal((await request('GET')).status,503);
+  assert.equal((await request('PUT','a',{expectedRevision:null,document:initialAccount('a')})).status,503);
+  assert.deepEqual(db.prepare('SELECT * FROM account_parts').all(),bytes);
+  assert.equal((await request('PUT','b',{expectedRevision:null,document:initialAccount('b')})).status,200);
+  assert.ok(created.revision);
+  db.close();
+});
+test('missing or malformed chunks and revision cannot be overwritten through the API',async()=>{
+  const {db,request}=fixture();
+  const {revision}=await (await request('PUT','a',{expectedRevision:null,document:initialAccount('a')})).json();
+  db.prepare('UPDATE account_heads SET part_count=2').run();
+  assert.equal((await request('GET')).status,503);
+  assert.equal((await request('PUT','a',{expectedRevision:revision,document:initialAccount('a')})).status,503);
+  const rows=db.prepare('SELECT * FROM account_parts').all();
+  db.prepare("UPDATE account_heads SET revision='malformed',part_count=1").run();
+  db.prepare("UPDATE account_parts SET revision='malformed'").run();
+  assert.equal((await request('GET')).status,503);
+  assert.equal(db.prepare('SELECT body FROM account_parts').get().body,rows[0].body);
+  db.close();
+});
+test('same session serializes separate client instances, delayed polls and mutations',async()=>{
+  const {request,db}=fixture();
+  const s=session('a'),guard=()=>true;
+  const first=await (await request('PUT','a',{expectedRevision:null,document:initialAccount('a')})).json();
+  let release,started;
+  const gate=new Promise(resolve=>release=resolve), entered=new Promise(resolve=>started=resolve);
+  let reads=0,writes=0;
+  const fetchImpl=async(url,options)=>{
+    if(options.method==='GET'){reads++;if(reads===1){const snapshot=await request('GET');started();await gate;return snapshot;}}
+    else writes++;
+    return request(options.method,'a',options.body===undefined?undefined:JSON.parse(options.body));
+  };
+  const make=()=>createSyncClient({origin:new URL(endpoint).origin,trisendBase:'https://auth.trisend.rajeevstech.in',fetchImpl});
+  const poll=make().read(s,guard);await entered;
+  const edit=make().transact(s,guard,doc=>changeLedger(doc,{purchaseOperation:{upsert:purchase}},doc.ledger));
+  await new Promise(resolve=>setTimeout(resolve,5));
+  assert.equal(reads,1);assert.equal(writes,0);
+  release();
+  assert.deepEqual((await poll).document,first.document);
+  assert.equal((await edit).ledger.purchases.length,1);
+  assert.equal((await make().read(s,guard)).document.ledger.purchases.length,1);
+  db.close();
+});
+test('queued mutation after sign-out never contacts storage; rejected operation does not poison queue',async()=>{
+  const {request,db}=fixture();const s=session('a');let active=true,release,started,calls=0;
+  const gate=new Promise(r=>release=r),entered=new Promise(r=>started=r);
+  const client=createSyncClient({origin:new URL(endpoint).origin,trisendBase:'https://auth.trisend.rajeevstech.in',fetchImpl:async()=>{calls++;started();await gate;return request('GET');}});
+  const poll=client.read(s,()=>active);await entered;
+  const pending=client.transact(s,()=>active,()=>{throw Error('must not mutate');});
+  active=false;release();
+  await assert.rejects(poll,/Account changed/);
+  await assert.rejects(pending,/Account changed/);
+  assert.equal(calls,1);
+  active=true;assert.equal(await client.read(s,()=>active),null);assert.equal(calls,2);
+  db.close();
+});
+test('a lost response after committed write does not retry or claim the edit failed; refresh confirms it',async()=>{
+  const {request,db}=fixture();const s=session('a'),guard=()=>true;
+  const initial=await (await request('PUT','a',{expectedRevision:null,document:initialAccount('a')})).json();
+  let writes=0;
+  const client=createSyncClient({origin:new URL(endpoint).origin,trisendBase:'https://auth.trisend.rajeevstech.in',fetchImpl:async(url,options)=>{
+    const response=await request(options.method,'a',options.body===undefined?undefined:JSON.parse(options.body));
+    if(options.method==='PUT'){writes++;assert.equal(response.status,200);throw Error('transport interrupted');}
+    return response;
+  }});
+  const next=changeLedger(initial.document,{purchaseOperation:{upsert:purchase}},initial.document.ledger);
+  await assert.rejects(client.write(s,guard,initial.revision,next),/check whether it committed/);
+  assert.equal(writes,1);
+  assert.deepEqual((await client.read(s,guard)).document,next);
+  db.close();
+});
+test('mismatched acknowledgement, reused revision, invalid JSON and 503 are uncertain, never automatically retried',async()=>{
+  const doc=initialAccount('a'),revision=crypto.randomUUID();
+  const cases=[
+    ()=>Response.json({revision:crypto.randomUUID(),document:initialAccount('a')}),
+    ()=>Response.json({revision,document:doc}),
+    ()=>new Response('not-json'),
+    ()=>new Response(null,{status:503}),
+    ()=>Response.json({revision:crypto.randomUUID(),document:initialAccount('b')})
+  ];
+  for(const respond of cases){
+    let writes=0;
+    const client=createSyncClient({origin:new URL(endpoint).origin,trisendBase:'https://auth.trisend.rajeevstech.in',fetchImpl:async()=>{writes++;return respond();}});
+    await assert.rejects(client.write(session('a'),()=>true,revision,doc),/check whether it committed/);
+    assert.equal(writes,1);
+  }
+});
+test('simultaneous first-device seeds preserve both original local sources and only one cloud winner',async()=>{
+  const {request,db}=fixture();
+  const a=initialAccount('a'),b=changeLedger(initialAccount('a'),{purchaseOperation:{upsert:purchase}},initialAccount('a').ledger);
+  const results=await Promise.all([request('PUT','a',{expectedRevision:null,document:a}),request('PUT','a',{expectedRevision:null,document:b})]);
+  assert.deepEqual(results.map(r=>r.status).sort(),[200,409]);
+  const winner=await results.find(r=>r.status===200).json();
+  assert.deepEqual(await (await request('GET')).json(),winner);
+  assert.equal(b.ledger.purchases.length,1);assert.equal(a.ledger.purchases.length,0);
+  db.close();
+});
+test('two-platform stale invoice edits are refused while unrelated purchase changes survive',async()=>{
+  const {client,db}=fixture(),a=session('a'),b=session('a'),guard=()=>true;
+  await client.initialize(a,guard,()=>initialAccount('a'));
+  const baseline=await client.transact(a,guard,doc=>changeLedger(doc,{purchaseOperation:{upsert:purchase}},doc.ledger));
+  const edited=await client.transact(b,guard,doc=>changeLedger(doc,{purchaseOperation:{upsert:{...purchase,notes:'new'}}},baseline.ledger));
+  await assert.rejects(client.transact(a,guard,doc=>changeLedger(doc,{purchaseOperation:{deleteId:purchase.id}},baseline.ledger)),/changed/);
+  const second={...purchase,id:'p2'};
+  const added=await client.transact(a,guard,doc=>changeLedger(doc,{purchaseOperation:{upsert:second}},baseline.ledger));
+  assert.deepEqual(added.ledger.purchases.find(p=>p.id===purchase.id),edited.ledger.purchases[0]);
+  assert.equal((await client.read(b,guard)).document.ledger.purchases.length,2);
+  db.close();
+});
+test('encrypted portable backup transfers between independent same-account clients, enforces ownership and retains rollback',async()=>{
+  const {client,db}=fixture(),a=session('a'),b=session('a'),other=session('b'),guard=()=>true;
+  const first=await client.initialize(a,guard,()=>initialAccount('a'));
+  const added=await client.transact(a,guard,doc=>changeLedger(doc,{purchaseOperation:{upsert:purchase}},first.ledger));
+  const {raw,recoveryKey}=await sealBackup(JSON.stringify(added),'a');
+  assert.ok(!raw.includes('ledger'));
+  await assert.rejects(openBackup(raw,'b',recoveryKey));
+  await assert.rejects(openBackup(raw,'a',base64(crypto.getRandomValues(new Uint8Array(32)))));
+  const deleted=await client.transact(a,guard,doc=>changeLedger(doc,{purchaseOperation:{deleteId:purchase.id}},added.ledger));
+  const plain=await openBackup(raw,'a',recoveryKey);
+  const restored=await client.transact(b,guard,doc=>combineImportedAccount(doc,plain));
+  assert.deepEqual(restored.ledger.purchases,[purchase]);
+  assert.deepEqual(restored.backup,deleted.ledger);
+  assert.deepEqual((await client.read(a,guard)).document,restored);
+  await client.initialize(other,guard,()=>initialAccount('b'));
+  await assert.rejects(client.transact(other,guard,doc=>combineImportedAccount(doc,plain)),/ownership/);
+  assert.equal((await client.read(other,guard)).document.ledger.purchases.length,0);
+  assert.ok(db.prepare('SELECT body FROM account_parts').all().every(row=>!row.body.includes('ledger')));
   db.close();
 });
