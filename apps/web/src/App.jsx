@@ -19,7 +19,7 @@ import PriceHistoryChart from './PriceHistoryChart.jsx';
 import { describeFreshness, sourceLabel } from './market-metadata.js';
 import { applyPurchaseOperation, applyPurchaseChanges, createAccountSyncQueue, DEFAULT_USER_DATA, loadAnonymousUserData, assertAnonymousWritable, saveAnonymousUserData } from './cloud-data.js';
 import { initializeAccount, transactAccount, changeLedger, restoreLedger, changeAlerts, alertView, collectLocalAlerts, indiaToday, downloadAccount, readAccountRaw, downloadRawAccount, combineImportedAccount } from './account-json.js';
-import { Activity, Bell, Coins, Gauge, History, LayoutDashboard, RefreshCw, Settings, ShieldCheck, TrendingUp, X, Mail, CalendarDays, UserRound, Chrome, Building2 } from 'lucide-react';
+import { Activity, Bell, Coins, Gauge, History, LayoutDashboard, RefreshCw, Settings, ShieldCheck, TrendingUp, X, Mail, CalendarDays, UserRound, Chrome, Building2, MoreHorizontal } from 'lucide-react';
 
 const currencyFormatter = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 });
 const formatINR = value => value == null ? '—' : currencyFormatter.format(value);
@@ -145,10 +145,31 @@ function SettingsPanel({ onClose, userData, onSave, syncError, onExportRecovery,
     <p className="privacy-note"><ShieldCheck size={14}/> Email address is managed by your verified sign-in provider.</p>
   </section></div>;
 }
+const workspacePages = [
+  ['overview', 'Overview', 'Overview', LayoutDashboard],
+  ['market', 'Market', 'Market analysis', TrendingUp],
+  ['history', 'History', 'Price history', History],
+  ['purchases', 'Purchases', 'Purchase tracker', Activity],
+  ['more', 'More', 'More', MoreHorizontal],
+];
+const sectionFromHash = () => {
+  const id = window.location.hash.slice(1);
+  return workspacePages.some(([page]) => page === id) ? id : 'overview';
+};
 const enqueueAccountSync = createAccountSyncQueue({ locks: globalThis.navigator?.locks, requireCrossTab: true });
 export default function App() {
   const [theme, setTheme] = useState(() => readTheme(window));
-  const [section, setSection] = useState('overview');
+  const [section, setSection] = useState(sectionFromHash);
+  const [purchaseVisited, setPurchaseVisited] = useState(() => sectionFromHash() === 'purchases');
+  useEffect(() => {
+    const navigate = () => setSection(sectionFromHash());
+    window.addEventListener('hashchange', navigate);
+    return () => window.removeEventListener('hashchange', navigate);
+  }, []);
+  useEffect(() => {
+    if (section === 'purchases') setPurchaseVisited(true);
+    window.scrollTo(0, 0);
+  }, [section]);
   useEffect(() => { document.documentElement.dataset.theme = theme; persistTheme(window, theme); }, [theme]);
   const [period, setPeriod] = useState('30D');
   const [report, setReport] = useState(null);
@@ -160,7 +181,7 @@ export default function App() {
     if (!panel) return;
     let cleanup, current;
     const attach = () => {
-      const next = document.querySelector('[role="dialog"], .purchase-overlay');
+      const next = document.querySelector('[role="dialog"]');
       if (next === current) return;
       cleanup?.(); current = next;
       cleanup = next ? installDialogKeyboard(document, () => setPanel('')) : undefined;
@@ -350,28 +371,52 @@ export default function App() {
     return { goldCount, silverCount };
   }, [observations]);
   const lastUpdated = report?.generatedAt ? new Date(report.generatedAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) : null;
-  return <div className="shell">
-    <a className="skip-link" href="#overview">Skip to dashboard</a>
+  const pageHeading = { overview: 'Good evening.', market: 'Market analysis', history: 'Price history', purchases: 'Purchases', more: 'More' };
+  const pageDescription = { overview: 'Your gold and silver buying dashboard', market: 'Verified gold and silver benchmarks', history: 'Compare historical price observations', purchases: 'Your gold and silver purchase ledger', more: 'Account, alerts and preferences' };
+  return <div className={`shell ${isAndroidWorkspace() ? 'android-workspace' : ''}`}>
+    <a className="skip-link" href="#workspace-content" onClick={event=>{event.preventDefault();document.getElementById('workspace-content')?.focus();}}>Skip to dashboard</a>
     <aside className="sidebar">
       <div className="brand"><div className="brand-mark"><Coins size={22}/></div><span>Bullion<span className="brand-accent">IQ</span></span></div>
       <div className="nav-label">WORKSPACE</div>
-      <nav aria-label="Workspace navigation">{[['overview', 'Overview', LayoutDashboard], ['market', 'Market analysis', TrendingUp], ['history', 'Price history', History]].map(([id, label, Icon]) => <a key={id} href={`#${id}`} aria-label={label} aria-current={section === id ? 'location' : undefined} className={`nav-item ${section === id ? 'active' : ''}`} onClick={()=>setSection(id)}><Icon size={18} aria-hidden="true"/> {label}</a>)}</nav><button className="nav-item nav-button" onClick={()=>setPanel("purchases")}><Activity size={18}/> Purchase tracker</button>
-      <div className="sidebar-bottom"><button className="nav-item nav-button" onClick={()=>setPanel(authSession?.accessToken ? "alerts" : "auth")}><Bell size={18}/> Price alerts</button><button className="nav-item nav-button" onClick={()=>authUser ? signOut() : setPanel('auth')}><Bell size={18}/> {authUser ? 'Sign out' : 'Sign in / account'}</button><button className="nav-item nav-button" onClick={()=>setPanel(authSession?.accessToken ? 'backups' : 'auth')}><ShieldCheck size={18}/> Backups</button><button className="nav-item nav-button" onClick={()=>setPanel('settings')}><Settings size={18}/> Settings</button><div className="secure"><ShieldCheck size={16}/><span>Private workspace<br/><small>Your buying data stays yours</small></span></div></div>
+      <nav className="workspace-nav" aria-label="Workspace navigation">{workspacePages.map(([id, label, accessibleLabel, Icon]) =>
+        <a key={id} href={`#${id}`} aria-label={accessibleLabel} aria-current={section === id ? 'page' : undefined} className={`nav-item ${section === id ? 'active' : ''}`} onClick={()=>setSection(id)}><Icon size={21} aria-hidden="true"/><span>{label}</span></a>
+      )}</nav>
+      <div className="sidebar-bottom"><div className="secure"><ShieldCheck size={16}/><span>Private workspace<br/><small>Your buying data stays yours</small></span></div></div>
     </aside>
-    <main className="main" id="overview" tabIndex={-1}>
-      <header className="header"><div><div className="eyebrow">PERSONAL MARKET INTELLIGENCE</div><h1>Good evening.</h1><p className="subheading">Your gold and silver buying dashboard</p></div><div className="header-actions"><button className="icon-button theme-toggle" aria-label={`Switch to ${nextTheme(theme)} theme`} onClick={()=>setTheme(nextTheme(theme))}>{theme === 'dark' ? '☀' : '☾'}</button><button className="icon-button" onClick={()=>setPanel('settings')} aria-label="Open settings"><Settings size={17}/></button><button className="refresh" onClick={loadData} disabled={loading}><RefreshCw size={16}/> {loading ? 'Loading…' : 'Refresh'}</button></div></header>
-      <section className="notice" role="status"><div className="notice-icon"><Gauge size={19}/></div><div><strong>{loading ? 'Loading verified market data' : error ? 'Market data not available' : report ? (report.source || 'Verified benchmark data') : 'Market data connection pending'}</strong><p>{error || (report ? `Latest analysis for ${formatDate(report.asOfDate)}. Rates are benchmark values excluding GST and making charges. Last dashboard update: ${lastUpdated}.` : 'BullionIQ only issues BUY or WAIT signals after receiving and validating market prices. No sample prices or fabricated recommendations are shown.')}</p></div></section>
-      <section id="market" tabIndex={-1} className="section-heading"><div><div className="eyebrow">TODAY'S SNAPSHOT</div><h2>Metal watchlist</h2></div><span className="asof">{report ? `As of ${formatDate(report.asOfDate)}` : 'No verified observation yet'}</span></section>
-      {loading ? <div className="dashboard-state" role="status">Loading benchmark prices…</div> : error ? <div className="dashboard-state" role="alert"><p>Market data could not be loaded. No buying signal is available.</p><button className="refresh" onClick={loadData}>Retry market data</button></div> : <div className="metal-grid"><MetalCard name="Gold" purity="24K · 999" unit="INR / gram" data={report?.gold} source={report?.source} asOfDate={report?.asOfDate} icon={Coins}/><MetalCard name="Silver" purity="999" unit="INR / gram" data={report?.silver} source={report?.source} asOfDate={report?.asOfDate} icon={Activity}/></div>}
+    <main className="main" id="workspace-content" tabIndex={-1}>
+      <header className="header"><div><div className="eyebrow">BULLIONIQ · INDIA / INR</div><h1>{pageHeading[section]}</h1><p className="subheading">{pageDescription[section]}</p></div><div className="header-actions"><button className="icon-button theme-toggle" aria-label={`Switch to ${nextTheme(theme)} theme`} onClick={()=>setTheme(nextTheme(theme))}>{theme === 'dark' ? '☀' : '☾'}</button><button className="icon-button" onClick={()=>setPanel('settings')} aria-label="Open settings"><Settings size={17}/></button>{['overview','market','history'].includes(section) && <button className="refresh" onClick={loadData} disabled={loading}><RefreshCw size={16}/> {loading ? 'Loading…' : 'Refresh'}</button>}</div></header>
+      {section === 'overview' && <section aria-label="Overview page">
+        <section className="mini-panel overview-summary"><div className="eyebrow">TODAY'S SNAPSHOT</div><div className="overview-prices">{['gold','silver'].map(metal=><article key={metal}><span>{metal === 'gold' ? 'Gold · 24K' : 'Silver · 999'}</span><strong>{loading ? 'Loading…' : formatINR(report?.[metal]?.priceInrPerGram)}</strong><small>per gram · {report?.[metal]?.asOf ? formatDate(report[metal].asOf) : 'No verified observation'}</small></article>)}</div>{error && <p className="hint" role="status">Market data unavailable. Open Market to retry.</p>}<a className="page-link" href="#market" onClick={()=>setSection('market')}>View market analysis</a></section>
       <section className="mini-panel" aria-label="Recorded portfolio"><div className="eyebrow">YOUR RECORDED PORTFOLIO</div><div className="history-stats"><div><span>Total invoice spend</span><strong>{formatINR(holdings.spend)}</strong></div><div><span>Gold weight</span><strong>{holdings.gold.toFixed(3)} g</strong></div><div><span>Silver weight</span><strong>{holdings.silver.toFixed(3)} g</strong></div><div><span>Records</span><strong>{userData.purchases?.length || 0}</strong></div></div><p className="hint">Recorded gross weights and invoice costs, not current market valuation.</p></section>
-      <section id="history" tabIndex={-1} className="analysis-panel"><div className="section-heading"><div><div className="eyebrow">PRICE INTELLIGENCE</div><h2>Historical analysis</h2></div><div className="periods">{['7D','30D','90D','1Y'].map(p=><button key={p} aria-pressed={period===p} className={period===p?'selected':''} onClick={()=>setPeriod(p)}>{p}</button>)}</div></div>
+        <div className="overview-targets"><article className="mini-panel"><div className="eyebrow">BUYING PLAN</div><h3>Your monthly targets</h3><div className="target-row"><span>Gold</span><strong>{userData.targets.gold} g / month</strong></div><div className="target-row"><span>Silver</span><strong>{userData.targets.silver} g / month</strong></div><p className="hint">Targets can be adjusted in Settings.</p></article></div>
+      </section>}
+      {section === 'market' && <section aria-label="Market page">
+      <section className="notice" role="status"><div className="notice-icon"><Gauge size={19}/></div><div><strong>{loading ? 'Loading verified market data' : error ? 'Market data not available' : report ? (report.source || 'Verified benchmark data') : 'Market data connection pending'}</strong><p>{error || (report ? `Latest analysis for ${formatDate(report.asOfDate)}. Rates are benchmark values excluding GST and making charges. Last dashboard update: ${lastUpdated}.` : 'BullionIQ only issues BUY or WAIT signals after receiving and validating market prices. No sample prices or fabricated recommendations are shown.')}</p></div></section>
+      <section id="market-details" className="section-heading"><div><div className="eyebrow">TODAY'S SNAPSHOT</div><h2>Metal watchlist</h2></div><span className="asof">{report ? `As of ${formatDate(report.asOfDate)}` : 'No verified observation yet'}</span></section>
+      {loading ? <div className="dashboard-state" role="status">Loading benchmark prices…</div> : error ? <div className="dashboard-state" role="alert"><p>Market data could not be loaded. No buying signal is available.</p><button className="refresh" onClick={loadData}>Retry market data</button></div> : <div className="metal-grid"><MetalCard name="Gold" purity="24K · 999" unit="INR / gram" data={report?.gold} source={report?.source} asOfDate={report?.asOfDate} icon={Coins}/><MetalCard name="Silver" purity="999" unit="INR / gram" data={report?.silver} source={report?.source} asOfDate={report?.asOfDate} icon={Activity}/></div>}
+<article className="mini-panel"><div className="eyebrow">SIGNAL RULES</div><h3>Independent decisions</h3><p className="rule"><span className="dot gold"></span> Gold gets its own BUY / WAIT assessment.</p><p className="rule"><span className="dot silver"></span> Silver gets its own BUY / WAIT assessment.</p><p className="hint">Stale or missing data always suppresses a BUY signal. Benchmark prices exclude GST and jeweller charges.</p></article>
+      </section>}
+      {section === 'history' && <section aria-label="History page">
+      <section id="history-details" className="analysis-panel"><div className="section-heading"><div><div className="eyebrow">PRICE INTELLIGENCE</div><h2>Historical analysis</h2></div><div className="periods">{['7D','30D','90D','1Y'].map(p=><button key={p} aria-pressed={period===p} className={period===p?'selected':''} onClick={()=>setPeriod(p)}>{p}</button>)}</div></div>
         <div className="history-stats"><div><span>Gold observations</span><strong>{goldCount}</strong></div><div><span>Silver observations</span><strong>{silverCount}</strong></div><div><span>Gold 30-day avg.</span><strong>{formatINR(report?.gold?.average30d)}</strong></div><div><span>Silver 30-day avg.</span><strong>{formatINR(report?.silver?.average30d)}</strong></div></div>
         {loading ? <div className="dashboard-state" role="status">Loading price history…</div> : error ? <div className="dashboard-state">Price history unavailable.</div> : <div className="price-chart-grid">
           <PriceHistoryChart metal="gold" observations={observations} period={period} asOfDate={report?.asOfDate}/>
           <PriceHistoryChart metal="silver" observations={observations} period={period} asOfDate={report?.asOfDate}/>
         </div>}
       </section>
-      <section className="bottom-grid"><article className="mini-panel"><div className="eyebrow">BUYING PLAN</div><h3>Your monthly targets</h3><div className="target-row"><span>Gold</span><strong>{userData.targets.gold} g / month</strong></div><div className="target-row"><span>Silver</span><strong>{userData.targets.silver} g / month</strong></div><p className="hint">Targets can be adjusted in Settings.</p></article><article className="mini-panel"><div className="eyebrow">SIGNAL RULES</div><h3>Independent decisions</h3><p className="rule"><span className="dot gold"></span> Gold gets its own BUY / WAIT assessment.</p><p className="rule"><span className="dot silver"></span> Silver gets its own BUY / WAIT assessment.</p><p className="hint">Stale or missing data always suppresses a BUY signal. Benchmark prices exclude GST and jeweller charges.</p></article></section>
+
+      </section>}
+      {(purchaseVisited || section === 'purchases') && <div hidden={section !== 'purchases'}>
+        <WorkspaceBoundary key={authUser?.id || 'anonymous'} onClose={()=>{window.location.hash='overview';setSection('overview');}}><Suspense fallback={<div className="dashboard-state" role="status">Loading purchase tracker…</div>}>
+          <PurchaseTracker userData={userData} onUserDataChange={updateUserData} syncError={syncError} isSignedIn={Boolean(authSession?.accessToken)} sharedSync={Boolean(syncOrigin)} marketReport={report}/>
+        </Suspense></WorkspaceBoundary>
+      </div>}
+      {section === 'more' && <section className="more-page" aria-label="More page">
+        <button className="more-action" onClick={()=>authUser ? signOut() : setPanel('auth')}><UserRound size={22}/><span><strong>{authUser ? 'Sign out' : 'Sign in / account'}</strong><small>Manage your private account</small></span></button>
+        <button className="more-action" onClick={()=>setPanel(authSession?.accessToken ? 'alerts' : 'auth')}><Bell size={22}/><span><strong>Price alerts</strong><small>Manage buying notifications</small></span></button>
+        <button className="more-action" onClick={()=>setPanel(authSession?.accessToken ? 'backups' : 'auth')}><ShieldCheck size={22}/><span><strong>Backups</strong><small>Export or restore private records</small></span></button>
+        <button className="more-action" onClick={()=>setPanel('settings')}><Settings size={22}/><span><strong>Settings</strong><small>Profile and monthly targets</small></span></button>
+      </section>}
       <footer>BullionIQ <span>·</span> IBJA benchmark via India API <span>·</span> India / INR</footer>
     </main>
     {panel==='auth' && <AuthPanel initialNotice={authNotice} onClose={()=>{setPanel('');setAuthNotice('');}} onAuthenticated={loadAuthSession}/>}
@@ -379,7 +424,6 @@ export default function App() {
     <WorkspaceBoundary key={panel} onClose={()=>setPanel('')}><Suspense fallback={<div className="modal-backdrop"><section className="modal" role="dialog" aria-modal="true" aria-label="Loading workspace" tabIndex={-1}><p role="status">Loading workspace…</p><button onClick={()=>setPanel('')}>Cancel</button></section></div>}>
     {panel==='backups' && authSession?.accessToken && <BackupPanel key={authUser?.id} configured={accountReady} sharedSync={Boolean(syncOrigin)} onClose={()=>setPanel('')} onPreview={()=>runBackupAction()} onRestore={runBackupAction} onExport={async()=>downloadAccount(await accountOperation(authSession,null))} onImport={runImport}/>}
     {panel==='alerts' && authSession?.accessToken && <AlertPanel key={authUser?.id} request={localAlertRequest} sharedSync={Boolean(syncOrigin)} accountReady={accountReady} onClose={()=>setPanel('')}/>}
-    {panel==='purchases' && <PurchaseTracker onClose={()=>setPanel('')} userData={userData} onUserDataChange={updateUserData} syncError={syncError} isSignedIn={Boolean(authSession?.accessToken)} sharedSync={Boolean(syncOrigin)} marketReport={report}/>}
     </Suspense></WorkspaceBoundary>
   </div>;
 }
