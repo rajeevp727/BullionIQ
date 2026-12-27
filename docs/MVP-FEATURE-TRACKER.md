@@ -526,3 +526,10 @@ PR [#120](https://github.com/rajeevp727/BullionIQ/pull/120) merged at `4b5b2afb1
 
 ### Feature 96 — Fix blank production page and require actual rendering
 Reproduced on the live URL in Chromium: `Uncaught ReferenceError: React is not defined` in compiled JS. Configure existing Vite React plugin with automatic JSX runtime for every component including lazy workspaces; add root-level error boundary and initial loading fallback. Require actual built React dashboard, market, login dialog, settings, lazy purchase form rendering at desktop/mobile metrics with zero uncaught exceptions. Certify exact UI groups alongside 14 account-storage groups and source checks; run before deployment and on the live HTTPS site after upload. No live sign-in or account changes. Deploy only to existing approved Free resource after passing full PR/main CI.
+
+
+### F96 closure — 27 Dec 2026
+PR [#121](https://github.com/rajeevp727/BullionIQ/pull/121) merged at `2e06accc1f62ce9e90c42e28bb5484df9e72c392`. PR CI 52051609985 passed 257 regressions, 14 account browser groups, four real compiled UI groups and zero SAST findings. Main CI 52051751710 deployed and independently verified exact static files and live desktop/mobile UI rendering. The owner-facing dashboard and market data were observed in Chrome. Live TriSend sign-in not verified.
+
+### Feature 97 — Reusable configured Android launcher
+Use the verified canonical Azure HTTPS URL as the default in the native launcher and Android build workflow. The app opens the hosted React UI on demand, so regular React releases and public data updates require no APK rebuild. Keep the existing Android-only path triggers, manual verified replacement option, canonical URL validation and non-embedded browser storage behavior. Verify the built DEX contains the configured URL, record URL and checksum in the packaged build information, run Android unit/lint/emulator tests and full CI. No native token handling or additional hosting; actual physical-device, live TriSend and stable distribution signing remain separate acceptance.

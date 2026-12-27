@@ -2,7 +2,7 @@ plugins { id 'com.android.application' version '8.7.3' }
 
 // Mirror SiteUrl's canonical public HTTPS contract at build time. Empty means an
 // intentionally unconfigured launcher; never substitute an unverified host.
-def site = providers.gradleProperty('bullionSiteUrl').orElse('').get()
+def site = providers.gradleProperty('bullionSiteUrl').orElse('https://zealous-glacier-0da209200.4.azurestaticapps.net/').get()
 def validSite = { String value ->
     try {
         if (value.length() > 2048) return false
