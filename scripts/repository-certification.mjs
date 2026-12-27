@@ -1,3 +1,4 @@
+import { budgets,checkBudget } from '../apps/web/scripts/build-budget.mjs';
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, lstatSync, readFileSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
@@ -19,8 +20,8 @@ export function parseUiReport(report) {
   return [...UI_GROUPS];
 }
 const MAX_BYTES = 2 * 1024 * 1024;
-const MINIMUMS = Object.freeze({ worker: 58, web: 146, operations: 53 });
-const STATIC_MINIMUMS = Object.freeze({ javascript: 25, androidJava: 3, androidManifest: 1, workflows: 5, credentialFiles: 75 });
+const MINIMUMS = Object.freeze({ worker: 58, web: 172, operations: 76 });
+const STATIC_MINIMUMS = Object.freeze({ javascript: 51, androidJava: 3, androidManifest: 1, workflows: 6, credentialFiles: 148 });
 const TAP_KEYS = ['tests','pass','fail','cancelled','skipped','todo'];
 const integer = n => Number.isSafeInteger(n) && n >= 0;
 const record = n => n !== null && typeof n === 'object' && !Array.isArray(n);
@@ -29,11 +30,14 @@ class EvidenceError extends Error {}
 const exactKeys = (value, keys) => record(value) && Object.keys(value).length === keys.length && keys.every(k=>Object.hasOwn(value,k));
 const cleanLog = text => text.replace(/\x1b\[[0-9;]*m/g,'');
 const validateContext = context => {
-  check(exactKeys(context,['commit','runId','attempt','event']), 'INVALID_CI_CONTEXT');
+  check(exactKeys(context,['commit','runId','attempt','event','ref','publishProduction']), 'INVALID_CI_CONTEXT');
   check(typeof context.commit==='string' && /^[a-f0-9]{40}$/.test(context.commit), 'INVALID_COMMIT');
   check(typeof context.runId==='string' && /^[1-9]\d{0,19}$/.test(context.runId), 'INVALID_RUN_ID');
   check(typeof context.attempt==='string' && /^[1-9]\d{0,5}$/.test(context.attempt), 'INVALID_RUN_ATTEMPT');
-  check(['pull_request','push'].includes(context.event), 'UNSUPPORTED_EVENT');
+  check(['pull_request','push','workflow_dispatch'].includes(context.event), 'UNSUPPORTED_EVENT');
+  check(typeof context.publishProduction==='boolean','INVALID_RELEASE_INTENT');
+  check(context.event==='pull_request'?/^refs\/pull\/\d+\/merge$/.test(context.ref):context.ref==='refs/heads/main','UNSUPPORTED_RELEASE_REF');
+  check(context.event==='workflow_dispatch'||context.publishProduction===false,'UNAPPROVED_RELEASE_INTENT');
   return context;
 };
 function sameContext(actual, expected) {
@@ -94,10 +98,24 @@ function validateBundlePolicy(report) {
   check(exactKeys(report,['status','javascriptBundles','liveDeploymentVerified'])&&report.status==='passed_react_only_bundle_policy'&&integer(report.javascriptBundles)&&report.javascriptBundles>0&&report.liveDeploymentVerified===false,'BUNDLE_POLICY_INCOMPLETE');
   return report;
 }
-export function webEvidence(context,nodeLog,staticReport,sourcePolicy,bundlePolicy,browserReport,uiReport) {
-  return {version:2,kind:'web',context:validateContext(context),regressions:parseNodeRegression(nodeLog),
+export function parseMobileReport(report){
+  check(exactKeys(report,['status','physicalDeviceVerified'])&&report.status==='passed_mobile_install_assets'&&report.physicalDeviceVerified===false,'MOBILE_ASSET_GATE_INCOMPLETE');
+  return report;
+}
+const validDay=value=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value)&&Number.isFinite(Date.parse(value))&&new Date(value).toISOString().slice(0,10)===value;
+export function parseArtifactReport(report){
+  check(exactKeys(report,['status','fileCount','manifestSha256','gzip','market','liveDeploymentVerified'])&&report.status==='passed_release_artifact_policy'&&report.liveDeploymentVerified===false&&integer(report.fileCount)&&report.fileCount>=10&&report.fileCount<=1000&&typeof report.manifestSha256==='string'&&/^[a-f0-9]{64}$/.test(report.manifestSha256),'RELEASE_ARTIFACT_INCOMPLETE');
+  check(exactKeys(report.gzip,Object.keys(budgets))&&Object.values(report.gzip).every(x=>integer(x)&&x>0)&&report.gzip.totalJs>=report.gzip.initialJs,'RELEASE_BUDGET_INVALID');
+  try{checkBudget(report.gzip);}catch{throw new EvidenceError('RELEASE_BUDGET_EXCEEDED');}
+  const m=report.market;
+  check(exactKeys(m,['reportDate','checkedIndiaDate','reportCurrent','observationCount','goldStatus','silverStatus','collectionMode','delayFromPrimaryMinutes'])&&validDay(m.reportDate)&&validDay(m.checkedIndiaDate)&&m.reportDate<=m.checkedIndiaDate&&m.reportCurrent===(m.reportDate===m.checkedIndiaDate)&&integer(m.observationCount)&&m.observationCount<=100000&&['OK','STALE_DATA','NO_DATA','INSUFFICIENT_HISTORY'].includes(m.goldStatus)&&['OK','STALE_DATA','NO_DATA','INSUFFICIENT_HISTORY'].includes(m.silverStatus)&&['local','manual','scheduled-primary','scheduled-recovery'].includes(m.collectionMode)&&(m.collectionMode.startsWith('scheduled-')?integer(m.delayFromPrimaryMinutes):m.delayFromPrimaryMinutes===null),'RELEASE_MARKET_EVIDENCE_INVALID');
+  return report;
+}
+export function webEvidence(context,nodeLog,staticReport,sourcePolicy,bundlePolicy,browserReport,uiReport,mobileReport,artifactReport) {
+  return {version:3,kind:'web',context:validateContext(context),regressions:parseNodeRegression(nodeLog),
     staticCounts:parseStaticReport(staticReport),sourcePolicy:validateSourcePolicy(sourcePolicy),
     bundlePolicy:validateBundlePolicy(bundlePolicy),browserGroups:parseBrowserReport(browserReport),uiGroups:parseUiReport(uiReport),
+    mobileAssets:parseMobileReport(mobileReport),releaseArtifact:parseArtifactReport(artifactReport),
     npmHighSeverityAuditPassed:true,webBuildPassed:true,scriptsValidated:true};
 }
 export const EXTERNAL_GATES=Object.freeze([
@@ -105,12 +123,12 @@ export const EXTERNAL_GATES=Object.freeze([
   'google_microsoft_live_oauth_pkce_and_login_csrf','actual_browser_device_storage_lifecycle_and_account_switch',
   'live_market_feed_and_0800_ist_timing','private_json_export_restore_on_actual_device',
   'configured_android_apk_and_physical_device','installed_ios_web_app_and_physical_device','browser_accessibility_and_deployed_security_acceptance',
-  'actual_inr_operating_cost_and_plan_limits','owner_end_to_end_acceptance'
+  'actual_inr_operating_cost_and_plan_limits','owner_end_to_end_acceptance','configured_cloudflare_worker_d1_keyring_and_live_cross_platform_sync','actual_key_recovery_and_historical_archive_migration','live_market_publication_without_software_release'
 ]);
 export function combineEvidence(context,web,webResult) {
   validateContext(context);
   check(webResult==='success','UPSTREAM_JOB_NOT_SUCCESSFUL');
-  check(exactKeys(web,['version','kind','context','regressions','staticCounts','sourcePolicy','bundlePolicy','browserGroups','uiGroups','npmHighSeverityAuditPassed','webBuildPassed','scriptsValidated'])&&web.version===2&&web.kind==='web','WEB_EVIDENCE_INVALID');
+  check(exactKeys(web,['version','kind','context','regressions','staticCounts','sourcePolicy','bundlePolicy','browserGroups','uiGroups','mobileAssets','releaseArtifact','npmHighSeverityAuditPassed','webBuildPassed','scriptsValidated'])&&web.version===3&&web.kind==='web','WEB_EVIDENCE_INVALID');
   sameContext(web.context,context);
   check(web.npmHighSeverityAuditPassed===true&&web.webBuildPassed===true&&web.scriptsValidated===true,'REQUIRED_CHECK_NOT_PASSED');
   check(exactKeys(web.regressions,['worker','web','operations']),'NODE_SUITE_COUNT_MISMATCH');
@@ -118,14 +136,17 @@ export function combineEvidence(context,web,webResult) {
   const staticCounts=validateStaticCounts(web.staticCounts),browserGroups=validateDynamicGroups(web.browserGroups);
   const uiGroups=parseUiReport({status:'passed_rendered_ui',groups:web.uiGroups,liveDeploymentVerified:false,liveAuthVerified:false});
   const sourcePolicy=validateSourcePolicy(web.sourcePolicy),bundlePolicy=validateBundlePolicy(web.bundlePolicy);
+  const mobileAssets=parseMobileReport(web.mobileAssets),releaseArtifact=parseArtifactReport(web.releaseArtifact);
   const total=Object.values(regression).reduce((sum,r)=>sum+r.tests,0);
-  return {version:2,scope:'react_only_repository_validation',status:'repository_checks_passed',context,
+  return {version:3,scope:'react_only_repository_validation',status:'repository_checks_passed',context,
     regression:{total,passed:total,failed:0,skipped:0,suites:regression},
     builds:{webProduction:'passed'},dependencyAudits:{npm:'high_critical_gate_passed'},
     staticSecurity:{status:'targeted_checks_passed',findings:0,counts:staticCounts},
     browserSecurity:{status:'isolated_chromium_indexeddb_checks_passed',passed:browserGroups.length,groups:browserGroups},
     renderedUi:{status:'compiled_browser_ui_passed',passed:uiGroups.length,groups:uiGroups},
-    storage:{provider:'browser_indexeddb',sourcePolicy,bundlePolicy,serverBackendRemoved:true},
+    mobileAssets,releaseArtifact,
+    storage:{provider:'browser_indexeddb',encryption:'aes_256_gcm',optionalSharedProvider:'cloudflare_worker_d1_unverified',sourcePolicy,bundlePolicy,serverBackendRemoved:true},
+    releaseControl:{manualMainApprovalRequested:context.event==='workflow_dispatch'&&context.publishProduction,automaticPublicationAllowed:false},
     productionStatus:'blocked_external_acceptance',productionCertified:false,liveDeploymentVerified:false,actualCostVerified:false,
     externalGates:EXTERNAL_GATES.map(id=>({id,status:'unverified'}))};
 }
@@ -141,9 +162,21 @@ function parseJson(text) {
   check(typeof text==='string' && text.length>0 && text.length<=MAX_BYTES,'EVIDENCE_JSON_INVALID');
   try { return JSON.parse(text); } catch { throw new EvidenceError('EVIDENCE_JSON_INVALID'); }
 }
+// GitHub event inputs are strings in the event payload; accept exact boolean
+// representations only. A missing input is verification-only.
+export function dispatchApproval(event,payload){
+  if(event!=='workflow_dispatch')return false;
+  const value=payload?.inputs?.publish_production;
+  if(value===undefined||value===false||value==='false')return false;
+  check(value===true||value==='true','INVALID_RELEASE_INTENT');
+  return true;
+}
 function runtimeContext(env) {
   check(env.GITHUB_ACTIONS==='true','CI_EXECUTION_ONLY');
-  const context=validateContext({commit:env.GITHUB_SHA,runId:env.GITHUB_RUN_ID,attempt:env.GITHUB_RUN_ATTEMPT,event:env.GITHUB_EVENT_NAME});
+  const event=env.GITHUB_EVENT_NAME;
+  if(event==='workflow_dispatch')check(typeof env.GITHUB_EVENT_PATH==='string'&&isAbsolute(env.GITHUB_EVENT_PATH),'EVENT_EVIDENCE_REQUIRED');
+  const publishProduction=dispatchApproval(event,event==='workflow_dispatch'?parseJson(readBounded(env.GITHUB_EVENT_PATH)):null);
+  const context=validateContext({commit:env.GITHUB_SHA,runId:env.GITHUB_RUN_ID,attempt:env.GITHUB_RUN_ATTEMPT,event,ref:env.GITHUB_REF,publishProduction});
   const root=fileURLToPath(new URL('../',import.meta.url));
   const actual=execFileSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8',stdio:['ignore','pipe','ignore'],timeout:5000}).trim();
   check(actual===context.commit,'CHECKOUT_SHA_MISMATCH');
@@ -158,7 +191,7 @@ export function main(args=process.argv.slice(2),env=process.env) {
     if(args[0]==='web') {
       const evidence=webEvidence(context,readBounded(at('bullioniq-node-tests.log')),
         parseJson(readBounded(at('bullioniq-static.json'))),parseJson(readBounded(at('bullioniq-source.json'))),
-        parseJson(readBounded(at('bullioniq-bundle.json'))),parseJson(readBounded(at('bullioniq-browser.json'))),parseJson(readBounded(at('bullioniq-ui.json'))));
+        parseJson(readBounded(at('bullioniq-bundle.json'))),parseJson(readBounded(at('bullioniq-browser.json'))),parseJson(readBounded(at('bullioniq-ui.json'))),parseJson(readBounded(at('bullioniq-mobile.json'))),parseJson(readBounded(at('bullioniq-release-artifact.json'))));
       check(typeof env.GITHUB_OUTPUT==='string' && isAbsolute(env.GITHUB_OUTPUT),'GITHUB_OUTPUT_REQUIRED');
       appendFileSync(env.GITHUB_OUTPUT,'evidence='+JSON.stringify(evidence)+'\n');
       console.log(JSON.stringify({status:'job_evidence_recorded',kind:evidence.kind,context}));
@@ -166,6 +199,8 @@ export function main(args=process.argv.slice(2),env=process.env) {
       const result=combineEvidence(context,parseJson(env.BULLIONIQ_WEB_EVIDENCE),env.BULLIONIQ_WEB_RESULT);
       const report=JSON.stringify(result,null,2)+'\n';
       writeFileSync(at('bullioniq-repository-validation.json'),report,{mode:0o600});
+      check(typeof env.GITHUB_OUTPUT==='string'&&isAbsolute(env.GITHUB_OUTPUT),'GITHUB_OUTPUT_REQUIRED');
+      appendFileSync(env.GITHUB_OUTPUT,'publish_approved='+String(result.releaseControl.manualMainApprovalRequested)+'\nartifact_sha256='+result.releaseArtifact.manifestSha256+'\n');
       console.log(report);
     }
     return 0;
