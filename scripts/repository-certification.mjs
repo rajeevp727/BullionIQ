@@ -2,11 +2,17 @@ import { execFileSync } from 'node:child_process';
 import { appendFileSync, lstatSync, readFileSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { GROUPS } from './dynamic-security.mjs';
+export const GROUPS=Object.freeze([
+ 'clean initialization and isolation','concurrent independent transactions preserve both purchases',
+ 'successful update retains previous version','stale concurrent edit rejected','successful delete persists one remaining purchase',
+ 'invalid mutation aborts without data loss','sign-out guard prevents queued write','different account cannot import exported JSON',
+ 'revision-bound restore with rollback','stale restore rejected','local reminder and preferences atomically persisted once',
+ 'exactly two serialized JSON records and no credentials','browser process restart preserves exact account data','single JSON object per account persisted'
+]);
 
 const MAX_BYTES = 2 * 1024 * 1024;
-const MINIMUMS = Object.freeze({ worker: 117, web: 168, operations: 164, api: 165 });
-const STATIC_MINIMUMS = Object.freeze({ javascript: 40, dotnetSource: 11, androidJava: 3, androidManifest: 1, workflows: 5, credentialFiles: 154 });
+const MINIMUMS = Object.freeze({ worker: 58, web: 146, operations: 46 });
+const STATIC_MINIMUMS = Object.freeze({ javascript: 25, androidJava: 3, androidManifest: 1, workflows: 5, credentialFiles: 75 });
 const TAP_KEYS = ['tests','pass','fail','cancelled','skipped','todo'];
 const integer = n => Number.isSafeInteger(n) && n >= 0;
 const record = n => n !== null && typeof n === 'object' && !Array.isArray(n);
@@ -53,12 +59,6 @@ export function parseNodeRegression(text) {
   }
   return result;
 }
-export function parseApiRegression(text) {
-  const summaries=[...cleanLog(text).matchAll(/^Passed!\s*-\s*Failed:\s*(\d+),\s*Passed:\s*(\d+),\s*Skipped:\s*(\d+),\s*Total:\s*(\d+),.*BullionIQ\.Api\.Tests\.dll\s*\(net10\.0\)\s*$/gm)];
-  check(summaries.length===1, 'API_SUMMARY_MISSING_OR_AMBIGUOUS');
-  const [,failed,passed,skipped,tests]=summaries[0];
-  return validateCount({tests:Number(tests),passed:Number(passed),failed:Number(failed),skipped:Number(skipped),cancelled:0,todo:0},MINIMUMS.api);
-}
 function validateStaticCounts(counts) {
   check(exactKeys(counts, Object.keys(STATIC_MINIMUMS)), 'STATIC_SCOPE_INVALID');
   for (const name of Object.keys(STATIC_MINIMUMS))
@@ -74,81 +74,50 @@ function validateDynamicGroups(groups) {
   check(Array.isArray(groups) && groups.length===GROUPS.length && new Set(groups).size===GROUPS.length && GROUPS.every(name=>groups.includes(name)), 'DYNAMIC_SCOPE_INCOMPLETE');
   return [...GROUPS];
 }
-export function parseDynamicReport(report) {
-  check(record(report) && report.version===1 && report.scope==='isolated_loopback_kestrel_https_unified_json_synthetic_identity' &&
-    report.status==='passed_targeted_dynamic_checks' && report.liveDeploymentVerified===false &&
-    report.passed===GROUPS.length && report.total===GROUPS.length && !Object.hasOwn(report,'failure') &&
-    Array.isArray(report.results) && report.results.every(r=>exactKeys(r,['name','status']) && r.status==='passed'), 'DYNAMIC_GATE_INCOMPLETE');
-  return validateDynamicGroups(report.results.map(r=>r.name));
+export function parseBrowserReport(report) {
+  check(exactKeys(report,['status','groups','liveDeploymentVerified'])&&report.status==='passed_browser_indexeddb_checks'&&report.liveDeploymentVerified===false,'BROWSER_GATE_INCOMPLETE');
+  return validateDynamicGroups(report.groups);
 }
 function validateSourcePolicy(report) {
-  check(exactKeys(report,['version','scope','status','findings','sourceFiles','templateFiles'])&&
-    report.version===1&&report.scope==='tracked_runtime_and_private_layout'&&
-    report.status==='passed_json_only_source_policy'&&report.findings===0&&
-    integer(report.sourceFiles)&&report.sourceFiles>=22&&report.templateFiles===4,'JSON_SOURCE_POLICY_INCOMPLETE');
+  check(exactKeys(report,['status','sourceFiles','liveDeploymentVerified'])&&report.status==='passed_react_only_source_policy'&&integer(report.sourceFiles)&&report.sourceFiles>=20&&report.liveDeploymentVerified===false,'SOURCE_POLICY_INCOMPLETE');
   return report;
 }
-function validateApiGraph(report) {
-  check(exactKeys(report,['version','scope','status','findings'])&&report.version===1&&
-    report.scope==='restored_api_dependency_graph'&&report.status==='passed_json_only_api_graph'&&
-    report.findings===0,'JSON_API_GRAPH_INCOMPLETE');
+function validateBundlePolicy(report) {
+  check(exactKeys(report,['status','javascriptBundles','liveDeploymentVerified'])&&report.status==='passed_react_only_bundle_policy'&&integer(report.javascriptBundles)&&report.javascriptBundles>0&&report.liveDeploymentVerified===false,'BUNDLE_POLICY_INCOMPLETE');
   return report;
 }
-export function webEvidence(context, nodeLog, staticReport, sourcePolicy) {
-  return { version:1, kind:'web', context:validateContext(context), regressions:parseNodeRegression(nodeLog),
-    staticCounts:parseStaticReport(staticReport), sourcePolicy:validateSourcePolicy(sourcePolicy), npmHighSeverityAuditPassed:true, webBuildPassed:true, scriptsValidated:true };
+export function webEvidence(context,nodeLog,staticReport,sourcePolicy,bundlePolicy,browserReport) {
+  return {version:2,kind:'web',context:validateContext(context),regressions:parseNodeRegression(nodeLog),
+    staticCounts:parseStaticReport(staticReport),sourcePolicy:validateSourcePolicy(sourcePolicy),
+    bundlePolicy:validateBundlePolicy(bundlePolicy),browserGroups:parseBrowserReport(browserReport),
+    npmHighSeverityAuditPassed:true,webBuildPassed:true,scriptsValidated:true};
 }
-export function apiEvidence(context, apiLog, dynamicReport, apiGraph) {
-  return { version:1, kind:'api', context:validateContext(context), regression:parseApiRegression(apiLog),
-    dynamicGroups:parseDynamicReport(dynamicReport), apiGraph:validateApiGraph(apiGraph), nugetHighSeverityAuditPassed:true, apiReleaseBuildPassed:true };
-}
-
-// This is deliberately immutable: synthetic CI cannot change external gates to verified,
-// trust operator attestations, or declare an actual deployment certified.
-export const EXTERNAL_GATES = Object.freeze([
-  'deployed_web_api_https_and_proxy_security',
-  'triSend_live_otp_identity_and_session_revocation',
-  'google_microsoft_live_oauth_pkce_and_login_csrf',
-  'durable_private_storage_and_two_account_crud',
-  'authenticated_legacy_account_data_migration_and_reconciliation',
-  'live_market_feed_and_0800_ist_timing',
-  'private_worker_and_verified_alert_delivery',
-  'independent_encrypted_backup_restore_drill',
-  'configured_android_apk_and_physical_device',
-  'browser_accessibility_and_deployed_security_acceptance',
-  'live_monitoring_and_alerting',
-  'actual_inr_operating_cost_and_plan_limits',
-  'owner_end_to_end_acceptance'
+export const EXTERNAL_GATES=Object.freeze([
+  'deployed_static_web_https_and_security_headers','triSend_live_otp_identity_and_session_revocation',
+  'google_microsoft_live_oauth_pkce_and_login_csrf','actual_browser_device_storage_lifecycle_and_account_switch',
+  'live_market_feed_and_0800_ist_timing','private_json_export_restore_on_actual_device',
+  'configured_android_apk_and_physical_device','browser_accessibility_and_deployed_security_acceptance',
+  'actual_inr_operating_cost_and_plan_limits','owner_end_to_end_acceptance'
 ]);
-export function combineEvidence(context, web, api, webResult, apiResult) {
+export function combineEvidence(context,web,webResult) {
   validateContext(context);
-  check(webResult==='success' && apiResult==='success','UPSTREAM_JOB_NOT_SUCCESSFUL');
-  check(exactKeys(web,['version','kind','context','regressions','staticCounts','sourcePolicy','npmHighSeverityAuditPassed','webBuildPassed','scriptsValidated']) &&
-    web.version===1 && web.kind==='web', 'WEB_EVIDENCE_INVALID');
-  check(exactKeys(api,['version','kind','context','regression','dynamicGroups','apiGraph','nugetHighSeverityAuditPassed','apiReleaseBuildPassed']) &&
-    api.version===1 && api.kind==='api', 'API_EVIDENCE_INVALID');
-  sameContext(web.context,context); sameContext(api.context,context);
-  check(web.npmHighSeverityAuditPassed===true && web.webBuildPassed===true && web.scriptsValidated===true &&
-    api.nugetHighSeverityAuditPassed===true && api.apiReleaseBuildPassed===true, 'REQUIRED_CHECK_NOT_PASSED');
-  check(exactKeys(web.regressions,['worker','web','operations']), 'NODE_SUITE_COUNT_MISMATCH');
-  const regression = Object.fromEntries(['worker','web','operations'].map(name=>[name,validateCount(web.regressions[name],MINIMUMS[name])]));
-  regression.api=validateCount(api.regression,MINIMUMS.api);
-  const staticCounts=validateStaticCounts(web.staticCounts), dynamicGroups=validateDynamicGroups(api.dynamicGroups);
-  const sourcePolicy=validateSourcePolicy(web.sourcePolicy), apiGraph=validateApiGraph(api.apiGraph);
+  check(webResult==='success','UPSTREAM_JOB_NOT_SUCCESSFUL');
+  check(exactKeys(web,['version','kind','context','regressions','staticCounts','sourcePolicy','bundlePolicy','browserGroups','npmHighSeverityAuditPassed','webBuildPassed','scriptsValidated'])&&web.version===2&&web.kind==='web','WEB_EVIDENCE_INVALID');
+  sameContext(web.context,context);
+  check(web.npmHighSeverityAuditPassed===true&&web.webBuildPassed===true&&web.scriptsValidated===true,'REQUIRED_CHECK_NOT_PASSED');
+  check(exactKeys(web.regressions,['worker','web','operations']),'NODE_SUITE_COUNT_MISMATCH');
+  const regression=Object.fromEntries(['worker','web','operations'].map(name=>[name,validateCount(web.regressions[name],MINIMUMS[name])]));
+  const staticCounts=validateStaticCounts(web.staticCounts),browserGroups=validateDynamicGroups(web.browserGroups);
+  const sourcePolicy=validateSourcePolicy(web.sourcePolicy),bundlePolicy=validateBundlePolicy(web.bundlePolicy);
   const total=Object.values(regression).reduce((sum,r)=>sum+r.tests,0);
-  return {
-    version:1, scope:'repository_validation_only', status:'repository_checks_passed', context,
-    regression:{ total, passed:total, failed:0, skipped:0, suites:regression },
-    builds:{ apiRelease:'passed', webProduction:'passed' },
-    dependencyAudits:{ npm:'high_critical_gate_passed', nuget:'high_critical_gate_passed' },
-    staticSecurity:{ status:'targeted_checks_passed', findings:0, counts:staticCounts },
-    dynamicSecurity:{ status:'isolated_loopback_checks_passed', passed:dynamicGroups.length, groups:dynamicGroups },
-    storage:{provider:'UnifiedJson',sourcePolicy,apiGraph,realDataMigrationVerified:false,actualDurableHostVerified:false},
-    productionStatus:'blocked_external_acceptance', productionCertified:false,
-    liveDeploymentVerified:false, actualCostVerified:false,
-    externalGates:EXTERNAL_GATES.map(id=>({id,status:'unverified'})),
-    cosmos:{ status:'retired_runtime_legacy_migration_only', note:'Runtime retired; original data and isolated migration tooling preserved. Real migration unverified.' }
-  };
+  return {version:2,scope:'react_only_repository_validation',status:'repository_checks_passed',context,
+    regression:{total,passed:total,failed:0,skipped:0,suites:regression},
+    builds:{webProduction:'passed'},dependencyAudits:{npm:'high_critical_gate_passed'},
+    staticSecurity:{status:'targeted_checks_passed',findings:0,counts:staticCounts},
+    browserSecurity:{status:'isolated_chromium_indexeddb_checks_passed',passed:browserGroups.length,groups:browserGroups},
+    storage:{provider:'browser_indexeddb',sourcePolicy,bundlePolicy,serverBackendRemoved:true},
+    productionStatus:'blocked_external_acceptance',productionCertified:false,liveDeploymentVerified:false,actualCostVerified:false,
+    externalGates:EXTERNAL_GATES.map(id=>({id,status:'unverified'}))};
 }
 
 function readBounded(path) {
@@ -173,19 +142,18 @@ function runtimeContext(env) {
 }
 export function main(args=process.argv.slice(2),env=process.env) {
   try {
-    check(args.length===1 && ['web','api','combine'].includes(args[0]),'EVIDENCE_MODE_REQUIRED');
+    check(args.length===1 && ['web','combine'].includes(args[0]),'EVIDENCE_MODE_REQUIRED');
     const context=runtimeContext(env);
     const at=name=>join(env.RUNNER_TEMP,name);
-    if(args[0]==='web' || args[0]==='api') {
-      const evidence=args[0]==='web' ?
-        webEvidence(context,readBounded(at('bullioniq-node-tests.log')),parseJson(readBounded(at('bullioniq-static.json'))),parseJson(readBounded(at('bullioniq-json-source.json')))):
-        apiEvidence(context,readBounded(at('bullioniq-api-tests.log')),parseJson(readBounded(at('bullioniq-dynamic.json'))),parseJson(readBounded(at('bullioniq-json-api.json'))));
+    if(args[0]==='web') {
+      const evidence=webEvidence(context,readBounded(at('bullioniq-node-tests.log')),
+        parseJson(readBounded(at('bullioniq-static.json'))),parseJson(readBounded(at('bullioniq-source.json'))),
+        parseJson(readBounded(at('bullioniq-bundle.json'))),parseJson(readBounded(at('bullioniq-browser.json'))));
       check(typeof env.GITHUB_OUTPUT==='string' && isAbsolute(env.GITHUB_OUTPUT),'GITHUB_OUTPUT_REQUIRED');
       appendFileSync(env.GITHUB_OUTPUT,'evidence='+JSON.stringify(evidence)+'\n');
       console.log(JSON.stringify({status:'job_evidence_recorded',kind:evidence.kind,context}));
     } else {
-      const result=combineEvidence(context,parseJson(env.BULLIONIQ_WEB_EVIDENCE),parseJson(env.BULLIONIQ_API_EVIDENCE),
-        env.BULLIONIQ_WEB_RESULT,env.BULLIONIQ_API_RESULT);
+      const result=combineEvidence(context,parseJson(env.BULLIONIQ_WEB_EVIDENCE),env.BULLIONIQ_WEB_RESULT);
       const report=JSON.stringify(result,null,2)+'\n';
       writeFileSync(at('bullioniq-repository-validation.json'),report,{mode:0o600});
       console.log(report);

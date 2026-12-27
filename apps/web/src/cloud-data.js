@@ -128,25 +128,6 @@ function isPurchase(p) {
     Number.isFinite(Number(p.totalPaid)) && Number(p.totalPaid) >= 0;
 }
 
-export function mergeUserData(remote, local, { pendingTargets = false, pendingProfile = undefined, deletedPurchaseIds = [], pendingPurchaseIds = null } = {}) {
-  const merged = new Map();
-  const pending = pendingPurchaseIds === null ? null : new Set(pendingPurchaseIds);
-  for (const item of remote?.purchases || []) {
-    if (isPurchase(item)) merged.set(item.id, item);
-  }
-  for (const item of local?.purchases || []) {
-    if (isPurchase(item) && (pending === null || pending.has(item.id))) merged.set(item.id, item);
-  }
-  for (const id of deletedPurchaseIds) merged.delete(id);
-  if (merged.size > 5000) throw new Error('Combined purchases exceed the 5000 record limit. No cloud changes were saved.');
-  const localHasProfile = Boolean(local?.profile?.name || local?.profile?.dob);
-  return normalizeUserData({
-    profile: (pendingProfile ?? localHasProfile) ? local?.profile : remote?.profile,
-    targets: pendingTargets ? local?.targets : remote?.targets,
-    purchases: [...merged.values()].sort((a, b) => b.date.localeCompare(a.date))
-  });
-}
-
 function assertPurchaseLimit(data) {
   if (Array.isArray(data?.purchases) && data.purchases.length > 5000) throw new Error('Purchase limit exceeded (5000 records). No changes were saved.');
 }
@@ -171,64 +152,6 @@ function accountStorageKey(userId) {
   return ACCOUNT_STORAGE_PREFIX + encodeURIComponent(String(userId));
 }
 
-function privateApiOrigin(value) {
-  const url = new URL(value);
-  if (!(url.protocol === 'https:' || (url.protocol === 'http:' && ['localhost','127.0.0.1','[::1]'].includes(url.hostname))) || url.username || url.password || url.pathname !== '/' || url.search || url.hash)
-    throw new Error('Invalid data API origin.');
-  return url.origin;
-}
-// Cloud documents are authoritative: never silently repair or truncate a response.
-export function validateCloudDocument(body, expectedUserId, { saved = false } = {}) {
-  const object = v => v !== null && typeof v === 'object' && !Array.isArray(v);
-  const invalid = () => { throw new Error('Invalid cloud data response. Local changes remain pending.'); };
-  if (!object(body) || typeof body.userId !== 'string' || !body.userId.trim() ||
-      (expectedUserId !== undefined && body.userId !== expectedUserId) ||
-      typeof body.revision !== 'string' || !body.revision.trim() || (saved && body.revision === 'new') ||
-      !object(body.profile) || !object(body.targets) || !Array.isArray(body.purchases)) invalid();
-  if (typeof body.profile.name !== 'string' || body.profile.name.length > 100 ||
-      !(body.profile.dob === null || body.profile.dob === '' || validProfileDate(body.profile.dob))) invalid();
-  for (const metal of ['gold','silver']) if (validTarget(body.targets[metal], null) === null) invalid();
-  assertPurchaseLimit(body);
-  const ids = new Set();
-  for (const p of body.purchases) {
-    if (!object(p) || !isPurchase(p) || !p.id.trim() || p.id.trim() !== p.id || p.id.length > 100 ||
-        ids.has(p.id) || !validProfileDate(p.date) || typeof p.weightGrams !== 'number' ||
-        p.weightGrams < .001 || p.weightGrams > 100000 ||
-        Math.abs(p.weightGrams*1000-Math.round(p.weightGrams*1000)) > .000001 ||
-        typeof p.totalPaid !== 'number' || p.totalPaid > 1000000000) invalid();
-    ids.add(p.id);
-  }
-  return { ...normalizeUserData(body), revision: body.revision };
-}
-
-export async function fetchUserData(apiUrl, accessToken, fetchImpl = fetch, expectedUserId) {
-  if (!apiUrl || !accessToken) throw new Error('Sign in and configure the BullionIQ data API to sync.');
-  const response = await fetchImpl(privateApiOrigin(apiUrl) + '/api/me/data', {
-    redirect: 'error', cache: 'no-store',
-    headers: { Authorization: 'Bearer ' + accessToken }
-  });
-  if (!response.ok) throw new Error(response.status === 401 ? 'Your session expired. Please sign in again.' : 'Could not load your cloud data.');
-  const body = await response.json();
-  return validateCloudDocument(body, expectedUserId);
-}
-
-export async function saveUserData(apiUrl, accessToken, data, fetchImpl = fetch, expectedUserId) {
-  if (!apiUrl || !accessToken) throw new Error('Sign in and configure the BullionIQ data API to sync.');
-  assertPurchaseLimit(data);
-  const response = await fetchImpl(privateApiOrigin(apiUrl) + '/api/me/data', {
-    method: 'PUT', redirect: 'error', cache: 'no-store',
-    headers: { Authorization: 'Bearer ' + accessToken, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ...normalizeUserData(data), revision: data.revision })
-  });
-  const body = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    const error = new Error(body?.message || 'Could not save your cloud data.');
-    error.status = response.status;
-    throw error;
-  }
-  return validateCloudDocument(body, expectedUserId, { saved: true });
-}
-
 function readPendingFlag(userId,suffix,storage) {
   if (!userId) return false;
   const value=storage?.getItem(accountStorageKey(userId)+suffix);
@@ -239,38 +162,15 @@ function readPendingFlag(userId,suffix,storage) {
 export function hasPendingProfile(userId, storage = globalThis.localStorage) {
   return readPendingFlag(userId,':pending-profile',storage);
 }
-export function setPendingProfile(userId, pending, storage = globalThis.localStorage) {
-  if (!userId || !storage) return;
-  storage.setItem(accountStorageKey(userId) + ':pending-profile', pending ? '1' : '0');
-}
-
 export function hasPendingTargets(userId, storage = globalThis.localStorage) {
   return readPendingFlag(userId,':pending-targets',storage);
 }
-export function setPendingTargets(userId, pending, storage = globalThis.localStorage) {
-  if (!userId || !storage) return;
-  storage.setItem(accountStorageKey(userId) + ':pending-targets', pending ? '1' : '0');
-}
-
 export function loadDeletedPurchaseIds(userId, storage = globalThis.localStorage) {
   if (!userId) return [];
   const ids = JSON.parse(storage?.getItem(accountStorageKey(userId) + ':deleted-purchases') ?? '[]');
   if (!Array.isArray(ids) || ids.some(id => typeof id !== 'string')) throw new Error('Invalid pending purchase deletions.');
   return ids;
 }
-export function recordPurchaseDeletions(userId, previous, next, storage = globalThis.localStorage) {
-  if (!userId || !storage) return;
-  const remaining = new Set(next.map(p => p.id));
-  const ids = new Set(loadDeletedPurchaseIds(userId, storage));
-  for (const p of previous) if (!remaining.has(p.id)) ids.add(p.id);
-  storage.setItem(accountStorageKey(userId) + ':deleted-purchases', JSON.stringify([...ids]));
-}
-export function acknowledgePurchaseDeletions(userId, acknowledged, storage = globalThis.localStorage) {
-  if (!userId || !storage) return;
-  const ids = loadDeletedPurchaseIds(userId, storage).filter(id => !acknowledged.includes(id));
-  storage.setItem(accountStorageKey(userId) + ':deleted-purchases', JSON.stringify(ids));
-}
-
 export function createAccountSyncQueue({ locks = null, requireCrossTab = false } = {}) {
   const tails = new Map();
   return function enqueue(userId, operation) {
@@ -305,37 +205,6 @@ export function loadPendingPurchaseIds(userId, storage = globalThis.localStorage
   if (!Array.isArray(ids) || ids.some(id => typeof id !== 'string')) throw new Error('Invalid pending purchase changes.');
   return ids;
 }
-export function recordPendingPurchases(userId, previous, next, storage = globalThis.localStorage) {
-  const baseline = new Map(previous.map(p => [p.id, JSON.stringify(p)]));
-  const pending = new Set(loadPendingPurchaseIds(userId, storage));
-  for (const p of next) if (baseline.get(p.id) !== JSON.stringify(p)) pending.add(p.id);
-  storage.setItem(accountStorageKey(userId) + ':pending-purchases', JSON.stringify([...pending]));
-}
-export function acknowledgePendingPurchases(userId, ids, storage = globalThis.localStorage) {
-  storage.setItem(accountStorageKey(userId) + ':pending-purchases', JSON.stringify(loadPendingPurchaseIds(userId, storage).filter(id => !ids.includes(id))));
-}
-
-// A clean sign-in must not rotate the server's previous-version backup.
-export async function syncAccountOnSignIn(apiUrl, token, local, options, fetchImpl = fetch) {
-  if (options.pendingProfile === false && options.pendingTargets === false &&
-      Array.isArray(options.pendingPurchaseIds) && options.pendingPurchaseIds.length === 0 &&
-      Array.isArray(options.deletedPurchaseIds) && options.deletedPurchaseIds.length === 0)
-    return fetchUserData(apiUrl, token, fetchImpl, options.userId);
-  return reconcileAndSave(apiUrl, token, local, options, fetchImpl);
-}
-
-export async function reconcileAndSave(apiUrl, token, local, options, fetchImpl = fetch) {
-  for (let attempt = 0; attempt < 3; attempt++) {
-    const remote = await fetchUserData(apiUrl, token, fetchImpl, options.userId);
-    const merged = mergeUserData(remote, local, options);
-    try {
-      return await saveUserData(apiUrl, token, { ...merged, revision: remote.revision }, fetchImpl, options.userId);
-    } catch (error) {
-      if (error.status !== 409 || attempt === 2) throw error;
-    }
-  }
-}
-
 export function applyPurchaseOperation(purchases, operation) {
   const { upsert, deleteId } = operation;
   if (upsert && !deleteId) return [upsert, ...purchases.filter(p => p.id !== upsert.id)].sort((a,b)=>b.date.localeCompare(a.date));
@@ -371,47 +240,4 @@ export function recoverAccountMutation(userId,storage=globalThis.localStorage) {
 }
 export function hasUncertainRestore(userId,storage=globalThis.localStorage){
   return storage.getItem(accountStorageKey(userId)+':restore-uncertain')!=null;
-}
-export function markUncertainRestore(userId,storage=globalThis.localStorage){
-  storage.setItem(accountStorageKey(userId)+':restore-uncertain','1');
-}
-export function clearUncertainRestore(userId,storage=globalThis.localStorage){
-  storage.removeItem(accountStorageKey(userId)+':restore-uncertain');
-}
-export function commitAccountMutation(userId,current,patch,storage=globalThis.localStorage){
-  if(hasUncertainRestore(userId,storage))throw new Error('Restore outcome is uncertain. Sign out and sign in before editing.');
-  if(storage.getItem(accountStorageKey(userId)+':mutation-journal')!=null)throw new Error('Local update interrupted. Sign out and sign in to recover before editing.');
-  const next={...current,...patch};
-  assertPurchaseLimit(next);
-  const normalized=normalizeUserData(next);
-  const pending=new Set(loadPendingPurchaseIds(userId,storage));
-  const deleted=new Set(loadDeletedPurchaseIds(userId,storage));
-  if(patch.purchases){
-    const before=new Map(current.purchases.map(p=>[p.id,JSON.stringify(p)]));
-    const remaining=new Set(normalized.purchases.map(p=>p.id));
-    for(const p of current.purchases)if(!remaining.has(p.id)){deleted.add(p.id);pending.delete(p.id);}
-    for(const p of normalized.purchases)if(before.get(p.id)!==JSON.stringify(p)){pending.add(p.id);deleted.delete(p.id);}
-  }
-  const entries=[['',JSON.stringify(normalized)],[':pending-purchases',JSON.stringify([...pending])],[':deleted-purchases',JSON.stringify([...deleted])],[':pending-profile',patch.profile||hasPendingProfile(userId,storage)?'1':'0'],[':pending-targets',patch.targets||hasPendingTargets(userId,storage)?'1':'0']];
-  storage.setItem(accountStorageKey(userId)+':mutation-journal',JSON.stringify({userId,entries}));
-  recoverAccountMutation(userId,storage);
-  return normalized;
-}
-
-// Commit the authoritative ledger and acknowledgement metadata as one replayable local transaction.
-export function commitSyncAcknowledgement(userId, data, acknowledged, storage=globalThis.localStorage) {
-  if (!userId || !storage) throw new Error('Account storage is required.');
-  const key=accountStorageKey(userId), journalKey=key+':mutation-journal';
-  if(storage.getItem(journalKey)!=null) throw new Error('Local update interrupted. Sign out and sign in to recover before editing.');
-  assertPurchaseLimit(data);
-  const normalized=normalizeUserData(data);
-  const pending=new Set(acknowledged.pendingPurchaseIds), deleted=new Set(acknowledged.deletedPurchaseIds);
-  const entries=[['',JSON.stringify(normalized)],
-    [':pending-purchases',JSON.stringify(loadPendingPurchaseIds(userId,storage).filter(id=>!pending.has(id)))],
-    [':deleted-purchases',JSON.stringify(loadDeletedPurchaseIds(userId,storage).filter(id=>!deleted.has(id)))],
-    [':pending-profile',acknowledged.profile?'0':hasPendingProfile(userId,storage)?'1':'0'],
-    [':pending-targets',acknowledged.targets?'0':hasPendingTargets(userId,storage)?'1':'0']];
-  storage.setItem(journalKey,JSON.stringify({userId,entries}));
-  recoverAccountMutation(userId,storage);
-  return normalized;
 }

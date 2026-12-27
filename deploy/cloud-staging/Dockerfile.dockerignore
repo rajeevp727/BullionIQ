@@ -1,5 +1,0 @@
-**
-!apps/
-!apps/api/
-!apps/api/*.cs
-!apps/api/BullionIQ.Api.csproj

@@ -34,9 +34,7 @@ jobs:
         run: npm run build
       - name: Validate operational scripts
         run: |
-          node --check scripts/deployment-smoke.mjs
           node --check scripts/restore-market-data.mjs
-          node --check scripts/two-account-crud-acceptance.mjs
           node --check scripts/collection-preflight.mjs
 
   collect-and-analyse:
@@ -51,8 +49,6 @@ jobs:
     env:
       BULLION_COLLECTION_TRIGGER: ${{ github.event_name }}
       BULLION_COLLECTION_CRON: ${{ github.event.schedule }}
-      BULLION_ALERTS_ENABLED: 'false'
-      BULLION_ALERT_EMAIL_ENABLED: 'false'
     steps:
       - name: Checkout current main
         uses: actions/checkout@v4

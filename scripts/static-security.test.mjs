@@ -96,7 +96,6 @@ function fixture() {
   const root = mkdtempSync(join(tmpdir(), 'bullioniq-static-'));
   const files = {
     'apps/web/src/main.jsx': 'const x = <p>safe</p>;',
-    'apps/api/Program.cs': 'class Program {}',
     'apps/android/app/src/main/Main.java': 'class Main {}',
     [manifestPath]: safeManifest,
     [workflowPath]: workflow + '      - run: echo safe\n'

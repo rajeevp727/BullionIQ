@@ -1,5 +1,7 @@
 # Post-MVP code optimization
 
+**Historical requirements/evidence (pre-F93):** backend-specific instructions, benchmarking and external acceptance no longer describe the active architecture. Use [React-only](REACT-ONLY.md) and [current readiness](FINAL-READINESS.md). Retired server implementation is recoverable from the F92 Git snapshot.
+
 Baseline: Feature54 PR #75 merged as 965f9e8e839e2db648043e333d06b8575a7061fc, 300 automated tests passed, four CI workflows passed, frontend build 1.15 s. Roadmap completed; production acceptance separate.
 
 ## OPT-01 — Hot paths (Feature55)

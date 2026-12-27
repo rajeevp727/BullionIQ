@@ -11,7 +11,6 @@ const JS_SCOPE = /^(?:apps\/(?:web\/(?:src|scripts)|worker\/src)\/|scripts\/)/;
 const JAVA_SCOPE = /^apps\/android\/app\/src\/main\/.*\.java$/;
 const WORKFLOW = /^\.github\/workflows\/[^/]+\.ya?ml$/;
 const MANIFEST = /^apps\/android\/app\/src\/main\/AndroidManifest\.xml$/;
-const CS_SCOPE = /^apps\/api\/.*\.cs$/;
 const SECRET_TEXT = /\.(?:[cm]?js|jsx|cs|java|sh|ps1|json|xml|ya?ml|md|gradle|properties|csproj|config|toml|ini|pem|key|pfx|p12)$/i;
 const excluded = path => path === 'package-lock.json' || /^apps\/web\/public\/data\//.test(path);
 const findingsFor = (path, sink) => (rule, line = 1) => sink.push({ path, line, rule });
@@ -160,15 +159,14 @@ function inRoot(root, candidate) {
 export function scanRepository(root, trackedPaths) {
   const canonicalRoot = realpathSync(root);
   const findings = [];
-  const counts = { javascript: 0, dotnetSource: 0, androidJava: 0, androidManifest: 0, workflows: 0, credentialFiles: 0 };
+  const counts = { javascript: 0, androidJava: 0, androidManifest: 0, workflows: 0, credentialFiles: 0 };
   for (const path of [...new Set(trackedPaths)].sort()) {
     if (!validPath(path)) { findings.push({ path: '<invalid-path>', line: 1, rule: 'UNSAFE_TRACKED_PATH' }); continue; }
     if (excluded(path)) continue;
     const js = JS_SCOPE.test(path) && JS.test(path) && !TEST.test(path);
-    const cs = CS_SCOPE.test(path) && !TEST.test(path);
     const java = JAVA_SCOPE.test(path), manifest = MANIFEST.test(path), workflow = WORKFLOW.test(path);
     const credentials = SECRET_TEXT.test(path) || /(?:^|\/)\.env(?:\.|$)/.test(path);
-    if (!js && !cs && !java && !manifest && !workflow && !credentials) continue;
+    if (!js && !java && !manifest && !workflow && !credentials) continue;
     let source;
     try {
       const target = resolve(canonicalRoot, path);
@@ -178,7 +176,6 @@ export function scanRepository(root, trackedPaths) {
       if (source.includes('\0') || source.includes('\uFFFD')) throw new Error('invalid source encoding');
     } catch { findings.push({ path, line: 1, rule: 'SOURCE_UNREADABLE_OR_UNSAFE' }); continue; }
     if (js) { counts.javascript++; findings.push(...scanJavaScript(source, path)); }
-    if (cs) counts.dotnetSource++; // Semantic analysis is performed by the required .NET build.
     if (java) { counts.androidJava++; findings.push(...scanAndroid(source, path)); }
     if (manifest) { counts.androidManifest++; findings.push(...scanAndroid(source, path)); }
     if (workflow) { counts.workflows++; findings.push(...scanWorkflow(source, path)); }

@@ -73,3 +73,19 @@ test('invalid, duplicate and oversized records are rejected without mutating ori
   assert.throws(()=>changeLedger(a,{profile:{name:'x'.repeat(101),dob:''}},a.ledger),/profile/);
   assert.equal(a.ledger.purchases.length,0);
 });
+test('canonical account supports 5000 purchases, rejects overflow and permits deletion',()=>{
+  const purchases=Array.from({length:5000},(_,i)=>({...purchase,id:'p'+i}));
+  const a=initialAccount('a',{profile:{name:'',dob:''},targets:{gold:2,silver:200},purchases});
+  assert.equal(decodeAccount(JSON.stringify(a),'a').ledger.purchases.length,5000);
+  assert.throws(()=>changeLedger(a,{purchaseOperation:{upsert:{...purchase,id:'overflow'}}},a.ledger),/5000/i);
+  const deleted=changeLedger(a,{purchaseOperation:{deleteId:'p0'}},a.ledger);
+  const replacement=changeLedger(deleted,{purchaseOperation:{upsert:{...purchase,id:'replacement'}}},deleted.ledger);
+  assert.equal(replacement.ledger.purchases.length,5000);assert.equal(a.ledger.purchases.length,5000);
+});
+test('canonical profile clearing preserves fractional and zero targets and rejects stale settings',()=>{
+  const a=initialAccount('a');
+  const b=changeLedger(a,{profile:{name:'Owner',dob:'2000-01-01'},targets:{gold:0,silver:2.25}},a.ledger);
+  const c=changeLedger(b,{profile:{name:'',dob:''}},b.ledger);
+  assert.deepEqual(c.ledger.profile,{name:'',dob:''});assert.deepEqual(c.ledger.targets,{gold:0,silver:2.25});
+  assert.throws(()=>changeLedger(c,{profile:{name:'Stale',dob:''}},b.ledger),/changed/);
+});

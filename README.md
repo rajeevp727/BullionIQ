@@ -78,4 +78,4 @@ The daily GitHub Actions public data collector remains separate from the interac
 
 ## Historical references
 
-The retired .NET API source, previous backend deployment templates, old server-only test harness and encrypted server root recovery utilities remain solely as historical regression and nondestructive recovery references. Do not host them for F92. Previous server certification is not certification of browser storage or live production. See [F92 acceptance boundary](docs/REACT-ONLY.md) and the [feature tracker](docs/MVP-FEATURE-TRACKER.md). No paid resources or deployment are implied.
+F93 removed retired backend source, private-worker code, server-only tests and deployment templates from the active repository. They remain recoverable in [the last pre-cleanup Git snapshot](https://github.com/rajeevp727/BullionIQ/tree/368b0d4933191cd7b7ac6836495ecda6720590b0) for authorized historical recovery. Previous server certification is not certification of browser storage or live production. See [React-only acceptance](docs/REACT-ONLY.md) and the [feature tracker](docs/MVP-FEATURE-TRACKER.md). No paid resources or deployment are implied.

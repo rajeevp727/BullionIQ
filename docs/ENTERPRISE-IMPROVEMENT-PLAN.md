@@ -1,5 +1,7 @@
 # BullionIQ — Enterprise improvement plan
 
+**Historical requirements/evidence (pre-F93):** backend-specific instructions, benchmarking and external acceptance no longer describe the active architecture. Use [React-only](REACT-ONLY.md) and [current readiness](FINAL-READINESS.md). Retired server implementation is recoverable from the F92 Git snapshot.
+
 Owner-approved scope: professional fintech UI/UX, functional completeness, secure JSON persistence, real TriSend authentication, optional future Cosmos DB. Budget objective ₹0/month. Live provider and deployment acceptance separate from functional MVP. Browser testing waived; do not record it as passed.
 
 ## Delivery rules

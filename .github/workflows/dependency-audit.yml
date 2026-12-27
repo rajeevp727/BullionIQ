@@ -20,14 +20,3 @@ jobs:
           path: package-lock.json
           if-no-files-found: error
           retention-days: 7
-  nuget-audit:
-    name: Retired reference NuGet audit
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '10.0.x'
-      - run: dotnet restore apps/api/tests/BullionIQ.Api.Tests.csproj -p:NuGetAudit=true -p:NuGetAuditMode=all -p:NuGetAuditLevel=high '-p:WarningsAsErrors=NU1903%3BNU1904%3BNU1900%3BNU1905'
-      - run: dotnet list apps/api/BullionIQ.Api.csproj package --vulnerable --include-transitive
-      - run: dotnet list apps/api/tests/BullionIQ.Api.Tests.csproj package --vulnerable --include-transitive

@@ -4,11 +4,10 @@ import { isAbsolute, relative, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const REQUIRED = Object.freeze([
-  'frontend-hosting', 'api-hosting', 'persistent-storage', 'backup-storage',
-  'private-worker-scheduler', 'github-actions', 'trisend-auth', 'market-feed',
+  'frontend-hosting', 'github-actions', 'trisend-auth', 'market-feed',
   'monitoring', 'network-egress'
 ]);
-const OPTIONAL = Object.freeze(['cosmos', 'email-delivery', 'domain-dns', 'android-distribution']);
+const OPTIONAL = Object.freeze(['api-hosting', 'persistent-storage', 'backup-storage', 'private-worker-scheduler', 'cosmos', 'email-delivery', 'domain-dns', 'android-distribution']);
 export const CATEGORIES = Object.freeze([...REQUIRED, ...OPTIONAL]);
 const MAX_BYTES = 65536;
 const indiaDay = now => new Intl.DateTimeFormat('en-CA', {

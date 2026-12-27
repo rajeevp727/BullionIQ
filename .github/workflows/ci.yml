@@ -28,19 +28,23 @@ jobs:
           npm test | tee "$RUNNER_TEMP/bullioniq-node-tests.log"
       - run: npm run build
       - name: Verify static-only production bundle
-        run: node scripts/react-only-policy.mjs
+        run: |
+          set -o pipefail
+          node scripts/react-only-policy.mjs | tee "$RUNNER_TEMP/bullioniq-bundle.json"
       - name: Real Chromium account JSON transaction and restart gate
         env:
           CHROME_BIN: google-chrome
-        run: node scripts/browser-account-security.mjs
+        run: |
+          set -o pipefail
+          node scripts/browser-account-security.mjs | tee "$RUNNER_TEMP/bullioniq-browser.json"
       - name: Static source security gate
         run: |
           set -o pipefail
           node scripts/static-security.mjs | tee "$RUNNER_TEMP/bullioniq-static.json"
-      - name: JSON-only source and private layout policy
+      - name: React-only checkout and private layout policy
         run: |
           set -o pipefail
-          node scripts/json-runtime-policy.mjs source | tee "$RUNNER_TEMP/bullioniq-json-source.json"
+          node scripts/react-only-policy.mjs source | tee "$RUNNER_TEMP/bullioniq-source.json"
       - name: Measure synthetic application hot paths
         run: |
           set -o pipefail
@@ -55,49 +59,15 @@ jobs:
           retention-days: 14
       - name: Validate deployment and restore scripts
         run: |
-          node --check scripts/deployment-smoke.mjs
+          node --check scripts/verify-deployment.mjs
           node --check scripts/restore-market-data.mjs
-          node --check scripts/unified-backup.mjs
-          node --check scripts/unified-migration.mjs
-          node --check scripts/unified-initialize.mjs
+          node --check scripts/collection-preflight.mjs
       - name: Record successful web evidence
         id: certify_web
         run: node scripts/repository-certification.mjs web
 
-  data-api:
-    name: Retired API reference regression (not deployed)
-    runs-on: ubuntu-latest
-    outputs:
-      evidence: ${{ steps.certify_api.outputs.evidence }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: 10.0.x
-      - name: Restore with strict NuGet audit
-        run: dotnet restore apps/api/tests/BullionIQ.Api.Tests.csproj -p:NuGetAudit=true -p:NuGetAuditMode=all -p:NuGetAuditLevel=high '-p:WarningsAsErrors=NU1903%3BNU1904%3BNU1900%3BNU1905'
-      - run: dotnet build apps/api/BullionIQ.Api.csproj --no-restore --configuration Release
-      - name: API regression evidence
-        run: |
-          set -o pipefail
-          dotnet test apps/api/tests/BullionIQ.Api.Tests.csproj --no-restore --configuration Release | tee "$RUNNER_TEMP/bullioniq-api-tests.log"
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - name: Verify restored API has no retired storage dependency
-        run: |
-          set -o pipefail
-          node scripts/json-runtime-policy.mjs api-assets | tee "$RUNNER_TEMP/bullioniq-json-api.json"
-      - name: Isolated HTTPS dynamic security verification
-        run: |
-          set -o pipefail
-          node scripts/dynamic-security.mjs | tee "$RUNNER_TEMP/bullioniq-dynamic.json"
-      - name: Record successful API evidence
-        id: certify_api
-        run: node scripts/repository-certification.mjs api
-
   repository-certification:
-    needs: [web, data-api]
+    needs: [web]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -108,9 +78,7 @@ jobs:
       - name: Verify same-run repository evidence and record external blockers
         env:
           BULLIONIQ_WEB_EVIDENCE: ${{ needs.web.outputs.evidence }}
-          BULLIONIQ_API_EVIDENCE: ${{ needs.data-api.outputs.evidence }}
           BULLIONIQ_WEB_RESULT: ${{ needs.web.result }}
-          BULLIONIQ_API_RESULT: ${{ needs.data-api.result }}
         run: node scripts/repository-certification.mjs combine
       - uses: actions/upload-artifact@v4
         with:
