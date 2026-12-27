@@ -25,7 +25,9 @@ The PR Android workflow compiles unit tests, runs lint, assembles the debug APK,
 Physical-device acceptance remains a separate checklist:
 - Confirm the actual deployed website URL, TLS and TriSend origin/redirect registration; build a configured APK.
 - Verify APK checksum before installing on an authorized Android 6+ test device; only install trusted builds. Test launch, display in portrait/landscape and increased font size, browser fallback, back navigation and re-entry without duplicate navigation.
-- Test actual Google/Microsoft sign-in return in the same browser tab and email OTP with authorized dedicated test accounts, charts, purchase CRUD, CSV download, settings, themes, data sync and network failure/recovery. Native device instrumentation cannot establish these live flows.
-- Verify a second account cannot access the first account's private data. Keep browser and server-side authentication protections; no demo identity.
+- Test actual Google/Microsoft sign-in return in the same browser tab and email OTP with authorized dedicated test accounts, charts, purchase CRUD, CSV download, settings, themes, local JSON CRUD, private export/import and network failure/recovery. Native device instrumentation cannot establish these live flows.
+- Verify a second account cannot access the first account's private data. Keep browser and existing TriSend authentication protections; no demo identity.
 - Play release signing, full-screen Trusted Web Activity (Digital Asset Links), native notifications and true offline native data are not implemented.
 - Verify GitHub Actions free-minute quota and existing hosting bills. No paid emulator service or additional hosting provisioned.
+
+For the shared Android/iOS home-screen web app and browser-storage boundaries, see [mobile apps](../../docs/MOBILE-APPS.md).

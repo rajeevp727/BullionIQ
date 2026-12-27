@@ -27,6 +27,8 @@ jobs:
           set -o pipefail
           npm test | tee "$RUNNER_TEMP/bullioniq-node-tests.log"
       - run: npm run build
+      - name: Verify Android and iOS install assets in production artifact
+        run: node scripts/mobile-install-policy.mjs apps/web/dist
       - name: Verify static-only production bundle
         run: |
           set -o pipefail
