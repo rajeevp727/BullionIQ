@@ -10,8 +10,14 @@ export const GROUPS=Object.freeze([
  'exactly two serialized JSON records and no credentials','browser process restart preserves exact account data','single JSON object per account persisted'
 ]);
 
+export const UI_GROUPS=Object.freeze(['desktop dashboard and market','desktop sign-in settings and lazy purchase form','mobile dashboard and market','mobile sign-in settings and lazy purchase form']);
+export function parseUiReport(report) {
+  check(exactKeys(report,['status','groups','liveDeploymentVerified','liveAuthVerified'])&&report.status==='passed_rendered_ui'&&report.liveDeploymentVerified===false&&report.liveAuthVerified===false,'UI_RENDER_GATE_INCOMPLETE');
+  check(Array.isArray(report.groups)&&report.groups.length===UI_GROUPS.length&&UI_GROUPS.every((name,index)=>report.groups[index]===name),'UI_RENDER_SCOPE_INCOMPLETE');
+  return [...UI_GROUPS];
+}
 const MAX_BYTES = 2 * 1024 * 1024;
-const MINIMUMS = Object.freeze({ worker: 58, web: 146, operations: 52 });
+const MINIMUMS = Object.freeze({ worker: 58, web: 146, operations: 53 });
 const STATIC_MINIMUMS = Object.freeze({ javascript: 25, androidJava: 3, androidManifest: 1, workflows: 5, credentialFiles: 75 });
 const TAP_KEYS = ['tests','pass','fail','cancelled','skipped','todo'];
 const integer = n => Number.isSafeInteger(n) && n >= 0;
@@ -86,10 +92,10 @@ function validateBundlePolicy(report) {
   check(exactKeys(report,['status','javascriptBundles','liveDeploymentVerified'])&&report.status==='passed_react_only_bundle_policy'&&integer(report.javascriptBundles)&&report.javascriptBundles>0&&report.liveDeploymentVerified===false,'BUNDLE_POLICY_INCOMPLETE');
   return report;
 }
-export function webEvidence(context,nodeLog,staticReport,sourcePolicy,bundlePolicy,browserReport) {
+export function webEvidence(context,nodeLog,staticReport,sourcePolicy,bundlePolicy,browserReport,uiReport) {
   return {version:2,kind:'web',context:validateContext(context),regressions:parseNodeRegression(nodeLog),
     staticCounts:parseStaticReport(staticReport),sourcePolicy:validateSourcePolicy(sourcePolicy),
-    bundlePolicy:validateBundlePolicy(bundlePolicy),browserGroups:parseBrowserReport(browserReport),
+    bundlePolicy:validateBundlePolicy(bundlePolicy),browserGroups:parseBrowserReport(browserReport),uiGroups:parseUiReport(uiReport),
     npmHighSeverityAuditPassed:true,webBuildPassed:true,scriptsValidated:true};
 }
 export const EXTERNAL_GATES=Object.freeze([
@@ -102,12 +108,13 @@ export const EXTERNAL_GATES=Object.freeze([
 export function combineEvidence(context,web,webResult) {
   validateContext(context);
   check(webResult==='success','UPSTREAM_JOB_NOT_SUCCESSFUL');
-  check(exactKeys(web,['version','kind','context','regressions','staticCounts','sourcePolicy','bundlePolicy','browserGroups','npmHighSeverityAuditPassed','webBuildPassed','scriptsValidated'])&&web.version===2&&web.kind==='web','WEB_EVIDENCE_INVALID');
+  check(exactKeys(web,['version','kind','context','regressions','staticCounts','sourcePolicy','bundlePolicy','browserGroups','uiGroups','npmHighSeverityAuditPassed','webBuildPassed','scriptsValidated'])&&web.version===2&&web.kind==='web','WEB_EVIDENCE_INVALID');
   sameContext(web.context,context);
   check(web.npmHighSeverityAuditPassed===true&&web.webBuildPassed===true&&web.scriptsValidated===true,'REQUIRED_CHECK_NOT_PASSED');
   check(exactKeys(web.regressions,['worker','web','operations']),'NODE_SUITE_COUNT_MISMATCH');
   const regression=Object.fromEntries(['worker','web','operations'].map(name=>[name,validateCount(web.regressions[name],MINIMUMS[name])]));
   const staticCounts=validateStaticCounts(web.staticCounts),browserGroups=validateDynamicGroups(web.browserGroups);
+  const uiGroups=parseUiReport({status:'passed_rendered_ui',groups:web.uiGroups,liveDeploymentVerified:false,liveAuthVerified:false});
   const sourcePolicy=validateSourcePolicy(web.sourcePolicy),bundlePolicy=validateBundlePolicy(web.bundlePolicy);
   const total=Object.values(regression).reduce((sum,r)=>sum+r.tests,0);
   return {version:2,scope:'react_only_repository_validation',status:'repository_checks_passed',context,
@@ -115,6 +122,7 @@ export function combineEvidence(context,web,webResult) {
     builds:{webProduction:'passed'},dependencyAudits:{npm:'high_critical_gate_passed'},
     staticSecurity:{status:'targeted_checks_passed',findings:0,counts:staticCounts},
     browserSecurity:{status:'isolated_chromium_indexeddb_checks_passed',passed:browserGroups.length,groups:browserGroups},
+    renderedUi:{status:'compiled_browser_ui_passed',passed:uiGroups.length,groups:uiGroups},
     storage:{provider:'browser_indexeddb',sourcePolicy,bundlePolicy,serverBackendRemoved:true},
     productionStatus:'blocked_external_acceptance',productionCertified:false,liveDeploymentVerified:false,actualCostVerified:false,
     externalGates:EXTERNAL_GATES.map(id=>({id,status:'unverified'}))};
@@ -148,7 +156,7 @@ export function main(args=process.argv.slice(2),env=process.env) {
     if(args[0]==='web') {
       const evidence=webEvidence(context,readBounded(at('bullioniq-node-tests.log')),
         parseJson(readBounded(at('bullioniq-static.json'))),parseJson(readBounded(at('bullioniq-source.json'))),
-        parseJson(readBounded(at('bullioniq-bundle.json'))),parseJson(readBounded(at('bullioniq-browser.json'))));
+        parseJson(readBounded(at('bullioniq-bundle.json'))),parseJson(readBounded(at('bullioniq-browser.json'))),parseJson(readBounded(at('bullioniq-ui.json'))));
       check(typeof env.GITHUB_OUTPUT==='string' && isAbsolute(env.GITHUB_OUTPUT),'GITHUB_OUTPUT_REQUIRED');
       appendFileSync(env.GITHUB_OUTPUT,'evidence='+JSON.stringify(evidence)+'\n');
       console.log(JSON.stringify({status:'job_evidence_recorded',kind:evidence.kind,context}));

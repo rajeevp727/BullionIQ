@@ -55,6 +55,10 @@ jobs:
           test -s apps/web/dist/data/report.json
           test -s apps/web/dist/data/observations.json
           grep -RqF "$VITE_TRISEND_API_URL" apps/web/dist/assets/
+      - name: Render production UI before upload
+        env:
+          CHROME_BIN: google-chrome
+        run: node scripts/browser-ui-smoke.mjs
       - name: Recheck main before upload
         env:
           EXPECTED_COMMIT: ${{ inputs.commit }}
@@ -77,3 +81,7 @@ jobs:
             sleep 5
           done
           exit 1
+      - name: Render live production UI after upload
+        env:
+          CHROME_BIN: google-chrome
+        run: node scripts/browser-ui-smoke.mjs --live "$BULLIONIQ_PUBLIC_ORIGIN"
