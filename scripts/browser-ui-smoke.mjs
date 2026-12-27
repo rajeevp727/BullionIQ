@@ -87,8 +87,16 @@ try{
     await call('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:mode==='mobile'});
     await call('Page.navigate',{url:web+'/?smoke='+mode});
     await waitFor('location.search === '+JSON.stringify('?smoke='+mode)+' && document.readyState !== "loading"','fresh '+mode+' navigation');
-    await waitFor(visible('#root .shell main #market'),'dashboard '+mode);
-    await waitFor(visible('#root .metal-grid')+' && '+visible('#root #history'),'market and history '+mode);
+    const navigate=async name=>{await click(`(() => {const a=document.querySelector('.workspace-nav [aria-label="'+name+'"]');if(!a)return false;a.click();return true})()`);await waitFor(`document.querySelector('.workspace-nav [aria-label="'+name+'"]')?.getAttribute('aria-current')==='page'`,name+' selected');};
+    await waitFor(visible('[aria-label="Overview page"]'),'overview '+mode);
+    if(await evaluate('document.querySelector("#market-details, #history-details")!==null'))throw new Error('Overview contains other pages');
+    if(mode==='mobile' && !await evaluate('(()=>{const bar=document.querySelector(".sidebar"), r=bar.getBoundingClientRect();return getComputedStyle(bar).position==="fixed" && r.bottom===innerHeight && r.width===innerWidth && document.documentElement.scrollWidth<=innerWidth})()'))throw new Error('Mobile bottom navigation is not fixed and full width');
+    await navigate('Market analysis');
+    await waitFor(visible('#market-details')+' && !document.querySelector("#history-details")','separate market '+mode);
+    await navigate('Price history');
+    await waitFor(visible('#history-details')+' && !document.querySelector(".metal-grid")','separate history '+mode);
+    await navigate('More');
+    await waitFor(visible('.more-page'),'more page '+mode);
     if(await evaluate('document.querySelector("#root").innerText.includes("BullionIQ could not open")'))throw new Error('Error fallback displayed');
     groups.push(mode+' dashboard and market');
     await click('(() => {const b=[...document.querySelectorAll("button")].find(b=>b.textContent.includes("Sign in / account"));if(!b)return false;b.click();return true})()');
@@ -99,10 +107,14 @@ try{
     await waitFor(visible('#settings-title'),'settings '+mode);
     await click('(() => {const b=document.querySelector(".modal-close");if(!b)return false;b.click();return true})()');
     await waitFor('!document.querySelector("#settings-title")','settings closed');
-    await click('(() => {const b=[...document.querySelectorAll("button")].find(b=>b.textContent.includes("Purchase tracker"));if(!b)return false;b.click();return true})()');
-    await waitFor(visible('.purchase-overlay .purchase-page'),'lazy purchase tracker '+mode);
-    await click('(() => {const b=[...document.querySelectorAll(".purchase-overlay button")].find(b=>b.textContent.includes("Add purchase"));if(!b)return false;b.click();return true})()');
+    await navigate('Purchase tracker');
+    await waitFor(visible('.purchase-workspace .purchase-page'),'lazy purchase tracker '+mode);
+    await click('(() => {const b=[...document.querySelectorAll(".purchase-workspace button")].find(b=>b.textContent.includes("Add purchase"));if(!b)return false;b.click();return true})()');
     await waitFor(visible('.purchase-form'),'purchase form '+mode);
+    await navigate('Overview');
+    await waitFor(visible('[aria-label="Overview page"]')+' && !'+visible('.purchase-workspace'),'purchase page hidden '+mode);
+    await navigate('Purchase tracker');
+    await waitFor(visible('.purchase-form'),'purchase draft retained '+mode);
     groups.push(mode+' sign-in settings and lazy purchase form');
     if(exceptions.length)throw new Error('UI runtime exception: '+exceptions[0]);
   }
