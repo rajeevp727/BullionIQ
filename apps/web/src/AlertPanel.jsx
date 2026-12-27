@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 
-export default function AlertPanel({ request, accountReady, sharedSync, onClose }) {
+export default function AlertPanel({ request, accountReady, sharedSync }) {
   const [record, setRecord] = useState(null);
   const [history, setHistory] = useState([]);
   const [error, setError] = useState('');
@@ -32,8 +32,7 @@ export default function AlertPanel({ request, accountReady, sharedSync, onClose 
     } catch (e) { if (!abort.signal.aborted) setError(e.message); }
     finally { if (!abort.signal.aborted) setBusy(false); }
   }
-  return <div className="modal-backdrop"><section className="modal" role="dialog" aria-modal="true" aria-labelledby="alerts-title" tabIndex={-1}>
-    <button type="button" className="text-button" onClick={onClose} aria-label="Close alerts">Close</button>
+  return <section className="modal workspace-inline" aria-labelledby="alerts-title">
     <div className="eyebrow">PRIVATE ACCOUNT</div><h2 id="alerts-title">Price alerts</h2>
     <p className="modal-copy">Choose independent gold and silver dip thresholds. Monthly reminders appear on the fifth when BullionIQ is open. {sharedSync ? "Alerts are evaluated while BullionIQ is open and stored in the shared account; background email delivery is not available." : "Alerts are evaluated and stored in this browser; background email delivery is not available."}</p>
     {busy && <p role="status">Working…</p>}
@@ -49,5 +48,5 @@ export default function AlertPanel({ request, accountReady, sharedSync, onClose 
       <button className="primary-button" type="submit">Save alerts</button></fieldset></form>}
     <h3>Notification history</h3>
     {record && (history.length ? <ul>{history.map((event,i)=><li key={event.id || i}>{event.type === 'monthly-reminder' ? 'Monthly reminder' : event.metal + ' price dip'} — {event.createdDate} ({"Local notification"})</li>)}</ul> : <p>No notifications yet. Open BullionIQ to check for new alerts.</p>)}
-  </section></div>;
+  </section>;
 }

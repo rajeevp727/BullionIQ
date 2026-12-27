@@ -63,13 +63,13 @@ public class LauncherInstrumentedTest {
                 assertTrue(NavigationPolicy.allows(BuildConfig.SITE_URL, view.getUrl()));
                 assertFalse(activity.isFinishing());
             });
-            js(scenario, "document.querySelector('.workspace-nav [href=\"#more\"]')?.click()");
+            js(scenario, "(document.querySelector('.workspace-nav [href=\"#settings\"]') || document.querySelector('.workspace-nav [href=\"#more\"]'))?.click()");
             awaitExpression(scenario, "Boolean([...document.querySelectorAll('button')].find(b=>b.textContent.includes('Sign in / account')))", 10_000);
             assertEquals("true", js(scenario, "(()=>{const b=[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Sign in / account'));if(!b)return false;b.click();return true;})()"));
             awaitExpression(scenario, "Boolean(document.querySelector('#auth-email'))", 10_000);
             js(scenario, "document.querySelector('.auth-modal .modal-close').click()");
             awaitExpression(scenario, "!document.querySelector('#auth-email')", 10_000);
-            assertEquals("true", js(scenario, "(()=>{const b=document.querySelector('.workspace-nav [aria-label=\"Purchase tracker\"]')||[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Purchase tracker'));if(!b)return false;b.click();return true;})()"));
+            assertEquals("true", js(scenario, "(()=>{const b=document.querySelector('.workspace-nav [aria-label=\"Portfolio\"]')||document.querySelector('.workspace-nav [aria-label=\"Purchase tracker\"]')||[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Purchase tracker'));if(!b)return false;b.click();return true;})()"));
             awaitExpression(scenario, "Boolean(document.querySelector('.purchase-workspace, .purchase-overlay'))", 20_000);
         }
     }
