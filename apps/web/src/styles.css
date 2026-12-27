@@ -50,3 +50,44 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
 .purchase-overlay{padding:max(22px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(22px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left))}
 .modal input,.purchase-form input,.purchase-form select,.purchase-form textarea,.portfolio-controls input,.portfolio-controls select{font-size:16px}
 }
+
+/* Dedicated workspace pages and a persistent mobile navigation bar. */
+.overview-summary{margin-bottom:18px}
+.overview-prices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:14px 0}
+.overview-prices article{display:flex;flex-direction:column;gap:7px;min-width:0;padding:12px;background:var(--raised);border-radius:8px}
+.overview-prices span,.overview-prices small{color:var(--muted);font-size:11px}
+.overview-prices strong{font:700 19px Manrope;overflow-wrap:anywhere}
+.page-link{display:inline-block;color:var(--accent);font-size:13px;padding:9px 0}
+.overview-targets{margin-top:18px}
+.more-page{display:grid;gap:12px}
+.more-action{display:flex;align-items:center;gap:14px;width:100%;padding:18px;text-align:left;background:var(--surface);color:var(--ink);border:1px solid var(--border);border-radius:11px;cursor:pointer}
+.more-action svg{color:var(--accent);flex-shrink:0}
+.more-action span{display:grid;gap:6px}
+.more-action strong{font-size:14px}
+.more-action small{font-size:12px;color:var(--muted)}
+.purchase-workspace{min-width:0}
+.purchase-workspace .purchase-page{padding-bottom:0}
+@media(max-width:760px){
+  .shell{display:block}
+  .sidebar{position:fixed;inset:auto 0 0;z-index:12;width:100%;padding:0 max(8px,env(safe-area-inset-right)) env(safe-area-inset-bottom) max(8px,env(safe-area-inset-left));border:0;border-top:1px solid var(--border);background:var(--surface)}
+  .sidebar .brand,.sidebar .nav-label,.sidebar .sidebar-bottom{display:none}
+  .workspace-nav{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px;padding:5px 0}
+  .workspace-nav .nav-item{height:54px;min-width:0;flex-direction:column;justify-content:center;gap:5px;padding:4px 1px;margin:0;font-size:clamp(10px,2.8vw,12px);font-weight:600;line-height:1.2}
+  .workspace-nav .nav-item.active{color:var(--accent);background:var(--active)}
+  .main{padding:22px 16px calc(88px + env(safe-area-inset-bottom))}
+  .header{margin-bottom:20px}
+  .notice{margin-bottom:22px}
+  .metal-grid{margin-bottom:20px}
+}
+
+/* Android workspace always uses the bottom navigation, including landscape. */
+.android-workspace{display:block}
+.android-workspace .sidebar{position:fixed;inset:auto 0 0;z-index:12;width:100%;padding:0 max(8px,env(safe-area-inset-right)) env(safe-area-inset-bottom) max(8px,env(safe-area-inset-left));border:0;border-top:1px solid var(--border);background:var(--surface)}
+.android-workspace .sidebar .brand,.android-workspace .sidebar .nav-label,.android-workspace .sidebar .sidebar-bottom{display:none}
+.android-workspace .workspace-nav{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px;padding:5px 0}
+.android-workspace .workspace-nav .nav-item{height:54px;min-width:0;flex-direction:column;justify-content:center;gap:5px;padding:4px 1px;margin:0;font-size:clamp(10px,2.8vw,12px);font-weight:600;line-height:1.2}
+.android-workspace .workspace-nav .nav-item.active{color:var(--accent);background:var(--active)}
+.android-workspace .main{padding:22px 16px calc(88px + env(safe-area-inset-bottom))}
+.android-workspace .header{margin-bottom:20px}
+.android-workspace .notice{margin-bottom:22px}
+.android-workspace .metal-grid{margin-bottom:20px}
