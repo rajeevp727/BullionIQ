@@ -36,6 +36,12 @@ jobs:
         run: |
           set -o pipefail
           node scripts/react-only-policy.mjs | tee "$RUNNER_TEMP/bullioniq-bundle.json"
+      - name: Render compiled UI in desktop and mobile Chromium
+        env:
+          CHROME_BIN: google-chrome
+        run: |
+          set -o pipefail
+          node scripts/browser-ui-smoke.mjs | tee "$RUNNER_TEMP/bullioniq-ui.json"
       - name: Real Chromium account JSON transaction and restart gate
         env:
           CHROME_BIN: google-chrome

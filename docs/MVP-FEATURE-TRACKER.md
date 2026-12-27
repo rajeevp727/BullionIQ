@@ -519,3 +519,10 @@ PR [#119](https://github.com/rajeevp727/BullionIQ/pull/119) merged at `8476a32b7
 
 ### Feature 95 — Existing Azure Free SWA deployment
 Owner provisioned Free SWA and authorized deployment. Azure-generated workflow failed Oryx Java detection and explicit read permission gate. Replace with reusable static-only publish workflow gated on main repository certification or successful data-only collection push, never deploy pull requests. Build with Node 22 and real TriSend public origin/app ID; upload only verified Vite dist, disable automatic app/API build, retain existing Azure-generated token secret. Recheck main commit, publish then verify live HTTPS security headers and exact HTML/assets/public data/icons. No extra Azure resources, private account data upload or credentials in published files. Live provider authentication and physical device remain separate acceptance.
+
+
+### F95 closure — 27 Dec 2026
+PR [#120](https://github.com/rajeevp727/BullionIQ/pull/120) merged at `4b5b2afb11e6d3ba383b2d155cdec8751659d8bf`; PR CI 52050694279 passed 256 tests, 14 browser storage groups and zero SAST findings. Main CI 52050810975 published to the existing Azure Free site and verified exact published bytes and security headers; daily validation passed. Owner subsequently reported a blank page: the byte comparison and storage-only tests did not exercise React rendering.
+
+### Feature 96 — Fix blank production page and require actual rendering
+Reproduced on the live URL in Chromium: `Uncaught ReferenceError: React is not defined` in compiled JS. Configure existing Vite React plugin with automatic JSX runtime for every component including lazy workspaces; add root-level error boundary and initial loading fallback. Require actual built React dashboard, market, login dialog, settings, lazy purchase form rendering at desktop/mobile metrics with zero uncaught exceptions. Certify exact UI groups alongside 14 account-storage groups and source checks; run before deployment and on the live HTTPS site after upload. No live sign-in or account changes. Deploy only to existing approved Free resource after passing full PR/main CI.
