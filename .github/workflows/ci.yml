@@ -39,7 +39,15 @@ jobs:
           VITE_TRISEND_APP_ID: bullioniq
           VITE_BULLIONIQ_SYNC_ORIGIN: ${{ vars.BULLIONIQ_SYNC_ORIGIN }}
       - name: Verify Android and iOS install assets in production artifact
-        run: node scripts/mobile-install-policy.mjs apps/web/dist
+        run: |
+          set -o pipefail
+          node scripts/mobile-install-policy.mjs apps/web/dist | tee "$RUNNER_TEMP/bullioniq-mobile.json"
+      - name: Verify exact release artifact and public market snapshot
+        env:
+          VITE_BULLIONIQ_SYNC_ORIGIN: ${{ vars.BULLIONIQ_SYNC_ORIGIN }}
+        run: |
+          set -o pipefail
+          node scripts/release-artifact-policy.mjs | tee "$RUNNER_TEMP/bullioniq-release-artifact.json"
       - name: Verify static-only production bundle
         run: |
           set -o pipefail
@@ -89,12 +97,16 @@ jobs:
     needs: [web]
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    outputs:
+      publish_approved: ${{ steps.certify_repository.outputs.publish_approved }}
+      artifact_sha256: ${{ steps.certify_repository.outputs.artifact_sha256 }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
       - name: Verify same-run repository evidence and record external blockers
+        id: certify_repository
         env:
           BULLIONIQ_WEB_EVIDENCE: ${{ needs.web.outputs.evidence }}
           BULLIONIQ_WEB_RESULT: ${{ needs.web.result }}
@@ -108,10 +120,11 @@ jobs:
 
   deploy-production:
     needs: [repository-certification]
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_production == true
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_production == true && needs.repository-certification.outputs.publish_approved == 'true' && needs.repository-certification.outputs.artifact_sha256 != ''
     uses: ./.github/workflows/azure-static-web-apps-zealous-glacier-0da209200.yml
     with:
       commit: ${{ github.sha }}
       publish_production: ${{ inputs.publish_production }}
+      expected_artifact_sha256: ${{ needs.repository-certification.outputs.artifact_sha256 }}
     secrets:
       deployment_token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN_ZEALOUS_GLACIER_0DA209200 }}

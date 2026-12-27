@@ -8,6 +8,10 @@ on:
       commit:
         required: true
         type: string
+      expected_artifact_sha256:
+        required: false
+        type: string
+        default: ''
       publish_production:
         required: false
         type: boolean
@@ -54,10 +58,13 @@ jobs:
       - run: npm test
       - run: npm run build
       - name: Verify production-only static artifact
+        env:
+          BULLIONIQ_EXPECTED_ARTIFACT_SHA256: ${{ inputs.expected_artifact_sha256 }}
         run: |
           node scripts/static-security.mjs
           node scripts/react-only-policy.mjs
           node scripts/mobile-install-policy.mjs apps/web/dist
+          node scripts/release-artifact-policy.mjs
           test -s apps/web/dist/data/report.json
           test -s apps/web/dist/data/observations.json
           grep -RqF "$VITE_TRISEND_API_URL" apps/web/dist/assets/
@@ -65,6 +72,10 @@ jobs:
         env:
           CHROME_BIN: google-chrome
         run: node scripts/browser-ui-smoke.mjs
+      - name: Verify encrypted account recovery in isolated Chromium before upload
+        env:
+          CHROME_BIN: google-chrome
+        run: node scripts/browser-account-security.mjs
       - name: Recheck main before upload
         env:
           EXPECTED_COMMIT: ${{ inputs.commit }}

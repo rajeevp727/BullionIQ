@@ -6,7 +6,10 @@ import { origin, verifyDeployment } from './verify-deployment.mjs';
 // Match the exact publication, not an Azure placeholder or previously deployed build.
 export async function verifyPublishedArtifact(web, directory, request=fetch) {
   web=origin(web);
-  const checks=await verifyDeployment(web,request);
+  const config=JSON.parse(await readFile(resolve(directory,'staticwebapp.config.json'),'utf8'));
+  const expectedCsp=config.globalHeaders?.['Content-Security-Policy'];
+  if(typeof expectedCsp!=='string')throw new Error('Missing expected hosting policy');
+  const checks=await verifyDeployment(web,request,expectedCsp);
   const files=['index.html','manifest.webmanifest','data/report.json','data/observations.json','icons/bullion-180.png','icons/bullion-192.png','icons/bullion-512.png'];
   const assets=await readdir(resolve(directory,'assets'),{withFileTypes:true});
   if(!assets.length || assets.some(entry=>!entry.isFile()))throw new Error('Incomplete static asset directory');
