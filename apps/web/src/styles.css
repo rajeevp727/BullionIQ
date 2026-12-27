@@ -40,3 +40,13 @@
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:0.01ms!important;transition-duration:0.01ms!important}}
 
 .portfolio-controls{display:grid;grid-template-columns:minmax(0,2fr) 1fr 1fr;gap:12px;margin:16px 0}.portfolio-controls label{display:grid;gap:6px;font-size:12px;color:var(--muted)}.portfolio-controls input,.portfolio-controls select{width:100%;min-width:0;padding:10px;border:1px solid var(--border);border-radius:8px;background:var(--field);color:var(--ink);font:inherit}.portfolio-pagination{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin:16px 0;flex-wrap:wrap}.portfolio-pagination span{margin-right:auto;color:var(--muted);font-size:12px}.dashboard-state{padding:18px;border:1px solid var(--border);border-radius:10px;background:var(--surface);margin:16px 0;color:var(--muted)}.dashboard-state p{margin:0 0 10px}.chart-range-summary{display:flex;flex-wrap:wrap;gap:12px;color:var(--muted);font-size:11px;margin:12px 0}@media(max-width:760px){.portfolio-controls{grid-template-columns:1fr 1fr}.portfolio-controls label:first-child{grid-column:1/-1}}
+
+/* Hardware cutouts and home indicator in the installed mobile web app. */
+body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.shell{min-height:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom))}
+@media(max-width:760px){
+.modal-backdrop{padding:max(18px,env(safe-area-inset-top)) max(18px,env(safe-area-inset-right)) max(18px,env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left))}
+.modal{max-height:calc(100dvh - max(18px,env(safe-area-inset-top)) - max(18px,env(safe-area-inset-bottom)))}
+.purchase-overlay{padding:max(22px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(22px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left))}
+.modal input,.purchase-form input,.purchase-form select,.purchase-form textarea,.portfolio-controls input,.portfolio-controls select{font-size:16px}
+}

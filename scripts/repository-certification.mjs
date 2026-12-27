@@ -11,7 +11,7 @@ export const GROUPS=Object.freeze([
 ]);
 
 const MAX_BYTES = 2 * 1024 * 1024;
-const MINIMUMS = Object.freeze({ worker: 58, web: 146, operations: 46 });
+const MINIMUMS = Object.freeze({ worker: 58, web: 146, operations: 49 });
 const STATIC_MINIMUMS = Object.freeze({ javascript: 25, androidJava: 3, androidManifest: 1, workflows: 5, credentialFiles: 75 });
 const TAP_KEYS = ['tests','pass','fail','cancelled','skipped','todo'];
 const integer = n => Number.isSafeInteger(n) && n >= 0;
@@ -96,7 +96,7 @@ export const EXTERNAL_GATES=Object.freeze([
   'deployed_static_web_https_and_security_headers','triSend_live_otp_identity_and_session_revocation',
   'google_microsoft_live_oauth_pkce_and_login_csrf','actual_browser_device_storage_lifecycle_and_account_switch',
   'live_market_feed_and_0800_ist_timing','private_json_export_restore_on_actual_device',
-  'configured_android_apk_and_physical_device','browser_accessibility_and_deployed_security_acceptance',
+  'configured_android_apk_and_physical_device','installed_ios_web_app_and_physical_device','browser_accessibility_and_deployed_security_acceptance',
   'actual_inr_operating_cost_and_plan_limits','owner_end_to_end_acceptance'
 ]);
 export function combineEvidence(context,web,webResult) {
