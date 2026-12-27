@@ -1,4 +1,5 @@
 import {test} from 'node:test';
+import {spawnSync} from 'node:child_process';
 import assert from 'node:assert/strict';
 import {inspectSource,inspectBundle} from './react-only-policy.mjs';
 const paths=['apps/web/src/account-json.js','apps/web/src/auth-client.js','apps/worker/src/index.js','.github/workflows/ci.yml','apps/web/public/staticwebapp.config.json',...Array.from({length:20},(_,i)=>'apps/web/src/fixture'+i+'.js')];
@@ -25,5 +26,20 @@ test('same-repository account-data branch must never be merged into source or pu
  for(const path of ['storage/accounts.json','storage/other.json','apps/web/public/storage/accounts.json','storage']){
    assert.throws(()=>inspectSource([...paths,path],sources),/private account file/);
    assert.throws(()=>inspectBundle(bundle,config,[path],2),/Private account/);
+ }
+});
+
+test('active React source and bundle reject remote account CRUD and embedded GitHub access',()=>{
+ for(const code of ['createSyncClient','/auth/account-data','https://api.github.com','VITE_BULLIONIQ_SYNC_ORIGIN']){
+  assert.throws(()=>inspectSource(paths,{...sources,'apps/web/src/fixture0.js':code}),/Remote account CRUD/);
+  assert.throws(()=>inspectBundle(bundle+' '+code,config,[],1),/Retired/);
+ }
+});
+test('build configuration fails closed for an obsolete shared account origin',()=>{
+ const script=new URL('../apps/web/scripts/configure-sync-build.mjs',import.meta.url);
+ for(const origin of ['','https://auth.trisend.rajeevstech.in','https://example.workers.dev']){
+  const result=spawnSync(process.execPath,[script.pathname],{env:{...process.env,VITE_BULLIONIQ_SYNC_ORIGIN:origin},encoding:'utf8'});
+  assert.equal(result.status,origin?1:0);
+  if(origin)assert.match(result.stderr,/Shared account API is disabled/);
  }
 });

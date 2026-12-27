@@ -1,8 +1,2 @@
-import { validateSyncOrigin } from '../src/sync-api.js';
-// GitHub storage is accessed only from the existing TriSend API. The default
-// hosting CSP already allows that exact HTTPS origin; never add another host.
-const origin=process.env.VITE_BULLIONIQ_SYNC_ORIGIN;
-if(origin) {
-  validateSyncOrigin(origin);
-  if(process.env.VITE_TRISEND_API_URL?.replace(/\/$/,'')!==origin)throw new Error('Sync requires the exact registered TriSend API.');
-}
+// React-only account storage. Never silently activate the retired shared API.
+if(process.env.VITE_BULLIONIQ_SYNC_ORIGIN)throw new Error('Shared account API is disabled in the React-only build. Remove VITE_BULLIONIQ_SYNC_ORIGIN.');

@@ -1,5 +1,4 @@
 import { openBackup } from './account-crypto.js';
-import { createSyncClient } from './sync-api.js';
 import { isAndroidWorkspace } from './native-export.js';
 import { useEffect, useRef, useState, useMemo, lazy, Suspense, Component } from 'react';
 import { buildOAuthLoginUrl, exchangeAuthCode, logoutAuthSession, startOAuthCallbackAttempt, recordOAuthIntent, consumeOAuthIntent, requestEmailOtp, signInWithEmailOtp, validateAuthSession } from './auth-client.js';
@@ -224,8 +223,6 @@ export default function App() {
   const authAttemptRef = useRef(0);
   const oauthCallbackRef = useRef(null);
   const [accountReady,setAccountReady]=useState(false);
-  const syncOrigin=import.meta.env.VITE_BULLIONIQ_SYNC_ORIGIN || '';
-  const getSyncClient=()=>createSyncClient({origin:syncOrigin,trisendBase:import.meta.env.VITE_TRISEND_API_URL || ''});
   async function syncUserData(session) {
     if (!session?.accessToken || !session?.user?.id) return;
     const userId=String(session.user.id);
@@ -234,12 +231,11 @@ export default function App() {
     return enqueueAccountSync(userId,async()=>{
       if (activeSessionRef.current !== session) return;
       try {
-        const document=syncOrigin ? await getSyncClient().initialize(session,guard,()=>initializeAccount(userId,{guard})) : await initializeAccount(userId,{guard});
+        const document=await initializeAccount(userId,{guard});
         publishData(document.ledger);
         let warning='';
         try {
           // The queue already holds the origin-wide legacy migration lock.
-          // Shared-only accounts must not remove unclaimed/unmigrated local records.
           await (await import('./legacy-vault.js')).protectLegacy(userId,{guard});
         } catch {warning='Historical recovery protection incomplete. Review the encrypted archive and remaining source records.';}
         if(guard()){setAccountReady(true);setSyncError(warning);}
@@ -258,7 +254,7 @@ export default function App() {
           if(!accountReady) throw new Error('Account storage is not ready. Sign out and sign in to retry.');
           const mutate=doc=>changeLedger(doc,patch,baseline);
           const guard=()=>activeSessionRef.current===session;
-          const document=syncOrigin ? await getSyncClient().transact(session,guard,mutate) : await transactAccount(userId,mutate,{guard});
+          const document=await transactAccount(userId,mutate,{guard});
           local=document.ledger;
         } else {
           assertAnonymousWritable();
@@ -278,7 +274,7 @@ export default function App() {
     const userId=String(session?.user?.id ?? '');
     const guard=()=>Boolean(accountReady && userId && session?.accessToken && activeSessionRef.current===session);
     if(!guard())return Promise.reject(new Error('Verified account storage is not ready.'));
-    return (syncOrigin ? getSyncClient().transact(session,guard,mutate) : transactAccount(userId,mutate,{guard})).then(document=>{
+    return transactAccount(userId,mutate,{guard}).then(document=>{
       if(!guard() || !document)throw new Error('Account changed. Reopen this workspace.');
       return document;
     });
@@ -308,9 +304,8 @@ export default function App() {
       .then(document=>{if(activeSessionRef.current===authSession)setUserData(document.ledger);})
       .catch(error=>{if(activeSessionRef.current===authSession)setSyncError(error.message);});
     refresh();
-    const timer=setInterval(refresh,syncOrigin?30000:60000);
-    if(syncOrigin)window.addEventListener('focus',refresh);
-    return ()=>{clearInterval(timer);if(syncOrigin)window.removeEventListener('focus',refresh);};
+    const timer=setInterval(refresh,60000);
+    return ()=>clearInterval(timer);
   },[authSession,accountReady,report]);
   const rawTrisendBase = import.meta.env.VITE_TRISEND_API_URL || '';
   const trisendBase = rawTrisendBase.endsWith('/') ? rawTrisendBase.slice(0, -1) : rawTrisendBase;
@@ -434,27 +429,27 @@ export default function App() {
       </section>}
       {(purchaseVisited || section === 'portfolio') && <div hidden={section !== 'portfolio'} aria-label="Portfolio page">
         <WorkspaceBoundary inline key={authUser?.id || 'anonymous'} onClose={()=>{window.location.hash='home';setSection('home');}}><Suspense fallback={<div className="dashboard-state" role="status">Loading purchase tracker…</div>}>
-          <PurchaseTracker userData={userData} onUserDataChange={updateUserData} syncError={syncError} isSignedIn={Boolean(authSession?.accessToken)} sharedSync={Boolean(syncOrigin)} marketReport={marketView}/>
+          <PurchaseTracker userData={userData} onUserDataChange={updateUserData} syncError={syncError} isSignedIn={Boolean(authSession?.accessToken)} sharedSync={false} marketReport={marketView}/>
         </Suspense></WorkspaceBoundary>
       </div>}
       {section === 'alerts' && <section className="more-page" aria-label="Alerts page">
         {!authSession?.accessToken ? <article className="mini-panel"><h2>Price alerts</h2><p className="modal-copy">Sign in to configure your private gold and silver alerts and see notification history.</p><button className="primary-button" onClick={()=>setPanel('auth')}>Sign in / account</button></article> :
           !accountReady ? <article className="mini-panel" role="status">{syncError || 'Loading account storage…'}</article> :
           <WorkspaceBoundary inline key={authUser?.id} onClose={()=>{window.location.hash='home';setSection('home');}}><Suspense fallback={<div className="dashboard-state" role="status">Loading alerts…</div>}>
-            <AlertPanel request={localAlertRequest} sharedSync={Boolean(syncOrigin)} accountReady={accountReady}/>
+            <AlertPanel request={localAlertRequest} sharedSync={false} accountReady={accountReady}/>
           </Suspense></WorkspaceBoundary>}
       </section>}
       {section === 'settings' && <section className="more-page" aria-label="Settings page">
         <button className="more-action" onClick={()=>authUser ? signOut() : setPanel('auth')}><UserRound size={22}/><span><strong>{authUser ? 'Sign out' : 'Sign in / account'}</strong><small>Manage your private account</small></span></button>
         <button className="more-action" onClick={()=>setPanel(authSession?.accessToken ? 'backups' : 'auth')}><ShieldCheck size={22}/><span><strong>Backups</strong><small>Export or restore private records</small></span></button>
-        <SettingsPanel key={String(authUser?.id || 'anonymous') + ':' + accountReady} userData={userData} syncError={syncError} onSave={updateUserData} sharedSync={Boolean(syncOrigin && authSession)} onExportHistorical={authSession?.user?.id ? viewGuard=>downloadCacheRecovery(String(authSession.user.id),undefined,undefined,undefined,()=>viewGuard()&&activeSessionRef.current===authSession) : undefined} onExportLocal={syncOrigin && authSession?.user?.id ? async(viewGuard)=>{const session=authSession;const id=String(session.user.id);const raw=await readAccountRaw(id,{guard:()=>viewGuard()&&activeSessionRef.current===session});if(raw!==undefined)return downloadRawAccount(raw,id,()=>viewGuard()&&activeSessionRef.current===session);return downloadCacheRecovery(id,undefined,undefined,undefined,()=>viewGuard()&&activeSessionRef.current===session);} : undefined} onExportRecovery={async(viewGuard)=>{if (activeSessionRef.current !== authSession) throw new Error('Account changed. Reopen settings.'); if(accountReady) return downloadAccount(await accountOperation(authSession,null),()=>viewGuard()&&activeSessionRef.current===authSession); else if(authSession?.user?.id){const raw=await readAccountRaw(String(authSession.user.id),{guard:()=>viewGuard()&&activeSessionRef.current===authSession}); if(raw!==undefined)return downloadRawAccount(raw,String(authSession.user.id),()=>viewGuard()&&activeSessionRef.current===authSession);return downloadCacheRecovery(authSession.user.id,undefined,undefined,undefined,()=>viewGuard()&&activeSessionRef.current===authSession);}else return downloadCacheRecovery(null,undefined,undefined,undefined,()=>viewGuard()&&activeSessionRef.current===authSession);}} onOpenRepair={!syncOrigin && authSession?.user?.id && !accountReady ? ()=>{if(activeSessionRef.current!==authSession) throw new Error('Account changed.');return openAccountRepair(String(authSession.user.id));} : undefined} onApplyRepair={async(snapshot, corrected)=>{const session=authSession;const id=String(session?.user?.id ?? '');return enqueueAccountSync(id,()=>{if(!id || activeSessionRef.current!==session) throw new Error('Account changed.');const next=applyAccountRepair(id,snapshot,corrected);setUserData(next);setSyncError('Local cache repaired. Sign out and sign back in to resume synchronization.');return next;});}}/>
+        <SettingsPanel key={String(authUser?.id || 'anonymous') + ':' + accountReady} userData={userData} syncError={syncError} onSave={updateUserData} sharedSync={false} onExportHistorical={authSession?.user?.id ? viewGuard=>downloadCacheRecovery(String(authSession.user.id),undefined,undefined,undefined,()=>viewGuard()&&activeSessionRef.current===authSession) : undefined} onExportRecovery={async(viewGuard)=>{if (activeSessionRef.current !== authSession) throw new Error('Account changed. Reopen settings.'); if(accountReady) return downloadAccount(await accountOperation(authSession,null),()=>viewGuard()&&activeSessionRef.current===authSession); else if(authSession?.user?.id){const raw=await readAccountRaw(String(authSession.user.id),{guard:()=>viewGuard()&&activeSessionRef.current===authSession}); if(raw!==undefined)return downloadRawAccount(raw,String(authSession.user.id),()=>viewGuard()&&activeSessionRef.current===authSession);return downloadCacheRecovery(authSession.user.id,undefined,undefined,undefined,()=>viewGuard()&&activeSessionRef.current===authSession);}else return downloadCacheRecovery(null,undefined,undefined,undefined,()=>viewGuard()&&activeSessionRef.current===authSession);}} onOpenRepair={authSession?.user?.id && !accountReady ? ()=>{if(activeSessionRef.current!==authSession) throw new Error('Account changed.');return openAccountRepair(String(authSession.user.id));} : undefined} onApplyRepair={async(snapshot, corrected)=>{const session=authSession;const id=String(session?.user?.id ?? '');return enqueueAccountSync(id,()=>{if(!id || activeSessionRef.current!==session) throw new Error('Account changed.');const next=applyAccountRepair(id,snapshot,corrected);setUserData(next);setSyncError('Local cache repaired. Sign out and sign back in to resume synchronization.');return next;});}}/>
       </section>}
       <footer>BullionIQ <span>·</span> IBJA benchmark via India API <span>·</span> India / INR</footer>
     </main>
     {panel==='auth' && <AuthPanel initialNotice={authNotice} onClose={()=>{setPanel('');setAuthNotice('');}} onAuthenticated={loadAuthSession}/>}
 
     <WorkspaceBoundary key={panel} onClose={()=>setPanel('')}><Suspense fallback={<div className="modal-backdrop"><section className="modal" role="dialog" aria-modal="true" aria-label="Loading workspace" tabIndex={-1}><p role="status">Loading workspace…</p><button onClick={()=>setPanel('')}>Cancel</button></section></div>}>
-    {panel==='backups' && authSession?.accessToken && <BackupPanel key={authUser?.id} accountId={String(authUser?.id)} configured={accountReady} sharedSync={Boolean(syncOrigin)} onClose={()=>setPanel('')} onPreview={()=>runBackupAction()} onRestore={runBackupAction} onExport={async(viewGuard)=>downloadAccount(await accountOperation(authSession,null),()=>viewGuard()&&activeSessionRef.current===authSession)} onImport={runImport}/>}
+    {panel==='backups' && authSession?.accessToken && <BackupPanel key={authUser?.id} accountId={String(authUser?.id)} configured={accountReady} sharedSync={false} onClose={()=>setPanel('')} onPreview={()=>runBackupAction()} onRestore={runBackupAction} onExport={async(viewGuard)=>downloadAccount(await accountOperation(authSession,null),()=>viewGuard()&&activeSessionRef.current===authSession)} onImport={runImport}/>}
     </Suspense></WorkspaceBoundary>
   </div>;
 }

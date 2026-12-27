@@ -585,3 +585,7 @@ The owner superseded optional Cloudflare D1 with a separate private GitHub stora
 
 ### F106 amendment — Same repository, one JSON, protected CRUD
 Owner rejected a separate data repository. Initialize only an empty aggregate account JSON at `account-data:storage/accounts.json` in the existing BullionIQ repo. The branch tree contains only this data file; no application code, workflows, secrets or real records. Never merge it into main. Revise TriSend draft #12 to use this fixed branch/file, active session verification, HMAC opaque account keys, separate AES-GCM envelopes and whole-file SHA compare-and-set. Every successful mutation replaces the ciphertext aggregate in one Git commit. Source and artifact policy reject any storage path on the app branch. Public ciphertext is not access-restricted by GitHub; a separate explicit public-ciphertext setting defaults false, and real data remains device-local until operator approval, safe credential/branch controls and live acceptance. No deployment or paid resources.
+
+### F106 React-only correction
+
+The owner reaffirmed React-only BullionIQ. The proposed TriSend shared-account API is superseded (PR #12 closed without merge). The existing identity flow, encrypted local JSON CRUD and backup recovery remain active. Same-repository account-data JSON is an empty template; remote CRUD is blocked at build and bundle policy. No actual shared sync, new service, paid resource or deployment.

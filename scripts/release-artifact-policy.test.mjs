@@ -48,7 +48,7 @@ test('market snapshot matches deterministic independent analysis; unknown privat
  assert.throws(()=>validateMarketSnapshot(observations,report,new Date(Date.parse(report.generatedAt)-1)),/MARKET_SNAPSHOT_FUTURE/);
  const bad=structuredClone(report);bad.collection.extra='private';assert.throws(()=>validateMarketSnapshot(observations,bad,now),/MARKET_COLLECTION_INVALID/);
 });
-test('built hosting configuration is strict and optional sync origin bound to configured build',async t=>{
+test('built hosting configuration is strict and any remote account sync origin rejected',async t=>{
  const {pub,dist,verify}=await fixture(t);
  const source=await readJson(join(pub,'staticwebapp.config.json'));
  const csp=source.globalHeaders['Content-Security-Policy'];
@@ -59,7 +59,7 @@ test('built hosting configuration is strict and optional sync origin bound to co
  await writeFile(join(dist,'staticwebapp.config.json'),JSON.stringify(configured));
  await assert.rejects(verify,/HOSTING_HEADERS_INVALID/);
  await writeFile(join(dist,'staticwebapp.config.json'),JSON.stringify(source));
- assert.equal((await verify({syncOrigin})).status,'passed_release_artifact_policy');
+ await assert.rejects(()=>verify({syncOrigin}),/HOSTING_SYNC_ORIGIN_INVALID/);
  await assert.rejects(()=>verify({syncOrigin:'https://sync.example.workers.dev'}),/HOSTING_SYNC_ORIGIN_INVALID/);
 });
 
