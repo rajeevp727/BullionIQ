@@ -16,5 +16,5 @@ test('installed mobile app has no service worker or private cache interception',
   const main=await readFile('apps/web/src/main.jsx','utf8');
   assert.doesNotMatch(main,/serviceWorker|caches\.open/);
   const config=JSON.parse(await readFile('apps/web/public/staticwebapp.config.json','utf8'));
-  assert.match(config.globalHeaders['Content-Security-Policy'],/connect-src 'self' https:\/\/auth\.trisend\.rajeevstech\.in;/);
+  assert.match(config.globalHeaders['Content-Security-Policy'],/connect-src 'self' https:\/\/auth\.trisend\.rajeevstech\.in https:\/\/api\.github\.com;/);
 });

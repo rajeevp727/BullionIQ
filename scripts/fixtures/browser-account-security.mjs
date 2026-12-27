@@ -1,3 +1,4 @@
+import { createRepositoryRecoveryKey, openRepositoryAccount } from '/apps/web/src/repository-crypto.js';
 import { DB_NAME, DB_VERSION, initialAccount, initializeAccount, transactAccount, changeLedger, restoreLedger, changeAlerts, collectLocalAlerts, decodeAccount, combineImportedAccount } from '/apps/web/src/account-json.js';
 import { parseEncrypted,sealBackup,openBackup,decryptJson } from '/apps/web/src/account-crypto.js';
 import { VAULT_DB,createLegacyVault,protectLegacy,historicalRecovery } from '/apps/web/src/legacy-vault.js';
@@ -102,6 +103,15 @@ try {
     localStorage.setItem(archiveMarker('synthetic-missing'),'1');
     pass('missing canonical account with archive marker refuses empty seed',await rejects(()=>initializeAccount('synthetic-missing'))&&await read('synthetic-missing')===null);
     localStorage.removeItem(archiveMarker('synthetic-missing'));
+    const sharedKey=createRepositoryRecoveryKey();
+    const repositoryA=await openRepositoryAccount(a.accountId,sharedKey);
+    const repositoryB=await openRepositoryAccount(a.accountId,sharedKey);
+    const repositoryOther=await openRepositoryAccount(b.accountId,sharedKey);
+    const encryptedRepo=await repositoryA.seal(current);
+    pass('browser repository encryption works across clients and rejects other accounts',
+      repositoryA.path===repositoryB.path&&repositoryA.path!==repositoryOther.path&&
+      JSON.stringify(await repositoryB.open(encryptedRepo))===JSON.stringify(current)&&
+      !encryptedRepo.includes(a.accountId)&&!encryptedRepo.includes(sharedKey)&&await rejects(()=>repositoryOther.open(encryptedRepo)));
 
   }
   out.textContent=JSON.stringify({status:'passed',results});

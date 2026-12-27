@@ -16,10 +16,10 @@ test('503 or missing headers fail',async()=>assert.ok((await verifyDeployment(we
 test('market endpoints must not return HTML fallback',async()=>{const checks=await verifyDeployment(web,async(url,opts)=>url===web+'/'?mock(url,opts):new Response('html',{headers:{'content-type':'text/html'}}));assert.deepEqual(checks.map(c=>c.passed),[true,false,false]);});
 test('cleanup failure produces one failed result per probe',async()=>{const checks=await verifyDeployment(web,async(url,opts)=>{const r=await mock(url,opts);return {status:r.status,headers:r.headers,body:{cancel:async()=>{throw Error('cleanup');}}};});assert.equal(checks.length,3);assert.ok(checks.every(c=>!c.passed));});
 
-test('shared sync CSP allows only the existing TriSend HTTPS origin', async()=>{
+test('shared sync CSP allows only the existing TriSend and exact GitHub HTTPS origins', async()=>{
  const {validSyncConnectPolicy}=await import('./verify-deployment.mjs');
- assert.equal(validSyncConnectPolicy("connect-src 'self' https://auth.trisend.rajeevstech.in;"),true);
- for(const value of ["https://*.workers.dev","https://evil.test","https://sync.example.workers.dev","https://auth.trisend.rajeevstech.in"])assert.equal(validSyncConnectPolicy("connect-src 'self' https://auth.trisend.rajeevstech.in "+value+";"),false);
+ assert.equal(validSyncConnectPolicy("connect-src 'self' https://auth.trisend.rajeevstech.in https://api.github.com;"),true);
+ for(const value of ["https://*.workers.dev","https://evil.test","https://sync.example.workers.dev","https://auth.trisend.rajeevstech.in"])assert.equal(validSyncConnectPolicy("connect-src 'self' https://auth.trisend.rajeevstech.in https://api.github.com "+value+";"),false);
 });
 test('full deployed security policy rejects weakened, duplicate and extra CSP directives',()=>{
  const good=policy['Content-Security-Policy'];
@@ -29,7 +29,7 @@ test('full deployed security policy rejects weakened, duplicate and extra CSP di
  const h=new Headers(policy);h.set('Strict-Transport-Security','max-age=30');assert.equal(validSecurityHeaders(h),false);
 });
 test('live publication must match the specifically configured sync origin',()=>{
- const configured=policy['Content-Security-Policy'].replace("connect-src 'self' https://auth.trisend.rajeevstech.in;","connect-src 'self' https://auth.trisend.rajeevstech.in https://sync.example.workers.dev;");
+ const configured=policy['Content-Security-Policy'].replace("connect-src 'self' https://auth.trisend.rajeevstech.in https://api.github.com;","connect-src 'self' https://auth.trisend.rajeevstech.in https://sync.example.workers.dev;");
  assert.equal(validSecurityHeaders(new Headers(policy),configured),false);
  const h=new Headers({...policy,'Content-Security-Policy':configured});
  assert.equal(validSecurityHeaders(h,configured),false);

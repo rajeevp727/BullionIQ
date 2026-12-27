@@ -9,7 +9,7 @@ export function validSyncConnectPolicy(csp) {
   const directives=typeof csp==='string'?csp.split(';').map(x=>x.trim()).filter(x=>x.startsWith('connect-src ')):[];
   if(directives.length!==1)return false;
   const parts=directives[0].split(/\s+/);
-  return parts.length===3&&parts[0]==='connect-src'&&parts[1]==="'self'"&&parts[2]==='https://auth.trisend.rajeevstech.in';
+  return parts.length===4&&parts[0]==='connect-src'&&parts[1]==="'self'"&&parts[2]==='https://auth.trisend.rajeevstech.in'&&parts[3]==='https://api.github.com';
 }
 const CSP_DIRECTIVES={
   'default-src':["'self'"],'script-src':["'self'"],'style-src':["'self'","'unsafe-inline'",'https://fonts.googleapis.com'],

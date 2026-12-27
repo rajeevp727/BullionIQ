@@ -37,14 +37,11 @@ jobs:
         env:
           VITE_TRISEND_API_URL: https://auth.trisend.rajeevstech.in
           VITE_TRISEND_APP_ID: bullioniq
-          VITE_BULLIONIQ_SYNC_ORIGIN: ${{ vars.BULLIONIQ_SYNC_ORIGIN }}
       - name: Verify Android and iOS install assets in production artifact
         run: |
           set -o pipefail
           node scripts/mobile-install-policy.mjs apps/web/dist | tee "$RUNNER_TEMP/bullioniq-mobile.json"
       - name: Verify exact release artifact and public market snapshot
-        env:
-          VITE_BULLIONIQ_SYNC_ORIGIN: ${{ vars.BULLIONIQ_SYNC_ORIGIN }}
         run: |
           set -o pipefail
           node scripts/release-artifact-policy.mjs | tee "$RUNNER_TEMP/bullioniq-release-artifact.json"

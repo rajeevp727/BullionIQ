@@ -1,5 +1,5 @@
-import { decodeAccount } from './account-json.js';
-import { validateAuthSession } from './auth-client.js';
+import { decodeAccount } from '../../apps/web/src/account-json.js';
+import { validateAuthSession } from '../../apps/web/src/auth-client.js';
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export function validateSyncOrigin(value) {
   if(value!=='https://auth.trisend.rajeevstech.in')throw new Error('Private sync must use the existing TriSend origin.');

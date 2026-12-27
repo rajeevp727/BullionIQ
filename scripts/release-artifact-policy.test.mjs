@@ -55,11 +55,11 @@ test('built hosting configuration is strict and optional sync origin bound to co
  const bad=structuredClone(source);bad.globalHeaders['Content-Security-Policy']=csp.replace("script-src 'self'","script-src *");
  assert.throws(()=>validateHostingPolicy(bad,bad),/HOSTING_HEADERS_INVALID/);
  const configured=structuredClone(source),syncOrigin='https://auth.trisend.rajeevstech.in';
- configured.globalHeaders['Content-Security-Policy']=csp.replace("connect-src 'self' https://auth.trisend.rajeevstech.in;","connect-src 'self' https://auth.trisend.rajeevstech.in "+syncOrigin+";");
+ configured.globalHeaders['Content-Security-Policy']=csp.replace("connect-src 'self' https://auth.trisend.rajeevstech.in https://api.github.com;","connect-src 'self' https://auth.trisend.rajeevstech.in "+syncOrigin+";");
  await writeFile(join(dist,'staticwebapp.config.json'),JSON.stringify(configured));
  await assert.rejects(verify,/HOSTING_HEADERS_INVALID/);
  await writeFile(join(dist,'staticwebapp.config.json'),JSON.stringify(source));
- assert.equal((await verify({syncOrigin})).status,'passed_release_artifact_policy');
+ await assert.rejects(()=>verify({syncOrigin}),/HOSTING_SYNC_ORIGIN_INVALID/);
  await assert.rejects(()=>verify({syncOrigin:'https://sync.example.workers.dev'}),/HOSTING_SYNC_ORIGIN_INVALID/);
 });
 
