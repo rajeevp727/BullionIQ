@@ -62,7 +62,7 @@ The market collector persists public observations in the repository JSON store a
 
 ## Signal policy
 
-BUY is intentionally conservative. Each metal is scored independently using recent daily changes, 7/30-observation averages and the distance from the 30-observation high. BUY is suppressed when the latest observation is more than four calendar days old or fewer than ten observations are available. All other cases default to WAIT.
+BUY is intentionally conservative. Each metal is scored independently using recent daily changes, 7/30-observation averages and the distance from the 30-observation high. BUY is suppressed when the latest observation is more than four calendar days old or fewer than ten observations are available. All other cases default to WAIT. The web app independently checks the current India calendar day while open: prior-day or invalid reports show historical prices only, suppress BUY, and withhold current invoice benchmark comparisons. An old bundled report cannot retain a live buying signal during a production-release hold.
 
 These are transparent heuristic signals, not guaranteed predictions or personalised financial advice. The benchmark excludes tax and dealer/making premiums; compare the jeweller's final invoice price before purchase.
 

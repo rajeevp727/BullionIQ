@@ -67,7 +67,7 @@ try{
   await call('Runtime.enable');
   await call('Page.enable');
   const evaluate=async expression=>{
-    const result=await call('Runtime.evaluate',{expression,returnByValue:true});
+    const result=await call('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});
     if(result.exceptionDetails)throw new Error('Test expression failed');
     return result.result.value;
   };
@@ -97,6 +97,12 @@ try{
     if(mode==='mobile' && !await evaluate('(()=>{const bar=document.querySelector(".sidebar"), r=bar.getBoundingClientRect();return getComputedStyle(bar).position==="fixed" && r.bottom===innerHeight && r.width===innerWidth && document.documentElement.scrollWidth<=innerWidth})()'))throw new Error('Mobile bottom navigation is not fixed and full width');
     await navigate('Prices');
     await waitFor(visible('#market-details')+' && '+visible('#history-details')+' && !document.querySelector(".overview-summary")','prices and history '+mode);
+    await waitFor(visible('.metal-grid'),'market prices loaded '+mode);
+    const snapshotDate=await evaluate(`(async()=>{const r=await fetch('./data/report.json',{cache:'no-store'});return (await r.json()).asOfDate})()`);
+    const today=await evaluate(`(()=>{const p=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());const get=k=>p.find(x=>x.type===k).value;return get('year')+'-'+get('month')+'-'+get('day')})()`);
+    if(snapshotDate!==today){
+      await waitFor(visible('.market-historical')+' && !document.querySelector(".signal.buy")','historical report suppresses current BUY '+mode);
+    }
     await navigate('Alerts');
     await waitFor(visible('[aria-label="Alerts page"]')+' && !document.querySelector("#history-details")','separate alerts '+mode);
     await click(`(() => {const b=[...document.querySelectorAll('[aria-label="Alerts page"] button')].find(b=>b.textContent.includes("Sign in / account"));if(!b)return false;b.click();return true})()`);
