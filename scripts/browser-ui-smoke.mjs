@@ -87,7 +87,11 @@ try{
     await call('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:mode==='mobile'});
     await call('Page.navigate',{url:web+'/?smoke='+mode});
     await waitFor('location.search === '+JSON.stringify('?smoke='+mode)+' && document.readyState !== "loading"','fresh '+mode+' navigation');
-    const navigate=async name=>{await click(`(() => {const a=document.querySelector('.workspace-nav [aria-label="'+name+'"]');if(!a)return false;a.click();return true})()`);await waitFor(`document.querySelector('.workspace-nav [aria-label="'+name+'"]')?.getAttribute('aria-current')==='page'`,name+' selected');};
+    const navigate=async name=>{
+      const selector=JSON.stringify('.workspace-nav [aria-label="'+name+'"]');
+      await click(`(() => {const a=document.querySelector(${selector});if(!a)return false;a.click();return true})()`);
+      await waitFor(`document.querySelector(${selector})?.getAttribute('aria-current')==='page'`,name+' selected');
+    };
     await waitFor(visible('[aria-label="Overview page"]'),'overview '+mode);
     if(await evaluate('document.querySelector("#market-details, #history-details")!==null'))throw new Error('Overview contains other pages');
     if(mode==='mobile' && !await evaluate('(()=>{const bar=document.querySelector(".sidebar"), r=bar.getBoundingClientRect();return getComputedStyle(bar).position==="fixed" && r.bottom===innerHeight && r.width===innerWidth && document.documentElement.scrollWidth<=innerWidth})()'))throw new Error('Mobile bottom navigation is not fixed and full width');
