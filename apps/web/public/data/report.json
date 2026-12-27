@@ -1,6 +1,6 @@
 {
-  "asOfDate": "2026-12-26",
-  "generatedAt": "2026-12-26T08:52:44.073Z",
+  "asOfDate": "2026-12-27",
+  "generatedAt": "2026-12-27T09:07:55.820Z",
   "source": "IBJA benchmark rates via India API",
   "sourceUrl": "https://ibjarates.com/",
   "gold": {
@@ -10,7 +10,7 @@
     "asOf": "2026-12-24",
     "source": "IBJA via India API",
     "sourceUrl": "https://ibjarates.com/",
-    "retrievedAt": "2026-12-26T08:52:43.284Z",
+    "retrievedAt": "2026-12-27T09:07:55.551Z",
     "priceInrPerGram": 12545.2,
     "observationCount": 31,
     "previousObservation": 12407.6,
@@ -37,7 +37,7 @@
     "asOf": "2026-12-24",
     "source": "IBJA via India API",
     "sourceUrl": "https://ibjarates.com/",
-    "retrievedAt": "2026-12-26T08:52:44.070Z",
+    "retrievedAt": "2026-12-27T09:07:55.817Z",
     "priceInrPerGram": 147.8,
     "observationCount": 31,
     "previousObservation": 144.9,
@@ -63,10 +63,10 @@
     "startDate": "2026-10-02",
     "timezone": "Asia/Kolkata",
     "mode": "scheduled-primary",
-    "startedAt": "2026-12-26T08:52:42.391Z",
-    "targetAt": "2026-12-26T02:30:00.000Z",
-    "scheduledSlotAt": "2026-12-26T02:30:00.000Z",
-    "delayFromPrimaryMinutes": 382,
-    "completedAt": "2026-12-26T08:52:44.073Z"
+    "startedAt": "2026-12-27T09:07:54.770Z",
+    "targetAt": "2026-12-27T02:30:00.000Z",
+    "scheduledSlotAt": "2026-12-27T02:30:00.000Z",
+    "delayFromPrimaryMinutes": 397,
+    "completedAt": "2026-12-27T09:07:55.821Z"
   }
 }
