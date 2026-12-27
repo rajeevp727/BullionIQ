@@ -1,6 +1,6 @@
 # F78 — ₹0 operating-cost evidence gate
 
-**F88 update:** UnifiedJson is the sole runtime provider. Any Cosmos or split-JSON runtime/configuration below is historical; follow [current deployment](JSON-DEPLOYMENT.md) and [offline migration](UNIFIED-MIGRATION.md). Existing source data stays untouched. Real deployment, migration, durable recovery and billing remain unverified.
+**F93 update:** Only the static frontend, GitHub Actions, existing TriSend authentication, public market feed, monitoring and network egress are required operating categories. Retired API hosting, server persistence, private-worker scheduling, Cosmos and email delivery are optional billing categories (verify disabled status and zero charges; never delete resources or assume zero bills). Follow [React-only architecture](REACT-ONLY.md). No actual cloud resource, private data or billing change.
 
 **Target:** zero gross INR operating cost, including shared services and allocated annual costs. **Current status: NOT LIVE VERIFIED.** A free-tier assumption, successful CI, or a zero current balance is not evidence of a zero invoice. No provider account is provisioned or modified by this feature.
 
@@ -15,4 +15,4 @@ A result of `evidence_complete_not_certified` means the private manifest is stru
 
 ## Live acceptance
 
-Require private authorized review of actual statements and plan limits, including all relevant shared subscriptions and existing domains. Document evidence date and outcome in the operations record without private details. No actual monthly cost or production certification is claimed until that review is performed. F81 remains blocked on live integration and acceptance evidence.
+Require private authorized review of actual statements and plan limits, including all relevant shared subscriptions and existing domains. Document evidence date and outcome in the operations record without private details. No actual monthly cost or production certification is claimed until that review is performed. Actual cost and live integration acceptance remain unverified.

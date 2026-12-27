@@ -45,10 +45,9 @@ export default function AlertPanel({ request, accountReady, onClose }) {
         <label>{metal} dip threshold (%)<input type="number" required min="0.000001" max="100" step="any" value={record.preferences[metal].dipPct} onChange={e=>change(metal,'dipPct',e.target.value)}/></label>
       </div>)}
       <label><input type="checkbox" checked={record.preferences.monthlyReminder} onChange={e=>setRecord(old=>({...old,preferences:{...old.preferences,monthlyReminder:e.target.checked}}))}/> Monthly reminder</label>
-      <label><input type="checkbox" checked={record.preferences.emailDelivery === true} disabled={!record.emailDeliveryAvailable && record.preferences.emailDelivery !== true} onChange={e=>setRecord(old=>({...old,preferences:{...old.preferences,emailDelivery:e.target.checked}}))}/> Send alerts to my verified TriSend email</label>
-      {!record.emailDeliveryAvailable && <p role="status">Email delivery is unavailable in static mode.</p>}
+      <p role="status">Email delivery is unavailable in static mode.</p>
       <button className="primary-button" type="submit">Save alerts</button></fieldset></form>}
     <h3>Notification history</h3>
-    {record && (history.length ? <ul>{history.map((event,i)=><li key={event.id || i}>{event.type === 'monthly-reminder' ? 'Monthly reminder' : event.metal + ' price dip'} — {event.createdDate} ({event.deliveryStatus === "provider-accepted" ? "Accepted by email provider" : event.deliveryStatus === "delivery-uncertain" ? "Delivery uncertain — no automatic retry" : event.deliveryStatus})</li>)}</ul> : <p>No notifications yet. Open BullionIQ to check for new alerts.</p>)}
+    {record && (history.length ? <ul>{history.map((event,i)=><li key={event.id || i}>{event.type === 'monthly-reminder' ? 'Monthly reminder' : event.metal + ' price dip'} — {event.createdDate} ({"Local notification"})</li>)}</ul> : <p>No notifications yet. Open BullionIQ to check for new alerts.</p>)}
   </section></div>;
 }

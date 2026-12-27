@@ -21,8 +21,8 @@ test('collection writes are restricted to main schedule/manual triggers; validat
   assert.match(workflow, /validate:\s*\n\s*if: github.event_name == 'pull_request' \|\| github.event_name == 'push'/);
   assert.match(workflow, /collect-and-analyse:\s*\n\s*if: github.ref == 'refs\/heads\/main' && \(github.event_name == 'schedule' \|\| github.event_name == 'workflow_dispatch'\)/);
   assert.match(workflow, /^permissions:\s*\n\s*contents: read/m);
-  assert.match(workflow, /BULLION_ALERTS_ENABLED: 'false'/);
-  assert.match(workflow, /BULLION_ALERT_EMAIL_ENABLED: 'false'/);
+  assert.doesNotMatch(workflow, /BULLION_ALERTS_ENABLED/);
+  assert.doesNotMatch(workflow, /BULLION_ALERT_EMAIL_ENABLED/);
   assert.match(workflow, /ref: main/);
 });
 

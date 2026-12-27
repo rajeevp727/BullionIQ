@@ -47,23 +47,19 @@ test('editing gold invoice preserves identity and recalculates amounts',()=>{
  assert.equal(edited.totalPaid,20703);
 });
 
-test('purchase boundaries match API limits',()=>{
+test('purchase boundaries match account limits',()=>{
  for(const weightGrams of [100001,0.0011]) assert.throws(()=>validatePurchase({...goldInput,weightGrams}),/Weight/);
  assert.throws(()=>validatePurchase({...goldInput,ratePerGram:1000000001}),/too large/);
  assert.equal(validatePurchase({...goldInput,weightGrams:100000,ratePerGram:10000,gstPercent:0}).totalPaid,1000000000);
 });
 
-test('gold purchase create edit and delete persist through mocked API',async()=>{
- const {saveUserData,fetchUserData,DEFAULT_USER_DATA}=await import('./cloud-data.js');
- let stored=structuredClone(DEFAULT_USER_DATA);
- const mock=async(url,options)=>{
-   if(options?.method==='PUT') stored=JSON.parse(options.body);
-   return {ok:true,json:async()=>({...structuredClone(stored),userId:'alice',revision:'saved'})};
- };
+test('gold purchase create edit and delete roundtrip through canonical account JSON',async()=>{
+ const {initialAccount,changeLedger,decodeAccount}=await import('./account-json.js');
+ let stored=initialAccount('alice');
  const original=validatePurchase({...goldInput,id:'gold-persist'});
- for(const purchases of [[original],[validatePurchase({...original,weightGrams:2})],[]]){
-   await saveUserData('https://api.example','token',{...DEFAULT_USER_DATA,purchases},mock);
-   assert.deepEqual((await fetchUserData('https://api.example','token',mock)).purchases,purchases);
+ for(const operation of [{upsert:original},{upsert:validatePurchase({...original,weightGrams:2})},{deleteId:original.id}]){
+   stored=decodeAccount(JSON.stringify(changeLedger(stored,{purchaseOperation:operation},stored.ledger)),'alice');
+   assert.deepEqual(stored.ledger.purchases,operation.upsert?[operation.upsert]:[]);
  }
 });
 
