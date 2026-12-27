@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { spawn } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 const profile=await mkdtemp(join(tmpdir(),'bullioniq-browser-'));
-const files=new Set(['scripts/fixtures/browser-account-security.mjs','apps/web/src/account-json.js','apps/web/src/purchase-ledger.js','apps/web/src/cloud-data.js','apps/web/src/cache-repair.js','apps/web/src/alert-client.js','apps/worker/src/alerts.js']);
+const files=new Set(['scripts/fixtures/browser-account-security.mjs','apps/web/src/account-json.js','apps/web/src/native-export.js','apps/web/src/purchase-ledger.js','apps/web/src/cloud-data.js','apps/web/src/cache-repair.js','apps/web/src/alert-client.js','apps/worker/src/alerts.js']);
 const html='<!doctype html><html><body><pre>running</pre><script type="module" src="/scripts/fixtures/browser-account-security.mjs"></script></body></html>';
 const server=createServer(async(req,res)=>{
   const path=new URL(req.url,'http://localhost').pathname;

@@ -1,3 +1,4 @@
+import { saveInAndroid } from './native-export.js';
 import { useEffect, useMemo, useState, useRef } from 'react';
 import { ArrowLeft, Download, Plus, Trash2, Pencil } from 'lucide-react';
 import { getMonthlyProgress, loadPurchases, savePurchases, toPurchaseCsv, validatePurchase } from './purchase-ledger.js';
@@ -61,7 +62,9 @@ export default function PurchaseTracker({ onClose, userData, onUserDataChange, s
     finally { savingRef.current = false; setSaving(false); }
   }
   function exportCsv() {
-    const blob = new Blob([toPurchaseCsv(purchases)], { type: 'text/csv;charset=utf-8' });
+    const csv = toPurchaseCsv(purchases);
+    if (saveInAndroid('bullioniq-purchases.csv', csv)) return;
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement('a'); anchor.href = url; anchor.download = 'bullioniq-purchases.csv'; anchor.click();
     URL.revokeObjectURL(url);

@@ -1,6 +1,7 @@
 package in.rajeevstech.bullioniq;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.graphics.Color;
@@ -10,60 +11,259 @@ import android.os.Build;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
-import android.view.ViewGroup;
 import android.view.WindowInsets;
+import android.webkit.CookieManager;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceError;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
 import android.widget.Button;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
+import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
-import androidx.browser.customtabs.CustomTabsIntent;
+import androidx.webkit.WebViewCompat;
+import androidx.webkit.WebViewFeature;
+import java.io.ByteArrayInputStream;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.Collections;
+import org.json.JSONObject;
 
 public final class MainActivity extends Activity {
     private static final String SITE = BuildConfig.SITE_URL;
+    private static final int PICK_JSON = 101, SAVE_EXPORT = 102;
+    private static final int MAX_TEXT = 64_000_000, MAX_CHUNK = 24_000;
+    private WebView web;
+    private ProgressBar progress;
+    private LinearLayout errorPanel;
+    private TextView errorMessage;
+    private Button retry;
+    private ValueCallback<Uri[]> fileCallback;
+    private StringBuilder exportText;
+    private String exportName;
+    private byte[] pendingExport;
+    private boolean failed;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
-        // Use only the compiled configuration. Launcher intents never select a website.
-        boolean configured = SiteUrl.isValid(SITE);
-        ScrollView scroll = new ScrollView(this);
-        scroll.setId(R.id.launcher_scroll);
-        scroll.setFillViewport(true);
-        scroll.setBackgroundColor(Color.rgb(24, 40, 28));
-        LinearLayout layout = new LinearLayout(this);
-        layout.setOrientation(LinearLayout.VERTICAL);
-        layout.setGravity(Gravity.CENTER);
-        int padding = (int) (32 * getResources().getDisplayMetrics().density);
-        layout.setPadding(padding, padding, padding, padding);
-        scroll.setOnApplyWindowInsetsListener((view, insets) -> {
+        FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(Color.rgb(24, 40, 28));
+        root.setOnApplyWindowInsetsListener((view, insets) -> {
             applyInsets(view, insets);
             return insets;
         });
-        TextView title = new TextView(this);
-        title.setId(R.id.launcher_title);
-        title.setText(R.string.app_name);
-        title.setTextSize(32);
-        title.setTextColor(Color.rgb(217, 231, 181));
-        title.setGravity(Gravity.CENTER);
-        if (Build.VERSION.SDK_INT >= 28) title.setAccessibilityHeading(true);
-        layout.addView(title);
-        TextView status = new TextView(this);
-        status.setId(R.id.launcher_status);
-        status.setText(configured ? R.string.configured_status : R.string.pending_status);
-        status.setTextColor(Color.WHITE);
-        status.setGravity(Gravity.CENTER);
-        status.setPadding(0, padding / 2, 0, padding / 2);
-        layout.addView(status);
-        Button open = new Button(this);
-        open.setId(R.id.open_bullioniq);
-        open.setText(R.string.open_bullioniq);
-        open.setEnabled(configured);
-        open.setOnClickListener(v -> openWebsite());
-        layout.addView(open, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        scroll.addView(layout, new ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        setContentView(scroll);
-        scroll.requestApplyInsets();
-        // Explicit tap avoids reopening a different browser tab on recreation/return from OAuth.
+        web = new WebView(this);
+        web.setId(R.id.bullion_workspace);
+        root.addView(web, new FrameLayout.LayoutParams(-1, -1));
+        progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        progress.setMax(100);
+        root.addView(progress, new FrameLayout.LayoutParams(-1, 8, Gravity.TOP));
+        errorPanel = new LinearLayout(this);
+        errorPanel.setOrientation(LinearLayout.VERTICAL);
+        errorPanel.setGravity(Gravity.CENTER);
+        errorPanel.setBackgroundColor(Color.rgb(24, 40, 28));
+        int padding = (int) (24 * getResources().getDisplayMetrics().density);
+        errorPanel.setPadding(padding, padding, padding, padding);
+        errorMessage = new TextView(this);
+        errorMessage.setTextColor(Color.WHITE);
+        errorMessage.setGravity(Gravity.CENTER);
+        errorMessage.setTextSize(18);
+        errorPanel.addView(errorMessage);
+        retry = new Button(this);
+        retry.setText(R.string.retry);
+        retry.setOnClickListener(view -> loadWorkspace());
+        errorPanel.addView(retry);
+        errorPanel.setVisibility(View.GONE);
+        root.addView(errorPanel, new FrameLayout.LayoutParams(-1, -1));
+        setContentView(root);
+        root.requestApplyInsets();
+        if (!SiteUrl.isValid(SITE)) {
+            showError(getString(R.string.pending_status));
+            retry.setVisibility(View.GONE);
+            return;
+        }
+        configureWorkspace();
+        // Always start the trusted workspace; never accept caller intent URLs or stored auth callbacks.
+        loadWorkspace();
+    }
+
+    @android.annotation.SuppressLint("SetJavaScriptEnabled")
+    @SuppressWarnings("deprecation")
+    private void configureWorkspace() {
+        WebSettings settings = web.getSettings();
+        settings.setJavaScriptEnabled(true);
+        settings.setDomStorageEnabled(true);
+        settings.setAllowFileAccess(false);
+        settings.setAllowContentAccess(false);
+        settings.setAllowFileAccessFromFileURLs(false);
+        settings.setAllowUniversalAccessFromFileURLs(false);
+        settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        settings.setJavaScriptCanOpenWindowsAutomatically(false);
+        settings.setSupportMultipleWindows(false);
+        settings.setUserAgentString(settings.getUserAgentString() + " BullionIQAndroid/1");
+        WebView.setWebContentsDebuggingEnabled(false);
+        CookieManager.getInstance().setAcceptThirdPartyCookies(web, false);
+        web.setWebViewClient(new WebViewClient() {
+            @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                if (!request.isForMainFrame()) return true;
+                return blockNavigation(request.getUrl().toString());
+            }
+            @SuppressWarnings("deprecation")
+            @Override public boolean shouldOverrideUrlLoading(WebView view, String url) {
+                return blockNavigation(url);
+            }
+            @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                if (request.isForMainFrame() && !NavigationPolicy.allows(SITE, request.getUrl().toString())) {
+                    return new WebResourceResponse("text/plain", "UTF-8", 403, "Blocked",
+                        Collections.emptyMap(), new ByteArrayInputStream(new byte[0]));
+                }
+                return null;
+            }
+            @Override public void onPageStarted(WebView view, String url, android.graphics.Bitmap icon) {
+                if (!NavigationPolicy.allows(SITE, url)) {
+                    view.stopLoading();
+                    showError(getString(R.string.navigation_blocked));
+                }
+            }
+            @Override public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+                if (request.isForMainFrame()) showError(getString(R.string.network_error));
+            }
+            @Override public void onReceivedHttpError(WebView view, WebResourceRequest request, WebResourceResponse response) {
+                if (request.isForMainFrame()) showError(getString(R.string.network_error));
+            }
+            @android.annotation.TargetApi(26)
+            @Override public boolean onRenderProcessGone(WebView view, android.webkit.RenderProcessGoneDetail detail) {
+                view.destroy();
+                web = null;
+                showError(getString(R.string.network_error));
+                retry.setOnClickListener(button -> recreate());
+                return true;
+            }
+            @Override public void onPageFinished(WebView view, String url) {
+                if (!failed && NavigationPolicy.allows(SITE, url)) progress.setVisibility(View.GONE);
+            }
+        });
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override public void onProgressChanged(WebView view, int value) {
+                progress.setProgress(value);
+                if (!failed) progress.setVisibility(value == 100 ? View.GONE : View.VISIBLE);
+            }
+            @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback,
+                    FileChooserParams params) {
+                if (!NavigationPolicy.allows(SITE, view.getUrl()) || params.getMode() != FileChooserParams.MODE_OPEN) {
+                    callback.onReceiveValue(null);
+                    return true;
+                }
+                if (fileCallback != null) fileCallback.onReceiveValue(null);
+                fileCallback = callback;
+                Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                intent.addCategory(Intent.CATEGORY_OPENABLE);
+                intent.setType("application/json");
+                try { startActivityForResult(intent, PICK_JSON); }
+                catch (ActivityNotFoundException ex) { fileCallback.onReceiveValue(null); fileCallback = null; }
+                return true;
+            }
+        });
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+            WebViewCompat.addWebMessageListener(web, "BullionIQFiles",
+                Collections.singleton(NavigationPolicy.origin(SITE)),
+                (view, message, sourceOrigin, isMainFrame, reply) -> {
+                    if (!isMainFrame || !NavigationPolicy.allows(SITE, sourceOrigin.toString()) ||
+                            !NavigationPolicy.allows(SITE, view.getUrl())) return;
+                    receiveExport(message.getData());
+                });
+        }
+        web.setDownloadListener((url, agent, disposition, mime, length) ->
+            Toast.makeText(this, R.string.download_unavailable, Toast.LENGTH_LONG).show());
+    }
+
+    private boolean blockNavigation(String url) {
+        if (NavigationPolicy.allows(SITE, url)) return false;
+        Toast.makeText(this, R.string.navigation_blocked, Toast.LENGTH_LONG).show();
+        return true;
+    }
+
+    private void loadWorkspace() {
+        failed = false;
+        errorPanel.setVisibility(View.GONE);
+        web.setVisibility(View.VISIBLE);
+        progress.setVisibility(View.VISIBLE);
+        web.loadUrl(SITE);
+    }
+
+    private void showError(String text) {
+        failed = true;
+        progress.setVisibility(View.GONE);
+        if (web != null) web.setVisibility(View.INVISIBLE);
+        errorMessage.setText(text);
+        errorPanel.setVisibility(View.VISIBLE);
+    }
+
+    private void resetExport() {
+        exportText = null;
+        exportName = null;
+    }
+
+    private void receiveExport(String raw) {
+        if (raw == null || raw.length() > MAX_CHUNK * 6 + 256) { resetExport(); return; }
+        try {
+            JSONObject message = new JSONObject(raw);
+            String action = message.getString("action");
+            if ("begin".equals(action)) {
+                resetExport();
+                if (pendingExport != null) throw new IllegalStateException();
+                String name = message.getString("name");
+                if (!name.equals("bullioniq-purchases.csv") && !name.equals("bullioniq-private-account.json") &&
+                    !name.equals("bullioniq-private-cache-recovery.json")) throw new IllegalArgumentException();
+                exportName = name;
+                exportText = new StringBuilder();
+            } else if ("chunk".equals(action) && exportText != null) {
+                String chunk = message.getString("text");
+                if (chunk.length() > MAX_CHUNK || exportText.length() > MAX_TEXT - chunk.length())
+                    throw new IllegalArgumentException();
+                exportText.append(chunk);
+            } else if ("finish".equals(action) && exportText != null && pendingExport == null) {
+                String name = exportName;
+                pendingExport = exportText.toString().getBytes(StandardCharsets.UTF_8);
+                resetExport();
+                Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                intent.addCategory(Intent.CATEGORY_OPENABLE);
+                intent.setType(name.endsWith(".csv") ? "text/csv" : "application/json");
+                intent.putExtra(Intent.EXTRA_TITLE, name);
+                try { startActivityForResult(intent, SAVE_EXPORT); }
+                catch (ActivityNotFoundException error) { pendingExport = null; throw error; }
+            } else throw new IllegalArgumentException();
+        } catch (Exception error) {
+            resetExport();
+            Toast.makeText(this, R.string.download_unavailable, Toast.LENGTH_LONG).show();
+        }
+    }
+
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        Uri uri = result == RESULT_OK && data != null ? data.getData() : null;
+        if (request == PICK_JSON && fileCallback != null) {
+            fileCallback.onReceiveValue(uri != null && "content".equals(uri.getScheme()) ? new Uri[]{uri} : null);
+            fileCallback = null;
+        } else if (request == SAVE_EXPORT) {
+            byte[] bytes = pendingExport;
+            pendingExport = null;
+            if (bytes == null || uri == null || !"content".equals(uri.getScheme())) return;
+            // Only the user-selected SAF document receives the export. No storage permissions, logs or shared cache.
+            try (OutputStream stream = getContentResolver().openOutputStream(uri, "w")) {
+                if (stream == null) throw new java.io.IOException();
+                stream.write(bytes);
+                Toast.makeText(this, R.string.export_saved, Toast.LENGTH_SHORT).show();
+            } catch (Exception error) {
+                Toast.makeText(this, R.string.download_unavailable, Toast.LENGTH_LONG).show();
+            }
+        }
     }
 
     @SuppressWarnings("deprecation")
@@ -71,27 +271,23 @@ public final class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 30) {
             Insets bars = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
             root.setPadding(bars.left, bars.top, bars.right, bars.bottom);
-        } else {
-            root.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
-                insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
-        }
+        } else root.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
+            insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
     }
 
-    private void openWebsite() {
-        BrowserLaunch.Result result = BrowserLaunch.open(SITE, url -> {
-            try {
-                new CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(this, Uri.parse(url));
-                return true;
-            } catch (ActivityNotFoundException | SecurityException ex) { return false; }
-        }, url -> {
-            try {
-                Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
-                intent.addCategory(Intent.CATEGORY_BROWSABLE);
-                startActivity(intent);
-                return true;
-            } catch (ActivityNotFoundException | SecurityException ex) { return false; }
-        });
-        if (result == BrowserLaunch.Result.UNAVAILABLE)
-            Toast.makeText(this, R.string.no_browser, Toast.LENGTH_LONG).show();
+    @SuppressWarnings("deprecation")
+    @Override public void onBackPressed() {
+        if (!failed && web != null && web.canGoBack() && NavigationPolicy.allows(SITE, web.getUrl())) web.goBack();
+        else new AlertDialog.Builder(this).setMessage(R.string.close_app)
+            .setPositiveButton(android.R.string.ok, (dialog, which) -> finish())
+            .setNegativeButton(android.R.string.cancel, null).show();
+    }
+
+    @Override protected void onDestroy() {
+        resetExport();
+        pendingExport = null;
+        if (fileCallback != null) { fileCallback.onReceiveValue(null); fileCallback = null; }
+        if (web != null) { web.stopLoading(); web.destroy(); }
+        super.onDestroy();
     }
 }

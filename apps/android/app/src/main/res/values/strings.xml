@@ -1,11 +1,11 @@
 <resources>
     <string name="app_name">BullionIQ</string>
-    <string name="configured_status">Your personal gold and silver intelligence. Open BullionIQ in your secure browser.</string>
     <string name="pending_status">Website configuration pending. Install a build configured with the verified BullionIQ HTTPS address.</string>
-    <string name="open_bullioniq">Open BullionIQ</string>
-    <string name="no_browser">Install or enable a browser to open BullionIQ.</string>
-    <item name="launcher_scroll" type="id"/>
-    <item name="launcher_title" type="id"/>
-    <item name="launcher_status" type="id"/>
-    <item name="open_bullioniq" type="id"/>
+    <string name="retry">Retry</string>
+    <string name="network_error">BullionIQ could not load. Check your internet connection and retry.</string>
+    <string name="navigation_blocked">External navigation is blocked. Use email verification inside BullionIQ.</string>
+    <string name="download_unavailable">Unable to save this export. Update Android System WebView and try again.</string>
+    <string name="export_saved">Export saved to your selected location.</string>
+    <string name="close_app">Close BullionIQ?</string>
+    <item name="bullion_workspace" type="id"/>
 </resources>

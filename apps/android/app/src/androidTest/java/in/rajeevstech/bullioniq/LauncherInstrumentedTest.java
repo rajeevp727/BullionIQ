@@ -3,47 +3,87 @@ package in.rajeevstech.bullioniq;
 import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
-import android.widget.Button;
-import android.widget.ScrollView;
-import android.widget.TextView;
+import android.os.SystemClock;
+import android.webkit.WebView;
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.core.app.ApplicationProvider;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import static org.junit.Assert.*;
 
 @RunWith(AndroidJUnit4.class)
 public class LauncherInstrumentedTest {
-    private static void assertLauncher(MainActivity activity) {
-        boolean configured = SiteUrl.isValid(BuildConfig.SITE_URL);
-        TextView title = activity.findViewById(R.id.launcher_title);
-        TextView status = activity.findViewById(R.id.launcher_status);
-        Button button = activity.findViewById(R.id.open_bullioniq);
-        ScrollView scroll = activity.findViewById(R.id.launcher_scroll);
-        assertEquals(activity.getString(R.string.app_name), title.getText().toString());
-        assertEquals(activity.getString(configured ? R.string.configured_status : R.string.pending_status), status.getText().toString());
-        assertEquals(configured, button.isEnabled());
-        assertEquals(activity.getString(R.string.open_bullioniq), button.getText().toString());
-        assertTrue(scroll.isFillViewport());
-        assertFalse(activity.isFinishing());
+    private static String js(ActivityScenario<MainActivity> scenario, String expression) throws Exception {
+        AtomicReference<String> result = new AtomicReference<>();
+        CountDownLatch latch = new CountDownLatch(1);
+        scenario.onActivity(activity -> {
+            WebView view = activity.findViewById(R.id.bullion_workspace);
+            assertNotNull(view);
+            view.evaluateJavascript(expression, value -> { result.set(value); latch.countDown(); });
+        });
+        assertTrue("WebView evaluation timed out", latch.await(10, TimeUnit.SECONDS));
+        return result.get();
     }
 
-    @Test public void launcherInstallsOpensAndRecreatesWithoutAutomaticBrowserNavigation() {
+    private static void awaitExpression(ActivityScenario<MainActivity> scenario, String expression, long timeout) throws Exception {
+        long deadline = SystemClock.elapsedRealtime() + timeout;
+        while (SystemClock.elapsedRealtime() < deadline) {
+            if ("true".equals(js(scenario, expression))) return;
+            SystemClock.sleep(500);
+        }
+        fail("Expected BullionIQ workspace view did not render inside the activity");
+    }
+    private static void awaitDashboard(ActivityScenario<MainActivity> scenario) throws Exception {
+        awaitExpression(scenario, "Boolean(document.body && document.body.innerText.includes('Metal watchlist'))", 90_000);
+    }
+
+    @Test public void workspaceOpensDirectlyWithDashboardAndSecureSettings() throws Exception {
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
-            scenario.onActivity(LauncherInstrumentedTest::assertLauncher);
-            scenario.recreate();
-            scenario.onActivity(LauncherInstrumentedTest::assertLauncher);
+            scenario.onActivity(activity -> {
+                WebView view = activity.findViewById(R.id.bullion_workspace);
+                assertNotNull(view);
+                assertTrue(view.getSettings().getJavaScriptEnabled());
+                assertTrue(view.getSettings().getDomStorageEnabled());
+                assertFalse(view.getSettings().getAllowFileAccess());
+                assertFalse(view.getSettings().getAllowContentAccess());
+                assertFalse(view.getSettings().getAllowUniversalAccessFromFileURLs());
+                assertFalse(view.getSettings().getAllowFileAccessFromFileURLs());
+                assertEquals(android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW, view.getSettings().getMixedContentMode());
+            });
+            if (!SiteUrl.isValid(BuildConfig.SITE_URL)) return;
+            awaitDashboard(scenario);
+            assertEquals("true", js(scenario, "navigator.userAgent.includes('BullionIQAndroid/1')"));
+            assertEquals("true", js(scenario, "typeof window.BullionIQFiles?.postMessage === 'function'"));
+            scenario.onActivity(activity -> {
+                WebView view = activity.findViewById(R.id.bullion_workspace);
+                assertTrue(NavigationPolicy.allows(BuildConfig.SITE_URL, view.getUrl()));
+                assertFalse(activity.isFinishing());
+            });
+            assertEquals("true", js(scenario, "(()=>{const b=[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Sign in / account'));if(!b)return false;b.click();return true;})()"));
+            awaitExpression(scenario, "Boolean(document.querySelector('#auth-email'))", 10_000);
+            js(scenario, "document.querySelector('.auth-modal .modal-close').click()");
+            awaitExpression(scenario, "!document.querySelector('#auth-email')", 10_000);
+            assertEquals("true", js(scenario, "(()=>{const b=[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Purchase tracker'));if(!b)return false;b.click();return true;})()"));
+            awaitExpression(scenario, "Boolean(document.querySelector('[aria-label=\"Purchase tracker\"]'))", 20_000);
         }
     }
 
-    @Test public void callerSuppliedIntentCannotReplaceBuildTimeConfiguration() {
+    @Test public void callerIntentCannotReplaceTrustedOrigin() throws Exception {
         Context context = ApplicationProvider.getApplicationContext();
-        Intent malicious = new Intent(context, MainActivity.class);
-        malicious.setData(Uri.parse("https://untrusted.example.test"));
-        malicious.putExtra("SITE_URL", "https://untrusted.example.test");
-        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(malicious)) {
-            scenario.onActivity(LauncherInstrumentedTest::assertLauncher);
+        Intent intent = new Intent(context, MainActivity.class);
+        intent.setData(Uri.parse("https://untrusted.example.test"));
+        intent.putExtra("SITE_URL", "https://untrusted.example.test");
+        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(intent)) {
+            if (!SiteUrl.isValid(BuildConfig.SITE_URL)) return;
+            awaitDashboard(scenario);
+            scenario.onActivity(activity -> {
+                WebView view = activity.findViewById(R.id.bullion_workspace);
+                assertTrue(NavigationPolicy.allows(BuildConfig.SITE_URL, view.getUrl()));
+            });
         }
     }
 }

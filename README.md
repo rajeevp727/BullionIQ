@@ -82,4 +82,4 @@ F93 removed retired backend source, private-worker code, server-only tests and d
 
 ## Android and iOS
 
-Use the same static React application as a home-screen web app on Android and iOS; the existing Android APK launcher remains available. See [mobile installation and storage boundaries](docs/MOBILE-APPS.md). No separate API or native data store is required.
+Use the same static React application as a home-screen web app on Android and iOS; the Android APK opens the same workspace directly within its own Android activity. See [mobile installation and storage boundaries](docs/MOBILE-APPS.md). No separate API or native data store is required.

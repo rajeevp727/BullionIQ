@@ -1,3 +1,4 @@
+import { saveInAndroid } from './native-export.js';
 // The only writable authenticated BullionIQ store. No network or auth tokens.
 import { DEFAULT_USER_DATA, applyPurchaseOperation, applyPurchaseChanges, migrateLegacyUserDataOnce, hasUncertainRestore } from './cloud-data.js';
 import { validateRepairLedger } from './cache-repair.js';
@@ -194,6 +195,7 @@ export async function readAccountRaw(accountId,{factory=globalThis.indexedDB,gua
 export function downloadRawAccount(raw) {
   const json=typeof raw==='string'?raw:JSON.stringify(raw);
   if(typeof json!=='string')throw new Error('No private account document to export.');
+  if(saveInAndroid('bullioniq-private-account.json',json))return;
   const href=URL.createObjectURL(new Blob([json],{type:'application/json'}));
   const anchor=document.createElement('a');
   try {anchor.href=href;anchor.download='bullioniq-private-account.json';document.body.appendChild(anchor);anchor.click();}

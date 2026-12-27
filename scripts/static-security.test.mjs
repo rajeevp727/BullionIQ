@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync, symlinkSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, symlinkSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { scanJavaScript, scanCredentials, scanAndroid, scanWorkflow, scanRepository } from './static-security.mjs';
@@ -78,6 +78,16 @@ test('Android WebView and TLS override surfaces block', () => {
   const path = 'apps/android/app/src/main/Main.java';
   has(scanAndroid('view.addJavascriptInterface(x, "name");', path), 'ANDROID_WEBVIEW_SURFACE');
   has(scanAndroid('connection.setHostnameVerifier(v);', path), 'ANDROID_TLS_OVERRIDE');
+});
+test('in-app workspace requires secure settings, origin-scoped bridge and fixed navigation', () => {
+  const path='apps/android/app/src/main/java/in/rajeevstech/bullioniq/MainActivity.java';
+  const source=readFileSync(new URL('../'+path,import.meta.url),'utf8');
+  assert.deepEqual(scanAndroid(source,path),[]);
+  has(scanAndroid(source.replace('setAllowFileAccess(false)','setAllowFileAccess(true)'),path),'ANDROID_UNSAFE_WEBVIEW_SETTING');
+  has(scanAndroid(source.replace('Collections.singleton(NavigationPolicy.origin(SITE))','Collections.singleton("*")'),path),'ANDROID_WORKSPACE_POLICY_MISSING');
+  has(scanAndroid(source.replace('web.loadUrl(SITE)','web.loadUrl(input)'),path),'ANDROID_UNTRUSTED_LOAD_URL');
+  has(scanAndroid(source+'\nweb.addJavascriptInterface(object,"unsafe");',path),'ANDROID_WEBVIEW_SURFACE');
+  has(scanAndroid(source+'\nhandler.onReceivedSslError();',path),'ANDROID_WEBVIEW_SURFACE');
 });
 const workflow = 'name: Safe\non: [pull_request]\npermissions:\n  contents: read\njobs:\n  check:\n    runs-on: ubuntu-latest\n    steps:\n';
 const workflowPath = '.github/workflows/ci.yml';
