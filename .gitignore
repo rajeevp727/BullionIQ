@@ -25,3 +25,6 @@ bullioniq-private-cache-recovery*.json
 .wrangler/
 .dev.vars
 .dev.vars.*
+
+# Account JSON belongs only to the isolated account-data branch, never source.
+/storage/

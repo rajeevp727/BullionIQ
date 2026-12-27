@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url';
 const root=new URL('../',import.meta.url);
 const read=p=>readFile(new URL(p,root),'utf8');
 const retiredPath=/^(?:apps\/api\/|deploy\/|apps\/worker\/src\/(?:run-alerts|trisend-email|unified-account-store)\.js$|apps\/web\/src\/backup-client\.js$|scripts\/(?:cosmos-(?:recovery|transfer)|legacy-cosmos-format|private-backup|unified-(?:backup|initialize|migration)|dynamic-security|json-runtime-policy|deployment-plan|deployment-smoke|two-account-crud-acceptance)(?:\.test)?\.mjs$)|\.(?:cs|csproj|sln|dll)$/i;
-const privatePath=/(?:^|\/)bullioniq-private-(?:account|cache-recovery).*\.json$/i;
+const privatePath=/(?:^|\/)(?:bullioniq-private-(?:account|cache-recovery).*\.json$|storage(?:\/|$))/i;
 const retiredRuntime=/VITE_BULLIONIQ_DATA_API_URL|\/api\/me\/(?:data|alerts|backup)|runConfiguredAlerts|run-alerts\.js|unified-account-store\.js|setup-dotnet|\bdotnet (?:build|test|restore|run|list)\b|Microsoft\.Azure\.Cosmos|@azure\/cosmos/;
 const active=p=>/^(?:apps\/(?:web|worker|sync-server)\/src\/.*\.(?:js|jsx)|\.github\/workflows\/.*\.ya?ml|(?:apps\/(?:web|worker)\/)?package(?:-lock)?\.json)$/.test(p)&&!p.includes('.test.');
 export function inspectSource(paths,sources) {

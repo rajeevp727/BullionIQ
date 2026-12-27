@@ -20,3 +20,10 @@ test('static bundle requires local account, auth and public data; rejects retire
  assert.throws(()=>inspectBundle(bundle,{...config,routes:[{route:'/api/*'}]},[],1),/Invalid static/);
  assert.throws(()=>inspectBundle(bundle,config,['bullioniq-private-cache-recovery.json'],1),/Private account/);
 });
+
+test('same-repository account-data branch must never be merged into source or published in the static build',()=>{
+ for(const path of ['storage/accounts.json','storage/other.json','apps/web/public/storage/accounts.json','storage']){
+   assert.throws(()=>inspectSource([...paths,path],sources),/private account file/);
+   assert.throws(()=>inspectBundle(bundle,config,[path],2),/Private account/);
+ }
+});
