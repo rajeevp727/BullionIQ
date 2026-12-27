@@ -1,3 +1,4 @@
+import { validSyncConnectPolicy } from './verify-deployment.mjs';
 // Reject reintroduction of retired server code in the checkout or published artifact.
 import { readdir, readFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
@@ -7,7 +8,7 @@ const read=p=>readFile(new URL(p,root),'utf8');
 const retiredPath=/^(?:apps\/api\/|deploy\/|apps\/worker\/src\/(?:run-alerts|trisend-email|unified-account-store)\.js$|apps\/web\/src\/backup-client\.js$|scripts\/(?:cosmos-(?:recovery|transfer)|legacy-cosmos-format|private-backup|unified-(?:backup|initialize|migration)|dynamic-security|json-runtime-policy|deployment-plan|deployment-smoke|two-account-crud-acceptance)(?:\.test)?\.mjs$)|\.(?:cs|csproj|sln|dll)$/i;
 const privatePath=/(?:^|\/)bullioniq-private-(?:account|cache-recovery).*\.json$/i;
 const retiredRuntime=/VITE_BULLIONIQ_DATA_API_URL|\/api\/me\/(?:data|alerts|backup)|runConfiguredAlerts|run-alerts\.js|unified-account-store\.js|setup-dotnet|\bdotnet (?:build|test|restore|run|list)\b|Microsoft\.Azure\.Cosmos|@azure\/cosmos/;
-const active=p=>/^(?:apps\/(?:web|worker)\/src\/.*\.(?:js|jsx)|\.github\/workflows\/.*\.ya?ml|(?:apps\/(?:web|worker)\/)?package(?:-lock)?\.json)$/.test(p)&&!p.includes('.test.');
+const active=p=>/^(?:apps\/(?:web|worker|sync-server)\/src\/.*\.(?:js|jsx)|\.github\/workflows\/.*\.ya?ml|(?:apps\/(?:web|worker)\/)?package(?:-lock)?\.json)$/.test(p)&&!p.includes('.test.');
 export function inspectSource(paths,sources) {
   if(!['apps/web/src/account-json.js','apps/web/src/auth-client.js','apps/worker/src/index.js','.github/workflows/ci.yml','apps/web/public/staticwebapp.config.json'].every(p=>paths.includes(p)))throw new Error('Incomplete checkout.');
   if(paths.some(p=>retiredPath.test(p)||privatePath.test(p)))throw new Error('Retired backend or private account file in checkout.');
@@ -18,7 +19,7 @@ export function inspectSource(paths,sources) {
 export function inspectBundle(source,config,publicFiles,bundleCount) {
   if(!Number.isInteger(bundleCount)||bundleCount<1||!source.includes('bullioniq-private-accounts-v1')||!source.includes('/auth/me')||!source.includes('data/report.json'))throw new Error('Missing browser persistence, TriSend identity or public market data.');
   if(retiredRuntime.test(source))throw new Error('Retired BullionIQ API reachable from production bundle.');
-  if(!config.globalHeaders?.['Content-Security-Policy']?.includes("connect-src 'self' https://auth.trisend.rajeevstech.in;")||config.routes?.some(route=>String(route.route).startsWith('/api')))throw new Error('Invalid static hosting policy.');
+  if(!validSyncConnectPolicy(config.globalHeaders?.['Content-Security-Policy'])||config.routes?.some(route=>String(route.route).startsWith('/api')))throw new Error('Invalid static hosting policy.');
   if(publicFiles.some(p=>retiredPath.test(p)||privatePath.test(p)))throw new Error('Private account or backend file in published static artifact.');
   return {status:'passed_react_only_bundle_policy',javascriptBundles:bundleCount,liveDeploymentVerified:false};
 }

@@ -7,7 +7,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const MAX_SOURCE_BYTES = 1024 * 1024;
 const JS = /\.(?:[cm]?js|jsx)$/i;
 const TEST = /(?:^|\/)(?:tests?|androidTest)(?:\/|$)|(?:\.test|\.spec)\.[^.]+$/i;
-const JS_SCOPE = /^(?:apps\/(?:web\/(?:src|scripts)|worker\/src)\/|scripts\/)/;
+const JS_SCOPE = /^(?:apps\/(?:web\/(?:src|scripts)|(?:worker|sync-server)\/src)\/|scripts\/)/;
 const JAVA_SCOPE = /^apps\/android\/app\/src\/main\/.*\.java$/;
 const WORKFLOW = /^\.github\/workflows\/[^/]+\.ya?ml$/;
 const MANIFEST = /^apps\/android\/app\/src\/main\/AndroidManifest\.xml$/;

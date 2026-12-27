@@ -20,3 +20,8 @@ private-unified/
 # Device account exports are private.
 bullioniq-private-account*.json
 bullioniq-private-cache-recovery*.json
+
+# Never commit local Cloudflare development databases, private documents, or credentials.
+.wrangler/
+.dev.vars
+.dev.vars.*

@@ -1,7 +1,7 @@
 import { useState, useRef } from 'react';
 import { MAX_ACCOUNT_JSON } from './account-json.js';
 
-export default function BackupPanel({ onClose, onPreview, onRestore, configured, onExport, onImport }) {
+export default function BackupPanel({ onClose, onPreview, onRestore, configured, onExport, onImport, sharedSync }) {
   const [preview,setPreview]=useState(null);
   const [confirmed,setConfirmed]=useState(false);
   const [busy,setBusy]=useState(false);
@@ -27,8 +27,8 @@ export default function BackupPanel({ onClose, onPreview, onRestore, configured,
   return <div className="modal-backdrop"><section className="modal" role="dialog" aria-modal="true" aria-labelledby="backup-title" tabIndex={-1}>
     <button type="button" className="text-button" onClick={onClose}>Close</button>
     <div className="eyebrow">PRIVATE ACCOUNT</div><h2 id="backup-title">Backup and restoration</h2>
-    <p className="modal-copy">Preview the previous saved device ledger. Restoration keeps the previous current version as a rollback backup. Download your private JSON for recovery if this browser or device is lost.</p>
-    {!configured && <p role="status">Sign in and wait for private device storage to become ready.</p>}
+    <p className="modal-copy">{sharedSync ? "Preview the previous shared account ledger." : "Preview the previous saved device ledger."} Restoration keeps the previous current version as a rollback backup. Download your private JSON for recovery if this browser or device is lost.</p>
+    {!configured && <p role="status">Sign in and wait for private account storage to become ready.</p>}
     <button type="button" className="text-button" disabled={busy || !configured} onClick={load}>Load backup preview</button>
     <button type="button" className="text-button" disabled={busy || !configured} onClick={async()=>{try{await onExport();setNotice('Private JSON exported. Protect the file; it contains personal data.');}catch(e){setError(e.message);}}}>Download full account JSON</button>
     <label>Restore an exported account JSON<input type="file" accept=".json,application/json" disabled={busy || !configured} onChange={async e=>{const file=e.target.files?.[0];e.target.value='';if(!file || lock.current)return;if(file.size>MAX_ACCOUNT_JSON*4){setError('Backup exceeds supported size.');return;}if(!window.confirm('Replace your current ledger and preferences with this same-account backup? Export your current account first.'))return;lock.current=true;setBusy(true);setError('');try{await onImport(await file.text());setPreview(null);setConfirmed(false);setNotice('Account restored. Previous ledger retained.');}catch(error){setError(error.message);}finally{lock.current=false;setBusy(false);}}}/></label>
