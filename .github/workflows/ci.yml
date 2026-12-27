@@ -27,6 +27,9 @@ jobs:
           set -o pipefail
           npm test | tee "$RUNNER_TEMP/bullioniq-node-tests.log"
       - run: npm run build
+        env:
+          VITE_TRISEND_API_URL: https://auth.trisend.rajeevstech.in
+          VITE_TRISEND_APP_ID: bullioniq
       - name: Verify Android and iOS install assets in production artifact
         run: node scripts/mobile-install-policy.mjs apps/web/dist
       - name: Verify static-only production bundle
@@ -88,3 +91,12 @@ jobs:
           path: ${{ runner.temp }}/bullioniq-repository-validation.json
           if-no-files-found: error
           retention-days: 14
+
+  deploy-production:
+    needs: [repository-certification]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/azure-static-web-apps-zealous-glacier-0da209200.yml
+    with:
+      commit: ${{ github.sha }}
+    secrets:
+      deployment_token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN_ZEALOUS_GLACIER_0DA209200 }}

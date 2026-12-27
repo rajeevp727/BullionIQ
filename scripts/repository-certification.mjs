@@ -11,7 +11,7 @@ export const GROUPS=Object.freeze([
 ]);
 
 const MAX_BYTES = 2 * 1024 * 1024;
-const MINIMUMS = Object.freeze({ worker: 58, web: 146, operations: 49 });
+const MINIMUMS = Object.freeze({ worker: 58, web: 146, operations: 52 });
 const STATIC_MINIMUMS = Object.freeze({ javascript: 25, androidJava: 3, androidManifest: 1, workflows: 5, credentialFiles: 75 });
 const TAP_KEYS = ['tests','pass','fail','cancelled','skipped','todo'];
 const integer = n => Number.isSafeInteger(n) && n >= 0;

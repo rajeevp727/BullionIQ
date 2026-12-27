@@ -1,46 +1,79 @@
 name: Azure Static Web Apps CI/CD
 
+# Only called by successful main repository certification or a successful data-only collection.
 on:
-  push:
-    branches:
-      - main
-  pull_request:
-    types: [opened, synchronize, reopened, closed]
-    branches:
-      - main
+  workflow_call:
+    inputs:
+      commit:
+        required: true
+        type: string
+    secrets:
+      deployment_token:
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bullioniq-production-static-site
+  cancel-in-progress: false
 
 jobs:
-  build_and_deploy_job:
-    if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.action != 'closed')
+  publish:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
-    name: Build and Deploy Job
+    timeout-minutes: 15
+    env:
+      VITE_TRISEND_API_URL: https://auth.trisend.rajeevstech.in
+      VITE_TRISEND_APP_ID: bullioniq
+      BULLIONIQ_PUBLIC_ORIGIN: https://zealous-glacier-0da209200.4.azurestaticapps.net
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v4
         with:
-          submodules: true
-          lfs: false
-      - name: Build And Deploy
-        id: builddeploy
+          ref: ${{ inputs.commit }}
+      - name: Require current main commit
+        id: current
+        env:
+          EXPECTED_COMMIT: ${{ inputs.commit }}
+        run: |
+          set -euo pipefail
+          [[ "$EXPECTED_COMMIT" =~ ^[0-9a-f]{40}$ ]]
+          test "$(git rev-parse HEAD)" = "$EXPECTED_COMMIT"
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$EXPECTED_COMMIT"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --no-audit
+      - run: npm audit --audit-level=high
+      - run: npm test
+      - run: npm run build
+      - name: Verify production-only static artifact
+        run: |
+          node scripts/static-security.mjs
+          node scripts/react-only-policy.mjs
+          node scripts/mobile-install-policy.mjs apps/web/dist
+          test -s apps/web/dist/data/report.json
+          test -s apps/web/dist/data/observations.json
+          grep -RqF "$VITE_TRISEND_API_URL" apps/web/dist/assets/
+      - name: Recheck main before upload
+        env:
+          EXPECTED_COMMIT: ${{ inputs.commit }}
+        run: test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$EXPECTED_COMMIT"
+      - name: Deploy prebuilt static files to existing Azure site
         uses: Azure/static-web-apps-deploy@v1
         with:
-          azure_static_web_apps_api_token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN_ZEALOUS_GLACIER_0DA209200 }}
-          repo_token: ${{ secrets.GITHUB_TOKEN }} # Used for Github integrations (i.e. PR comments)
-          action: "upload"
-          ###### Repository/Build Configurations - These values can be configured to match your app requirements. ######
-          # For more information regarding Static Web App workflow configurations, please visit: https://aka.ms/swaworkflowconfig
-          app_location: "/" # App source code path
-          api_location: "" # Api source code path - optional
-          output_location: "apps/web/dist" # Built app content directory - optional
-          ###### End of Repository/Build Configurations ######
-
-  close_pull_request_job:
-    if: github.event_name == 'pull_request' && github.event.action == 'closed'
-    runs-on: ubuntu-latest
-    name: Close Pull Request Job
-    steps:
-      - name: Close Pull Request
-        id: closepullrequest
-        uses: Azure/static-web-apps-deploy@v1
-        with:
-          azure_static_web_apps_api_token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN_ZEALOUS_GLACIER_0DA209200 }}
-          action: "close"
+          azure_static_web_apps_api_token: ${{ secrets.deployment_token }}
+          action: upload
+          app_location: apps/web/dist
+          api_location: ""
+          output_location: ""
+          skip_app_build: true
+          skip_api_build: true
+          production_branch: main
+      - name: Verify live HTTPS headers and exact static artifact
+        run: |
+          for attempt in {1..12}; do
+            if node scripts/verify-published-artifact.mjs "$BULLIONIQ_PUBLIC_ORIGIN" apps/web/dist; then exit 0; fi
+            sleep 5
+          done
+          exit 1

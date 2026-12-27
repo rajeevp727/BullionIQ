@@ -45,6 +45,8 @@ jobs:
       group: bullioniq-market-collection-main
       cancel-in-progress: false
     timeout-minutes: 10
+    outputs:
+      market_commit: ${{ steps.persist.outputs.commit }}
     runs-on: ubuntu-latest
     env:
       BULLION_COLLECTION_TRIGGER: ${{ github.event_name }}
@@ -81,6 +83,7 @@ jobs:
           retention-days: 90
           if-no-files-found: error
       - name: Persist observations and report
+        id: persist
         if: steps.preflight.outputs.skip == 'false'
         run: |
           git config user.name 'github-actions[bot]'
@@ -89,4 +92,14 @@ jobs:
           if ! git diff --cached --quiet; then
             git commit -m "data: update daily bullion observations"
             git push origin HEAD:main
+            echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           fi
+
+  publish-collected-data:
+    needs: [collect-and-analyse]
+    if: github.ref == 'refs/heads/main' && needs.collect-and-analyse.outputs.market_commit != ''
+    uses: ./.github/workflows/azure-static-web-apps-zealous-glacier-0da209200.yml
+    with:
+      commit: ${{ needs.collect-and-analyse.outputs.market_commit }}
+    secrets:
+      deployment_token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN_ZEALOUS_GLACIER_0DA209200 }}
