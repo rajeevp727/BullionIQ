@@ -512,3 +512,10 @@ PR [#118](https://github.com/rajeevp727/BullionIQ/pull/118) merged at `54a3c96aa
 
 ### Feature 94 — Android and iOS shared mobile installability
 Retain the existing Android browser-backed APK; add a standalone web app manifest, Android and Apple home-screen PNG icons derived from the existing launcher mark, cutout/home-indicator spacing and mobile form text sizing. Both platforms use the same static React build, original TriSend authentication and per-account browser JSON. No service worker, private cache or new backend. Add install assets checks in regression and production build CI; document browser-context separation, same-account export/import and physical acceptance. No IPA, Store listing, deployment, paid resources or actual device sign-in. See [mobile apps](MOBILE-APPS.md).
+
+
+### F94 closure — 27 Dec 2026
+PR [#119](https://github.com/rajeevp727/BullionIQ/pull/119) merged at `8476a32b7a7a1bf0a217112f583a6b73f8ba3245`. PR CI 52047310593 and Android 52047310214 passed; 253 tests, 14 browser groups, zero targeted SAST findings and Android 35 emulator smoke. Post-merge CI 52047669472, Android 52047669496 and daily 52047669557 passed. No deployment.
+
+### Feature 95 — Existing Azure Free SWA deployment
+Owner provisioned Free SWA and authorized deployment. Azure-generated workflow failed Oryx Java detection and explicit read permission gate. Replace with reusable static-only publish workflow gated on main repository certification or successful data-only collection push, never deploy pull requests. Build with Node 22 and real TriSend public origin/app ID; upload only verified Vite dist, disable automatic app/API build, retain existing Azure-generated token secret. Recheck main commit, publish then verify live HTTPS security headers and exact HTML/assets/public data/icons. No extra Azure resources, private account data upload or credentials in published files. Live provider authentication and physical device remain separate acceptance.
