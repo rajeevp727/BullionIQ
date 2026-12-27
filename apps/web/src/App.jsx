@@ -111,7 +111,7 @@ function AuthPanel({ onClose, onAuthenticated, initialNotice }) {
 import { validateSettings } from './settings-validation.js';
 import { downloadCacheRecovery } from './cache-recovery-export.js';
 import { openAccountRepair, applyAccountRepair } from './cache-repair.js';
-function SettingsPanel({ userData, onSave, syncError, onExportRecovery, onExportLocal, onOpenRepair, onApplyRepair, sharedSync }) {
+function SettingsPanel({ userData, onSave, syncError, onExportRecovery, onExportLocal, onExportHistorical, onOpenRepair, onApplyRepair, sharedSync }) {
   const [repair, setRepair] = useState(null);
   const [corrected, setCorrected] = useState('');
   const [confirmed, setConfirmed] = useState(false);
@@ -121,6 +121,16 @@ function SettingsPanel({ userData, onSave, syncError, onExportRecovery, onExport
   const [message, setMessage] = useState('');
   const [recoveryKey,setRecoveryKey]=useState('');
   const [busy, setBusy] = useState(false);
+  const exporting=useRef(false);
+  const mounted=useRef(true);
+  useEffect(()=>{mounted.current=true;return ()=>{mounted.current=false;};},[]);
+  async function exportRecovery(action) {
+    if(exporting.current||recoveryKey)return;
+    exporting.current=true;setBusy(true);setMessage('');
+    try {setRecoveryKey(await action(()=>mounted.current));setMessage('Encrypted recovery file exported. Save its separate key before exporting again.');}
+    catch(error){setMessage(error.message);}
+    finally{exporting.current=false;setBusy(false);}
+  }
   async function submit(event) {
     event.preventDefault(); setBusy(true); setMessage('');
     try {
@@ -141,9 +151,10 @@ function SettingsPanel({ userData, onSave, syncError, onExportRecovery, onExport
       <p className="integration-note" role="status">{[message, syncError].filter(Boolean).join(' ') || (sharedSync ? 'Preferences and purchases are saved in your shared account.' : 'Preferences and purchases stay on this device. Sign in to keep them separated by account.')}</p>
       <button className="primary-button" disabled={busy}>{busy ? 'Saving…' : 'Save preferences'}</button>
     </form>
-    <div className="integration-note"><p>Cache recovery: export a private copy of this account's local records, including unreadable records. This does not change or upload your data. Keep the file private.</p><button type="button" className="text-button" onClick={async()=>{try { setRecoveryKey(await onExportRecovery());setMessage('Encrypted recovery file exported. Save the key separately.'); } catch (error) { setMessage(error.message); }}}>Export private recovery file</button></div>
+    <div className="integration-note"><p>Cache recovery: export a private copy of this account's local records, including unreadable records. This does not change or upload your data. Keep the file private.</p><button type="button" className="text-button" disabled={busy||Boolean(recoveryKey)} onClick={()=>exportRecovery(onExportRecovery)}>Export private recovery file</button></div>
     {recoveryKey && <label>Recovery key<input readOnly value={recoveryKey} onFocus={e=>e.target.select()}/><button type="button" className="text-button" onClick={()=>setRecoveryKey('')}>Hide key</button></label>}
-    {onExportLocal && <button type="button" className="text-button" disabled={busy} onClick={async()=>{try{setRecoveryKey(await onExportLocal());setMessage('Encrypted device backup exported. Save the key separately.');}catch(error){setMessage(error.message);}}}>Export previous device-local data</button>}
+    {onExportHistorical && <button type="button" className="text-button" disabled={busy||Boolean(recoveryKey)} onClick={()=>exportRecovery(onExportHistorical)}>Export historical recovery archive</button>}
+    {onExportLocal && <button type="button" className="text-button" disabled={busy||Boolean(recoveryKey)} onClick={()=>exportRecovery(onExportLocal)}>Export previous device-local data</button>}
     {onOpenRepair && <div className="integration-note"><button type="button" className="text-button" disabled={busy} onClick={()=>{try { const snapshot=onOpenRepair(); setRepair(snapshot); setCorrected(snapshot.raw); setConfirmed(false); setMessage('Edit the damaged JSON only after exporting a private backup.'); } catch (error) { setMessage(error.message); }}}>Open damaged account cache for repair</button>{repair && <><label>Corrected ledger JSON<textarea rows={6} value={corrected} disabled={busy} onChange={e=>{setCorrected(e.target.value);setConfirmed(false);}}/></label><label><input type="checkbox" checked={confirmed} disabled={busy} onChange={e=>setConfirmed(e.target.checked)}/> I reviewed this corrected ledger and exported a private backup.</label><p>Repair writes only to this browser; the original is retained. Sign in again to resume normal synchronization.</p><button type="button" className="text-button" disabled={busy} onClick={()=>{setRepair(null);setCorrected('');setConfirmed(false);}}>Cancel repair</button><button type="button" className="primary-button" disabled={!confirmed || busy} onClick={async()=>{setBusy(true);try { const repaired=await onApplyRepair(repair,corrected); setProfile(repaired.profile); setTargets(repaired.targets); setRepair(null);setCorrected('');setConfirmed(false);setMessage('Local repair saved. Sign out and back in to resume synchronization.'); } catch(error){setMessage(error.message);} finally {setBusy(false);}}}>Save local repair</button></>}</div>}
     <p className="privacy-note"><ShieldCheck size={14}/> Email address is managed by your verified sign-in provider.</p>
   </section>;
@@ -225,7 +236,13 @@ export default function App() {
       try {
         const document=syncOrigin ? await getSyncClient().initialize(session,guard,()=>initializeAccount(userId,{guard})) : await initializeAccount(userId,{guard});
         publishData(document.ledger);
-        if(guard()){setAccountReady(true);setSyncError('');}
+        let warning='';
+        try {
+          // The queue already holds the origin-wide legacy migration lock.
+          // Shared-only accounts must not remove unclaimed/unmigrated local records.
+          await (await import('./legacy-vault.js')).protectLegacy(userId,{guard});
+        } catch {warning='Historical recovery protection incomplete. Review the encrypted archive and remaining source records.';}
+        if(guard()){setAccountReady(true);setSyncError(warning);}
       } catch(error){if(guard()){setAccountReady(false);setSyncError(error.message+' Original records remain untouched.');}}
     });
   }
@@ -430,14 +447,14 @@ export default function App() {
       {section === 'settings' && <section className="more-page" aria-label="Settings page">
         <button className="more-action" onClick={()=>authUser ? signOut() : setPanel('auth')}><UserRound size={22}/><span><strong>{authUser ? 'Sign out' : 'Sign in / account'}</strong><small>Manage your private account</small></span></button>
         <button className="more-action" onClick={()=>setPanel(authSession?.accessToken ? 'backups' : 'auth')}><ShieldCheck size={22}/><span><strong>Backups</strong><small>Export or restore private records</small></span></button>
-        <SettingsPanel key={String(authUser?.id || 'anonymous') + ':' + accountReady} userData={userData} syncError={syncError} onSave={updateUserData} sharedSync={Boolean(syncOrigin && authSession)} onExportLocal={syncOrigin && authSession?.user?.id ? async()=>{const session=authSession;const id=String(session.user.id);const raw=await readAccountRaw(id,{guard:()=>activeSessionRef.current===session});if(raw!==undefined)return downloadRawAccount(raw,id,()=>activeSessionRef.current===session);return downloadCacheRecovery(id,undefined,undefined,undefined,()=>activeSessionRef.current===session);} : undefined} onExportRecovery={async()=>{if (activeSessionRef.current !== authSession) throw new Error('Account changed. Reopen settings.'); if(accountReady) return downloadAccount(await accountOperation(authSession,null),()=>activeSessionRef.current===authSession); else if(authSession?.user?.id){const raw=await readAccountRaw(String(authSession.user.id),{guard:()=>activeSessionRef.current===authSession}); if(raw!==undefined)return downloadRawAccount(raw,String(authSession.user.id),()=>activeSessionRef.current===authSession);return downloadCacheRecovery(authSession.user.id,undefined,undefined,undefined,()=>activeSessionRef.current===authSession);}else return downloadCacheRecovery(null,undefined,undefined,undefined,()=>activeSessionRef.current===authSession);}} onOpenRepair={!syncOrigin && authSession?.user?.id && !accountReady ? ()=>{if(activeSessionRef.current!==authSession) throw new Error('Account changed.');return openAccountRepair(String(authSession.user.id));} : undefined} onApplyRepair={async(snapshot, corrected)=>{const session=authSession;const id=String(session?.user?.id ?? '');return enqueueAccountSync(id,()=>{if(!id || activeSessionRef.current!==session) throw new Error('Account changed.');const next=applyAccountRepair(id,snapshot,corrected);setUserData(next);setSyncError('Local cache repaired. Sign out and sign back in to resume synchronization.');return next;});}}/>
+        <SettingsPanel key={String(authUser?.id || 'anonymous') + ':' + accountReady} userData={userData} syncError={syncError} onSave={updateUserData} sharedSync={Boolean(syncOrigin && authSession)} onExportHistorical={authSession?.user?.id ? viewGuard=>downloadCacheRecovery(String(authSession.user.id),undefined,undefined,undefined,()=>viewGuard()&&activeSessionRef.current===authSession) : undefined} onExportLocal={syncOrigin && authSession?.user?.id ? async(viewGuard)=>{const session=authSession;const id=String(session.user.id);const raw=await readAccountRaw(id,{guard:()=>viewGuard()&&activeSessionRef.current===session});if(raw!==undefined)return downloadRawAccount(raw,id,()=>viewGuard()&&activeSessionRef.current===session);return downloadCacheRecovery(id,undefined,undefined,undefined,()=>viewGuard()&&activeSessionRef.current===session);} : undefined} onExportRecovery={async(viewGuard)=>{if (activeSessionRef.current !== authSession) throw new Error('Account changed. Reopen settings.'); if(accountReady) return downloadAccount(await accountOperation(authSession,null),()=>viewGuard()&&activeSessionRef.current===authSession); else if(authSession?.user?.id){const raw=await readAccountRaw(String(authSession.user.id),{guard:()=>viewGuard()&&activeSessionRef.current===authSession}); if(raw!==undefined)return downloadRawAccount(raw,String(authSession.user.id),()=>viewGuard()&&activeSessionRef.current===authSession);return downloadCacheRecovery(authSession.user.id,undefined,undefined,undefined,()=>viewGuard()&&activeSessionRef.current===authSession);}else return downloadCacheRecovery(null,undefined,undefined,undefined,()=>viewGuard()&&activeSessionRef.current===authSession);}} onOpenRepair={!syncOrigin && authSession?.user?.id && !accountReady ? ()=>{if(activeSessionRef.current!==authSession) throw new Error('Account changed.');return openAccountRepair(String(authSession.user.id));} : undefined} onApplyRepair={async(snapshot, corrected)=>{const session=authSession;const id=String(session?.user?.id ?? '');return enqueueAccountSync(id,()=>{if(!id || activeSessionRef.current!==session) throw new Error('Account changed.');const next=applyAccountRepair(id,snapshot,corrected);setUserData(next);setSyncError('Local cache repaired. Sign out and sign back in to resume synchronization.');return next;});}}/>
       </section>}
       <footer>BullionIQ <span>·</span> IBJA benchmark via India API <span>·</span> India / INR</footer>
     </main>
     {panel==='auth' && <AuthPanel initialNotice={authNotice} onClose={()=>{setPanel('');setAuthNotice('');}} onAuthenticated={loadAuthSession}/>}
 
     <WorkspaceBoundary key={panel} onClose={()=>setPanel('')}><Suspense fallback={<div className="modal-backdrop"><section className="modal" role="dialog" aria-modal="true" aria-label="Loading workspace" tabIndex={-1}><p role="status">Loading workspace…</p><button onClick={()=>setPanel('')}>Cancel</button></section></div>}>
-    {panel==='backups' && authSession?.accessToken && <BackupPanel key={authUser?.id} configured={accountReady} sharedSync={Boolean(syncOrigin)} onClose={()=>setPanel('')} onPreview={()=>runBackupAction()} onRestore={runBackupAction} onExport={async()=>downloadAccount(await accountOperation(authSession,null),()=>activeSessionRef.current===authSession)} onImport={runImport}/>}
+    {panel==='backups' && authSession?.accessToken && <BackupPanel key={authUser?.id} accountId={String(authUser?.id)} configured={accountReady} sharedSync={Boolean(syncOrigin)} onClose={()=>setPanel('')} onPreview={()=>runBackupAction()} onRestore={runBackupAction} onExport={async(viewGuard)=>downloadAccount(await accountOperation(authSession,null),()=>viewGuard()&&activeSessionRef.current===authSession)} onImport={runImport}/>}
     </Suspense></WorkspaceBoundary>
   </div>;
 }

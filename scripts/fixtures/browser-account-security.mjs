@@ -1,5 +1,8 @@
 import { DB_NAME, DB_VERSION, initialAccount, initializeAccount, transactAccount, changeLedger, restoreLedger, changeAlerts, collectLocalAlerts, decodeAccount, combineImportedAccount } from '/apps/web/src/account-json.js';
 import { parseEncrypted,sealBackup,openBackup,decryptJson } from '/apps/web/src/account-crypto.js';
+import { VAULT_DB,createLegacyVault,protectLegacy,historicalRecovery } from '/apps/web/src/legacy-vault.js';
+import { archiveMarker } from '/apps/web/src/legacy-inventory.js';
+import { verifyRecoveryBackup } from '/apps/web/src/recovery-verification.js';
 import { validatePurchase } from '/apps/web/src/purchase-ledger.js';
 const out=document.querySelector('pre');
 const results=[];
@@ -12,8 +15,8 @@ async function rawRead() {
   try{return await new Promise((resolve,reject)=>{const req=db.transaction('accounts').objectStore('accounts').getAll();req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});}
   finally{db.close();}
 }
-async function access(store,mode,action){
-  const db=await new Promise((resolve,reject)=>{const request=indexedDB.open(DB_NAME,DB_VERSION);request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});
+async function access(store,mode,action,dbName=DB_NAME,version=DB_VERSION){
+  const db=await new Promise((resolve,reject)=>{const request=indexedDB.open(dbName,version);request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});
   try{return await new Promise((resolve,reject)=>{const tx=db.transaction(store,mode);const req=action(tx.objectStore(store));tx.oncomplete=()=>resolve(req.result);tx.onabort=()=>reject(tx.error);});}finally{db.close();}
 }
 try {
@@ -21,6 +24,8 @@ try {
     const a=await read('synthetic-a'), b=await read('synthetic-b');
     pass('browser process restart preserves exact account data',a.ledger.purchases.length===1&&a.ledger.purchases[0].id==='gold-two'&&a.alerts.history.length===1&&b.ledger.purchases.length===0);
     pass('single JSON object per account persisted',(await rawRead()).length===2);
+    const archive=await createLegacyVault().read(a.accountId);
+    pass('historical archive survives browser restart',archive.entries.some(e=>e.raw==='damaged-original-sentinel')&&archive.entries.some(e=>e.raw==='interrupted-new-sentinel')&&localStorage.getItem('bullioniq:user-data:v1:account:'+a.accountId+':repair-original')===null);
   } else {
     const legacy=initialAccount('synthetic-a');
     const legacyDB=await new Promise((resolve,reject)=>{const req=indexedDB.open(DB_NAME,1);req.onupgradeneeded=()=>req.result.createObjectStore('accounts');req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});
@@ -71,6 +76,33 @@ try {
     await access('account-keys','readwrite',s=>s.put(key,b.accountId));
     const backup=await sealBackup(JSON.stringify(current),a.accountId);
     pass('portable encrypted backup requires separate key and identity',await openBackup(backup.raw,a.accountId,backup.recoveryKey)===JSON.stringify(current)&&await rejects(()=>openBackup(backup.raw,b.accountId,backup.recoveryKey)));
+    const base='bullioniq:user-data:v1',own=base+':account:'+a.accountId+':repair-original',other=base+':account:'+b.accountId+':repair-original';
+    localStorage.setItem(base+':legacy-migrated-to',a.accountId);
+    localStorage.setItem(own,'damaged-original-sentinel');
+    localStorage.setItem(other,'other-account-sentinel');
+    localStorage.setItem(base,'claimed-guest-sentinel');
+    const vault=createLegacyVault();
+    const protectedCount=await navigator.locks.request('bullioniq:private-ledger:v1',()=>protectLegacy(a.accountId));
+    const archived=await vault.read(a.accountId);
+    pass('historical archive protects only verified account records',protectedCount===2&&archived.entries.some(e=>e.raw==='damaged-original-sentinel')&&archived.entries.some(e=>e.raw==='claimed-guest-sentinel')&&localStorage.getItem(own)===null&&localStorage.getItem(base)===null&&localStorage.getItem(other)==='other-account-sentinel'&&await vault.read(b.accountId)===null);
+    const archivedRaw=await access('archives','readonly',s=>s.get(a.accountId),VAULT_DB,1);
+    const archivedKey=await access('archive-keys','readonly',s=>s.get(a.accountId),VAULT_DB,1);
+    pass('historical archive stores authenticated ciphertext and nonextractable key',Boolean(parseEncrypted(archivedRaw))&&!archivedRaw.includes('sentinel')&&archivedKey.extractable===false&&await rejects(()=>decryptJson(archivedRaw,archivedKey,['legacy-vault',b.accountId])));
+    localStorage.setItem(own,'interrupted-new-sentinel');
+    await access('archive-keys','readwrite',s=>s.delete(a.accountId),VAULT_DB,1);
+    pass('historical archive missing key retains new plaintext',await rejects(()=>protectLegacy(a.accountId))&&localStorage.getItem(own)==='interrupted-new-sentinel'&&await access('archives','readonly',s=>s.get(a.accountId),VAULT_DB,1)===archivedRaw);
+    await access('archive-keys','readwrite',s=>s.put(archivedKey,a.accountId),VAULT_DB,1);
+    await protectLegacy(a.accountId);
+    const exported=await historicalRecovery(a.accountId);
+    const historicBackup=await sealBackup(JSON.stringify(exported),a.accountId);
+    const verified=await verifyRecoveryBackup(historicBackup.raw,a.accountId,historicBackup.recoveryKey);
+    pass('encrypted historical recovery verified without ledger mutation',verified.kind==='historical'&&verified.entries===3&&await rejects(()=>verifyRecoveryBackup(historicBackup.raw,b.accountId,historicBackup.recoveryKey))&&JSON.stringify(await read(a.accountId))===JSON.stringify(current));
+    const restoredFromPortable=combineImportedAccount(initialAccount(a.accountId),await openBackup(backup.raw,a.accountId,backup.recoveryKey));
+    pass('portable backup restores a separate synthetic ledger',JSON.stringify(restoredFromPortable.ledger.purchases)===JSON.stringify(current.ledger.purchases)&&JSON.stringify(restoredFromPortable.alerts.history)===JSON.stringify(current.alerts.history));
+    localStorage.setItem(archiveMarker('synthetic-missing'),'1');
+    pass('missing canonical account with archive marker refuses empty seed',await rejects(()=>initializeAccount('synthetic-missing'))&&await read('synthetic-missing')===null);
+    localStorage.removeItem(archiveMarker('synthetic-missing'));
+
   }
   out.textContent=JSON.stringify({status:'passed',results});
 } catch(error){out.textContent=JSON.stringify({status:'failed',results,error:error.message});}
