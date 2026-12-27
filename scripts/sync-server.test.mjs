@@ -6,7 +6,7 @@ import { d1AccountStore } from '../apps/sync-server/src/store.js';
 import { encryptedStore } from '../apps/sync-server/src/encrypted-store.js';
 import { base64,parseEncrypted,sealBackup,openBackup } from '../apps/web/src/account-crypto.js';
 import { createHandler } from '../apps/sync-server/src/index.js';
-import { createSyncClient } from '../apps/web/src/sync-api.js';
+import { createSyncClient } from './fixtures/retired-sync-api.mjs';
 import { initialAccount,changeLedger,combineImportedAccount } from '../apps/web/src/account-json.js';
 import { validatePurchase } from '../apps/web/src/purchase-ledger.js';
 const keyring=(active='v1', keys={v1:base64(crypto.getRandomValues(new Uint8Array(32)))})=>JSON.stringify({active,keys});
@@ -308,7 +308,7 @@ test('encrypted portable backup transfers between independent same-account clien
 });
 
 test('production sync can contact only the registered TriSend API, never GitHub or Workers directly',async()=>{
- const {validateSyncOrigin}=await import('../apps/web/src/sync-api.js');
+ const {validateSyncOrigin}=await import('./fixtures/retired-sync-api.mjs');
  const exact='https://auth.trisend.rajeevstech.in';
  assert.equal(validateSyncOrigin(exact),exact);
  for(const address of ['https://api.github.com','https://sync.example.workers.dev',exact+'/','http://auth.trisend.rajeevstech.in',exact+'.evil.test'])assert.throws(()=>validateSyncOrigin(address));

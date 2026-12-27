@@ -45,9 +45,9 @@ export function validateHostingPolicy(config,sourceConfig,syncOrigin=''){
   require(exactKeys(config,['navigationFallback','globalHeaders','mimeTypes'])&&exactKeys(config.globalHeaders,['Content-Security-Policy',...Object.keys(HEADERS)]),'HOSTING_POLICY_INVALID');
   require(isDeepStrictEqual(config.navigationFallback,{rewrite:'/index.html',exclude:['/assets/*','/data/*','/favicon.ico','/manifest.webmanifest','/icons/*']})&&isDeepStrictEqual(config.mimeTypes,{'.webmanifest':'application/manifest+json'}),'HOSTING_POLICY_INVALID');
   require(Object.entries(HEADERS).every(([name,value])=>config.globalHeaders[name]===value)&&validFullCsp(config.globalHeaders['Content-Security-Policy']),'HOSTING_HEADERS_INVALID');
-  require(validFullCsp(sourceConfig?.globalHeaders?.['Content-Security-Policy'])&&sourceConfig.globalHeaders['Content-Security-Policy'].includes("connect-src 'self' https://auth.trisend.rajeevstech.in;"),'HOSTING_SOURCE_INVALID');
+  require(validFullCsp(sourceConfig?.globalHeaders?.['Content-Security-Policy'])&&sourceConfig.globalHeaders['Content-Security-Policy'].includes("connect-src 'self' https://auth.trisend.rajeevstech.in https://api.github.com;"),'HOSTING_SOURCE_INVALID');
   const expected=structuredClone(sourceConfig);
-  require(!syncOrigin||syncOrigin==='https://auth.trisend.rajeevstech.in','HOSTING_SYNC_ORIGIN_INVALID');
+  require(!syncOrigin,'HOSTING_SYNC_ORIGIN_INVALID');
   require(isDeepStrictEqual(config,expected),'HOSTING_ARTIFACT_MISMATCH');
   return true;
 }

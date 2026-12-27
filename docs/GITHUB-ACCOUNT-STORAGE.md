@@ -1,31 +1,91 @@
-# GitHub-only private account storage (F106)
+# Same-repository encrypted account storage (F107)
 
-The owner selected GitHub, not Cloudflare, Cosmos DB, Supabase or a new storage provider. The public BullionIQ code repository and the public TriSend source repository must **never contain account records, credentials or key material**. The existing TriSend API is the only trusted write intermediary. The browser, APK and installable iOS web app never receive a GitHub token or encryption key. Existing encrypted IndexedDB remains the local-only mode until explicitly enabled; shared mode never falls back silently.
+The owner selected personal React-only mode: use the existing public
+`rajeevp727/BullionIQ` repository, no separate private repository, no additional
+.NET/JavaScript hosted API, no external storage service or paid infrastructure.
+TriSend is used only for the existing sign-in, not for account-data CRUD.
 
-## Separate private repository and disabled-by-default configuration
+## Initialize and connect
 
-Proposed dedicated repository: `rajeevp727/BullionIQ-Private-Data`, private, non-fork, default branch main. Create only using GitHub Free, initialize main with the public-format marker `storage.json` containing exactly `{"format":"trisend-private-account-store-v1"}` (no personal data). Verify repository numeric ID, visibility and absence of deployment/workflow automation. No application code belongs there. Do not enable Pages, Actions, public access, paid storage or other integrations. The connector cannot create repositories; authenticated creation and verification are external acceptance steps.
+The application uses the dedicated **account-data** branch of the same repository.
+It requires the exact public, nonpersonal `account-store.json` marker from the
+source branch. No account records should ever be committed to main or bundled
+with static web assets. The branch is data-only after initialization; no
+deployment is authorized by a data commit.
 
-TriSend server-only config (keep disabled until all acceptance checks):
-- AccountStore__Enabled=false (default)
-- AccountStore__RepositoryId: verified numeric private repository ID
-- AccountStore__GitHubToken: dedicated fine-grained, expiring credential restricted to the private repository with Contents read/write and metadata read; no source repo or workflow permissions
-- AccountStore__PathKey: independent random 256-bit Base64 HMAC key; retain securely to recover existing opaque paths
-- AccountStore__ActiveKey: key version ID
-- AccountStore__EncryptionKeys__v1: independent random 256-bit Base64 master key. Retain old key versions securely for encrypted Git history and gradual rotation on successful mutations.
+1. Verify the GitHub repository ID is 1474693665 and owner ID is 41622249.
+   Initialize the branch with the marker only (no real private data). Do not
+   configure Pages or any publication from the data branch.
+2. In GitHub token settings, create an expiring fine-grained personal access
+   token for **only** BullionIQ, with Contents read/write and Metadata read.
+   Do not grant Workflows, other repositories, administration or other rights.
+   Where supported, restrict changes to main and other source branches using
+   repository rules with no token bypass. The browser cannot independently
+   attest token scope or branch protection. Never use a classic PAT.
+3. Sign in via TriSend, export any device-local records and separately save
+   their backup key. Open Settings > GitHub account storage.
+4. For the first device, select Create a new shared account and generate a
+   new random 256-bit repository recovery key. Save the key securely outside
+   the repository, then enter the PAT and explicitly confirm creation.
+   A wrong key produces a different opaque filename; never select Create
+   simply because reconnect failed.
+5. On another device, sign in as the same TriSend account, enter the same
+   recovery key and its own short-lived PAT, and select Connect existing
+   account. Existing local records are not overwritten or silently merged.
+   Back up divergent ledgers and explicitly restore only after reviewing.
+6. Reconnect after reload or sign-out. The only persisted mode preference is a
+   nonsecret account-scoped reconnect flag. A previously connected device does
+   not silently switch to local writes. Explicit device-only mode is separate
+   and does not copy the shared ledger; export the shared backup first.
 
-Do not put any secret in Git, Vite variables, issue comments, CI output, appsettings or chat. Use the existing host's restricted environment-secret settings, backed up independently in an approved password manager. Do not change Render configuration or deploy without approval. Verify external automatic deployment settings before merging the backend. The API is scoped to verified active TriSend BullionIQ sessions and the exact current SWA origin. The existing session store is used for authentication only, not BullionIQ data.
+Never enter the token or recovery key into chat, Vite env variables, Git,
+logs, issues, build configuration, or CI. Use only the trusted HTTPS site
+or its app on a trusted device. Revoke lost or expired tokens through GitHub.
 
-After separately approved activation, set BullionIQ's existing build variable `BULLIONIQ_SYNC_ORIGIN=https://auth.trisend.rajeevstech.in` and the same TriSend API URL. No CSP expansion, no cloudflare origin, no browser GitHub REST call. The exact endpoint is `/auth/account-data`, with GET returning revision/document and PUT requiring expectedRevision/document. Never configure a fake endpoint or enable the browser ahead of the backend. Test with dedicated accounts before real migration.
+## Security boundary
 
-## Security and operations
+One account is one opaque HKDF/HMAC-named ciphertext JSON file
+(`accounts/<64 hex characters>.json`). A high-entropy recovery secret derives
+separate non-extractable HMAC and AES-256-GCM keys per TriSend account. A fresh
+96-bit nonce and authenticated repository/branch/path context protect the entire
+account document, including identity, ledger, prior revision and alert history.
+No plaintext identity, key, token or private ledger appears in the remote
+envelope. The token is held in the active browser closure; it is never stored
+by BullionIQ or sent to TriSend. The recovery secret is not sent to GitHub.
+Both credentials are cleared from the input fields after submission.
 
-Each account is one opaque HMAC-named ciphertext JSON file under accounts/. A fresh random 96-bit nonce, 128-bit tag and HKDF-derived AES-256-GCM key protect the full document and logical revision. The context binds repository identity, path and version; a stored blob SHA is verified and used in GitHub compare-and-set. Each mutation validates account ownership, schema, key access and prior revision before replacing ciphertext. Missing previously committed files block recreation and require recovery. GET does not create commits; each successful mutation creates a Git commit of ciphertext only. GitHub-hosted history is retained but is not immutable against repository administrators; a malicious administrator can roll back history or alter visibility. Server secrets and private repository access remain critical.
+Only the verified repository owner may connect. Direct requests are restricted
+to the exact GitHub API origin, repository, fixed branch and derived account
+path, use HTTPS without redirects, and omit ambient cookies. The GitHub blob
+SHA is verified and used for compare-and-set; each successful changed document
+is encrypted with a new nonce and a committed revision is read back before
+the UI reports success. Reads do not write; stale concurrent edits, missing
+files, damaged ciphertext, unauthorized tokens, oversized data and uncertain
+write acknowledgements fail closed. No automatic write replay or local fallback.
 
-The GitHub Contents API is not a high-volume database. The conservative limit is 700,000 UTF-8 bytes for the entire account document and at most 1,000,000 bytes for the encoded file; escaping/encoding overhead may reduce effective capacity. No silent truncation or automatic write replay. A lost write acknowledgement is uncertain: refresh to determine whether it committed. GitHub rate limits, outage, credential expiry, access change or corrupted data fail closed. Actual quota, storage growth, latency and retention are unverified. Store no account data if plan or visibility cannot be verified. Review the current API limits from GitHub documentation before live activation; no paid upgrade.
+This is **owner-only**, not public multi-user authorization. A fine-grained
+token with Contents write can modify other files in the repository, not only
+one folder or branch. A compromised browser, extension, device, frontend,
+GitHub account or credential can expose the token or decrypted data. Public
+ciphertext and historical revisions are permanently accessible, with file
+sizes, timing and commit author metadata visible; deletion of a purchase is
+not erasure from Git history. GitHub administrators may remove or roll back
+data; authentication detects tampering, not all valid historical rollback.
+Losing the recovery key can make data unrecoverable. Encryption does not protect
+against weak manually chosen keys; always use the generated random key.
 
-## Recovery and rollback
+The conservative document limit is 700,000 UTF-8 bytes, envelope maximum
+1,000,000 bytes. Storage and rate limits, remote latency, GitHub plan conditions,
+real HTTPS CORS and physical-device behavior require live acceptance before
+relying on this as the only copy. Keep independently encrypted portable backups.
 
-Before activation, export all device account JSON (encrypted backup plus separate recovery key). Existing shared account wins only if it is verified; review divergent device backups and use explicit same-account restore. Never delete original records. Test with two independent dedicated accounts and multiple platforms; create/update/delete, stale revisions, interruption/refresh, token revocation, key-version rotation and portable restore. For historical Git recovery, obtain the prior ciphertext from authorized private Git history, verify key and same account, recover in an isolated offline environment, then submit a new revision through the authenticated API. Do not force-push or reset the private repo, delete history, edit encrypted files or restore an old blob directly into main. Keep the previous device export until recovery is proven. Production activation and physical-device tests are separate approval gates.
+## Verification and release
 
-No private repository creation, actual account data, actual key/token provisioning, live request or deployment is part of repository CI. Backend code and tests are in TriSend PR #12; never assume it is deployed because frontend checks pass.
+Repository tests use synthetic accounts, ephemeral random recovery keys and a
+mock GitHub API. They exercise two clients, CRUD, malformed files, wrong
+accounts and keys, concurrent writes, uncertain acknowledgement and signout.
+CI must not receive actual account tokens or upload real account data. No
+deployment, real migration or token provisioning is authorized by this change.
+The earlier separate-repository TriSend shared integration is retired from
+the active web application; the compatibility fixture contains no credentials.
+Do not enable the obsolete TriSend account-data storage configuration.

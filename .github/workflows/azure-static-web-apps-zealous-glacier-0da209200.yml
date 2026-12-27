@@ -35,7 +35,6 @@ jobs:
     env:
       VITE_TRISEND_API_URL: https://auth.trisend.rajeevstech.in
       VITE_TRISEND_APP_ID: bullioniq
-      VITE_BULLIONIQ_SYNC_ORIGIN: ${{ vars.BULLIONIQ_SYNC_ORIGIN }}
       BULLIONIQ_PUBLIC_ORIGIN: https://zealous-glacier-0da209200.4.azurestaticapps.net
     steps:
       - uses: actions/checkout@v4

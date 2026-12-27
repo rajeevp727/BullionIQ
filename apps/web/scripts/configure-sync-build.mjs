@@ -1,8 +1,3 @@
-import { validateSyncOrigin } from '../src/sync-api.js';
-// GitHub storage is accessed only from the existing TriSend API. The default
-// hosting CSP already allows that exact HTTPS origin; never add another host.
-const origin=process.env.VITE_BULLIONIQ_SYNC_ORIGIN;
-if(origin) {
-  validateSyncOrigin(origin);
-  if(process.env.VITE_TRISEND_API_URL?.replace(/\/$/,'')!==origin)throw new Error('Sync requires the exact registered TriSend API.');
-}
+// Refuse the retired TriSend shared-store build setting. The owner-only
+// GitHub integration is configured interactively, never via build-time secrets.
+if(process.env.VITE_BULLIONIQ_SYNC_ORIGIN)throw new Error('Remove obsolete VITE_BULLIONIQ_SYNC_ORIGIN; configure GitHub storage in Settings.');

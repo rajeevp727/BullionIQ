@@ -4,14 +4,14 @@ import {inspectSource,inspectBundle} from './react-only-policy.mjs';
 const paths=['apps/web/src/account-json.js','apps/web/src/auth-client.js','apps/worker/src/index.js','.github/workflows/ci.yml','apps/web/public/staticwebapp.config.json',...Array.from({length:20},(_,i)=>'apps/web/src/fixture'+i+'.js')];
 const sources=Object.fromEntries(paths.map(p=>[p,'export const valid=true;']));
 const bundle='bullioniq-private-accounts-v1 /auth/me data/report.json';
-const config={globalHeaders:{'Content-Security-Policy':"connect-src 'self' https://auth.trisend.rajeevstech.in;"}};
+const config={globalHeaders:{'Content-Security-Policy':"connect-src 'self' https://auth.trisend.rajeevstech.in https://api.github.com;"}};
 test('static source inventory is affirmative and rejects retired paths and private exports',()=>{
  assert.equal(inspectSource(paths,sources).status,'passed_react_only_source_policy');
- for(const path of ['apps/api/Program.cs','deploy/cloud/Dockerfile','apps/worker/src/run-alerts.js','scripts/cosmos-transfer.mjs','bullioniq-private-account.json'])assert.throws(()=>inspectSource([...paths,path],sources),/Retired backend/);
+ for(const path of ['apps/api/Program.cs','deploy/cloud/Dockerfile','apps/worker/src/run-alerts.js','scripts/cosmos-transfer.mjs','bullioniq-private-account.json','accounts/'+'a'.repeat(64)+'.json'])assert.throws(()=>inspectSource([...paths,path],sources),/Retired backend/);
  assert.throws(()=>inspectSource(paths.slice(1),sources),/Incomplete/);
 });
 test('active code or workflows cannot reintroduce server API, backend SDK, or runtime',()=>{
- for(const code of ['fetch("/api/me/data")','uses: actions/setup-dotnet@v4','dotnet restore','import "@azure/cosmos"','import "./run-alerts.js"'])assert.throws(()=>inspectSource(paths,{...sources,'.github/workflows/ci.yml':code}),/Retired dependency/);
+ for(const code of ['fetch("/api/me/data")','fetch("/auth/account-data")','uses: actions/setup-dotnet@v4','dotnet restore','import "@azure/cosmos"','import "./run-alerts.js"'])assert.throws(()=>inspectSource(paths,{...sources,'.github/workflows/ci.yml':code}),/Retired dependency/);
 });
 test('static bundle requires local account, auth and public data; rejects retired routes, private exports, and backend files',()=>{
  assert.equal(inspectBundle(bundle,config,[],2).javascriptBundles,2);

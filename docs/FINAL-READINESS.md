@@ -2,7 +2,7 @@
 
 ## Repository scope and current architecture
 
-React/Vite static frontend (web, Android WebView, and iOS installable web app), direct TriSend authentication, local encrypted IndexedDB account documents and historical recovery vault. The optional encrypted GitHub-only shared storage via the existing TriSend API is prepared but not live verified or activated. The previous Worker/D1 design is retired from the active browser path. Public Node worker collects IBJA benchmarks on GitHub Actions; no BullionIQ .NET backend or Cosmos runtime. See [architecture](REACT-ONLY.md), [encryption](ACCOUNT-ENCRYPTION.md), [feature tracker](MVP-FEATURE-TRACKER.md), [static](STATIC-SECURITY.md) and [browser checks](DYNAMIC-SECURITY.md).
+React/Vite static frontend (web, Android WebView, and iOS installable web app), direct TriSend authentication, local encrypted IndexedDB account documents and historical recovery vault. The optional owner-only React GitHub encrypted shared storage targets the same repository data branch; it is not live verified or activated. The previous Worker/D1 design is retired from the active browser path. Public Node worker collects IBJA benchmarks on GitHub Actions; no BullionIQ .NET backend or Cosmos runtime. See [architecture](REACT-ONLY.md), [encryption](ACCOUNT-ENCRYPTION.md), [feature tracker](MVP-FEATURE-TRACKER.md), [static](STATIC-SECURITY.md) and [browser checks](DYNAMIC-SECURITY.md).
 
 ## Repository certification (not production certification)
 
@@ -26,7 +26,7 @@ The previously owner-approved manual daily-collection publication route is still
 | TriSend authentication | Existing synthetic identity, OTP/OAuth/session tests | Real OTP delivery/expiry, Google and Microsoft OAuth redirect/CORS and logout/revocation on authorized accounts |
 | Device local encrypted JSON | AES-GCM, nonextractable keys, isolation, CAS, tamper/missing-key rejection and restart | Physical Android, iOS and browser persistence, same-account key and recovery acceptance |
 | Historical plaintext | Archive-first, byte readback, scope checks, interrupted-cleanup tests | Actual data review and encrypted archive export/verification; prior exports and guest data untouched, no secure erasure guarantee |
-| Optional shared JSON | TriSend-only client, ordered requests, ambiguous-write reconciliation, cross-account backup tests; separate backend PR | Verify private GitHub-only repository and TriSend storage/API keyring, migration and two-device live sync; no automatic fallback or paid upgrades |
+| Optional shared JSON | Owner-only GitHub client, account-scoped encryption, ordered requests, ambiguous-write reconciliation and cross-account backup tests | Verify same-repository branch marker, user-scoped token, recovery key, migration and two-device live sync; no automatic fallback or paid upgrades |
 | Market feed | Report/observations consistency, F101 historical signals suppressed, primary/recovery policy | Current market snapshot publication remains separate from source merges; verify live data and 08:00/08:30 IST run timing; GitHub scheduler has no exact-minute SLA |
 | Alerts | Local account preferences, deduplication and history | Private background email delivery is not enabled in static mode; actual user acceptance or separately approved provider design |
 | Android | Configured debug APK pipeline and prior emulator smoke, shared web install assets | Stable release signing and physical-device WebView/OTP/document-picker test; native Google/Microsoft OAuth callback pending |

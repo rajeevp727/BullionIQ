@@ -582,3 +582,8 @@ PR #130 merged at 62604fbc41032d75c94d58358d348904ef31df17. 315 regressions and 
 
 ### Feature 106 — Owner-approved GitHub-only encrypted account persistence
 The owner superseded optional Cloudflare D1 with a separate private GitHub storage repository via the existing TriSend .NET API. Restrict browser synchronization and CSP to the existing TriSend origin, with no direct GitHub credential or Worker call. Enforce a conservative 700,000-byte UTF-8 account limit before sending. Separate TriSend PR contains disabled-by-default private repository adapter with server-owned path, active session/app/role checks, AES-GCM HKDF account keys, CAS, bounded requests and verified write acknowledgements. No live private data, credentials, or deployment. Prior Worker/D1 source is retained only as offline compatibility fixtures, never configured. See [operations](GITHUB-ACCOUNT-STORAGE.md) for real provisioning and no-deployment merge conditions.
+
+
+## F107 — Same-repository React-only storage
+
+Owner approved personal mode with a fine-grained GitHub PAT and independently generated recovery key entered on each device. Replace active TriSend shared CRUD with browser-local HKDF/HMAC/AES-GCM and fixed GitHub Contents API access to the existing repository's account-data branch. No actual account records, secret provisioning, external service or publication. See [GitHub operations](GITHUB-ACCOUNT-STORAGE.md). Real credentials, repository branch rules and live two-device acceptance remain external.

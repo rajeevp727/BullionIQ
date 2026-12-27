@@ -58,7 +58,7 @@ The market report includes collection mode, UTC target, actual start, completion
 
 ## Data persistence and cost
 
-The market collector persists public observations in the repository JSON store and commits through GitHub Actions. Private user data is stored only within the browser profile, outside the repository and web assets.
+The market collector persists public observations in the repository JSON store and commits through GitHub Actions. Private user data defaults to encrypted browser storage. Owner-only GitHub mode stores only ciphertext on the separate account-data branch of this same repository, never in web assets.
 
 ## Signal policy
 
@@ -68,7 +68,7 @@ These are transparent heuristic signals, not guaranteed predictions or personali
 
 ## Private account data
 
-Each successful authenticated mutation updates one encrypted JSON envelope and a fresh non-extractable device key in an IndexedDB transaction. Revisions prevent concurrent stale edits; the previous ledger and alert history are encrypted too. Backups exports encrypted JSON with a separately displayed recovery key; keep both securely and separately. Optional shared storage uses the existing TriSend API with an explicitly configured separate private GitHub repository and server-managed encryption keys. The Cloudflare adapter is retired from the active browser path; no outside storage provider is required. See [GitHub-only account storage](docs/GITHUB-ACCOUNT-STORAGE.md). No shared service is activated by repository CI. Browser storage remains device/origin-specific and same-origin code can access the key; this is not end-to-end encryption or protection against full device/profile compromise. After verified local sign-in, known account-scoped historical cache records are encrypted, read back and then retired; old downloaded copies, unclaimed guest data and CSV exports still require separate protection. Backups can be verified without restoring. See [account encryption](docs/ACCOUNT-ENCRYPTION.md).
+Each successful authenticated mutation updates one encrypted JSON envelope and a fresh non-extractable device key in an IndexedDB transaction. Revisions prevent concurrent stale edits; the previous ledger and alert history are encrypted too. Backups exports encrypted JSON with a separately displayed recovery key; keep both securely and separately. Optional shared storage is React-only owner mode using the same public BullionIQ repository's account-data branch, an individually entered fine-grained GitHub token and a generated recovery key. Only encrypted JSON is committed. TriSend remains authentication-only; the separate-repository and Cloudflare adapters are retired from the active browser path. See [GitHub-only account storage](docs/GITHUB-ACCOUNT-STORAGE.md). No shared service is activated by repository CI. Browser storage remains device/origin-specific and same-origin code can access the key; this is not end-to-end encryption or protection against full device/profile compromise. After verified local sign-in, known account-scoped historical cache records are encrypted, read back and then retired; old downloaded copies, unclaimed guest data and CSV exports still require separate protection. Backups can be verified without restoring. See [account encryption](docs/ACCOUNT-ENCRYPTION.md).
 
 ## Production release control
 
@@ -78,7 +78,7 @@ For an authorized production release, use the GitHub Actions workflow **BullionI
 
 ## Static hosting — not deployed
 
-Build from the repository root with `npm ci && npm run build`. Publish only `apps/web/dist` to Azure Static Web Apps (Free plan), with no API directory and no BullionIQ API host. Configure the exact frontend origin and callback with the existing TriSend service. The included CSP permits the existing expected TriSend origin; verify it against actual configuration before deployment. See [React-only guide](docs/REACT-ONLY.md).
+Build from the repository root with `npm ci && npm run build`. Publish only `apps/web/dist` to Azure Static Web Apps (Free plan), with no API directory and no BullionIQ API host. Configure the exact frontend origin and callback with the existing TriSend service. The included CSP permits only the existing expected TriSend and exact GitHub API origins for external connections; verify it against actual configuration before deployment. See [React-only guide](docs/REACT-ONLY.md).
 
 The daily GitHub Actions public data collector remains separate from the interactive web app. No private alerts are sent when the application is closed; local alerts appear when the user opens it.
 
