@@ -11,7 +11,7 @@ import { initialAccount,changeLedger,combineImportedAccount } from '../apps/web/
 import { validatePurchase } from '../apps/web/src/purchase-ledger.js';
 const keyring=(active='v1', keys={v1:base64(crypto.getRandomValues(new Uint8Array(32)))})=>JSON.stringify({active,keys});
 const origin='https://zealous-glacier-0da209200.4.azurestaticapps.net';
-const endpoint='https://bullioniq-sync.example.workers.dev/v1/account';
+const endpoint='https://auth.trisend.rajeevstech.in/v1/account';
 const schema=readFileSync(new URL('../apps/sync-server/migrations/0001_account_json.sql',import.meta.url),'utf8');
 function fixture(){
   const db=new DatabaseSync(':memory:');
@@ -31,7 +31,7 @@ function fixture(){
     return Response.json({id:token==='Bearer b'?'b':'a',appId:'bullioniq',role:'BullionIQ'});
   }});
   const request=(method,token='a',body,requestOrigin=origin)=>handle(new Request(endpoint,{method,headers:{origin:requestOrigin,authorization:'Bearer '+token,...(body===undefined?{}:{'content-type':'application/json'})},...(body===undefined?{}:{body:JSON.stringify(body)})}));
-  const client=createSyncClient({origin:new URL(endpoint).origin,trisendBase:'https://auth.trisend.rajeevstech.in',fetchImpl:(url,options)=>handle(new Request(url,{...options,headers:{...options.headers,Origin:origin}}))});
+  const client=createSyncClient({origin:new URL(endpoint).origin,trisendBase:'https://auth.trisend.rajeevstech.in',fetchImpl:(url,options)=>{assert.equal(url,'https://auth.trisend.rajeevstech.in/auth/account-data');return handle(new Request(endpoint,{...options,headers:{...options.headers,Origin:origin}}));}});
   return {db,store,protectedStore,secret,request,client};
 }
 const purchase=validatePurchase({id:'p1',date:'2026-12-05',metal:'gold',purity:'24K',weightGrams:1.234,ratePerGram:10000});
@@ -305,4 +305,24 @@ test('encrypted portable backup transfers between independent same-account clien
   assert.equal((await client.read(other,guard)).document.ledger.purchases.length,0);
   assert.ok(db.prepare('SELECT body FROM account_parts').all().every(row=>!row.body.includes('ledger')));
   db.close();
+});
+
+test('production sync can contact only the registered TriSend API, never GitHub or Workers directly',async()=>{
+ const {validateSyncOrigin}=await import('../apps/web/src/sync-api.js');
+ const exact='https://auth.trisend.rajeevstech.in';
+ assert.equal(validateSyncOrigin(exact),exact);
+ for(const address of ['https://api.github.com','https://sync.example.workers.dev',exact+'/','http://auth.trisend.rajeevstech.in',exact+'.evil.test'])assert.throws(()=>validateSyncOrigin(address));
+ assert.throws(()=>createSyncClient({origin:exact,trisendBase:'https://other.example.test'}));
+ const client=createSyncClient({origin:exact,trisendBase:exact,fetchImpl:async(url,options)=>{
+  assert.equal(url,exact+'/auth/account-data');assert.equal(options.redirect,'error');assert.equal(options.cache,'no-store');assert.equal(options.headers.Authorization,'Bearer a');
+  return Response.json({revision:null,document:null});
+ }});
+ assert.equal(await client.read(session('a'),()=>true),null);
+});
+test('oversized shared write is blocked locally before transmitting any data',async()=>{
+ let calls=0;
+ const client=createSyncClient({origin:'https://auth.trisend.rajeevstech.in',trisendBase:'https://auth.trisend.rajeevstech.in',fetchImpl:async()=>{calls++;throw Error('must not send');}});
+ const doc=initialAccount('a');doc.ledger.profile.name='😀'.repeat(180000);
+ await assert.rejects(client.write(session('a'),()=>true,null,doc),/storage limit/);
+ assert.equal(calls,0);
 });

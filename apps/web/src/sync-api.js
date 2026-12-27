@@ -2,10 +2,8 @@ import { decodeAccount } from './account-json.js';
 import { validateAuthSession } from './auth-client.js';
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export function validateSyncOrigin(value) {
-  const url=new URL(value);
-  if(url.protocol!=='https:'||!/^[a-z0-9-]+(?:\.[a-z0-9-]+)+\.workers\.dev$/.test(url.hostname)||url.port||
-     url.username||url.password||url.pathname!=='/'||url.search||url.hash)throw new Error('Invalid private sync origin.');
-  return url.origin;
+  if(value!=='https://auth.trisend.rajeevstech.in')throw new Error('Private sync must use the existing TriSend origin.');
+  return value;
 }
 const refreshing=new WeakMap(), tails=new WeakMap();
 // All client instances sharing one authenticated session serialize operations.
@@ -19,7 +17,8 @@ function ordered(session,operation) {
   return result;
 }
 export function createSyncClient({origin,trisendBase,fetchImpl=fetch,refresh=validateAuthSession}) {
-  const endpoint=validateSyncOrigin(origin)+'/v1/account';
+  const endpoint=validateSyncOrigin(origin)+'/auth/account-data';
+  if(trisendBase.replace(/\/$/,'')!==origin)throw new Error('Private sync identity origin mismatch.');
   function check(session,guard) {
     if(!guard()||!session?.accessToken||typeof session?.user?.id!=='string')throw new Error('Account changed. Sign in again.');
   }
@@ -43,6 +42,7 @@ export function createSyncClient({origin,trisendBase,fetchImpl=fetch,refresh=val
   }
   async function request(session,guard,method,body) {
     check(session,guard);
+    if(method==='PUT'&&new TextEncoder().encode(JSON.stringify(body.document)).length>700000)throw new Error('Shared account exceeds the GitHub storage limit. Export your original data before reducing its size.');
     async function send() {
       check(session,guard);
       return fetchImpl(endpoint,{method,redirect:'error',cache:'no-store',signal:AbortSignal.timeout(20000),

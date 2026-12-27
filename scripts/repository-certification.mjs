@@ -20,7 +20,7 @@ export function parseUiReport(report) {
   return [...UI_GROUPS];
 }
 const MAX_BYTES = 2 * 1024 * 1024;
-const MINIMUMS = Object.freeze({ worker: 58, web: 172, operations: 85 });
+const MINIMUMS = Object.freeze({ worker: 58, web: 172, operations: 87 });
 const STATIC_MINIMUMS = Object.freeze({ javascript: 51, androidJava: 3, androidManifest: 1, workflows: 6, credentialFiles: 148 });
 const TAP_KEYS = ['tests','pass','fail','cancelled','skipped','todo'];
 const integer = n => Number.isSafeInteger(n) && n >= 0;
@@ -123,7 +123,7 @@ export const EXTERNAL_GATES=Object.freeze([
   'google_microsoft_live_oauth_pkce_and_login_csrf','actual_browser_device_storage_lifecycle_and_account_switch',
   'live_market_feed_and_0800_ist_timing','private_json_export_restore_on_actual_device',
   'configured_android_apk_and_physical_device','installed_ios_web_app_and_physical_device','browser_accessibility_and_deployed_security_acceptance',
-  'actual_inr_operating_cost_and_plan_limits','owner_end_to_end_acceptance','configured_cloudflare_worker_d1_keyring_and_live_cross_platform_sync','actual_key_recovery_and_historical_archive_migration','live_market_publication_without_software_release'
+  'actual_inr_operating_cost_and_plan_limits','owner_end_to_end_acceptance','configured_private_github_repository_trisend_keyring_and_live_cross_platform_sync','actual_key_recovery_and_historical_archive_migration','live_market_publication_without_software_release'
 ]);
 export function combineEvidence(context,web,webResult) {
   validateContext(context);
@@ -145,7 +145,7 @@ export function combineEvidence(context,web,webResult) {
     browserSecurity:{status:'isolated_chromium_indexeddb_checks_passed',passed:browserGroups.length,groups:browserGroups},
     renderedUi:{status:'compiled_browser_ui_passed',passed:uiGroups.length,groups:uiGroups},
     mobileAssets,releaseArtifact,
-    storage:{provider:'browser_indexeddb',encryption:'aes_256_gcm',optionalSharedProvider:'cloudflare_worker_d1_unverified',sourcePolicy,bundlePolicy,serverBackendRemoved:true},
+    storage:{provider:'browser_indexeddb',encryption:'aes_256_gcm',optionalSharedProvider:'private_github_via_trisend_unverified',sourcePolicy,bundlePolicy,serverBackendRemoved:true},
     releaseControl:{manualMainApprovalRequested:context.event==='workflow_dispatch'&&context.publishProduction,automaticPublicationAllowed:false},
     productionStatus:'blocked_external_acceptance',productionCertified:false,liveDeploymentVerified:false,actualCostVerified:false,
     externalGates:EXTERNAL_GATES.map(id=>({id,status:'unverified'}))};
