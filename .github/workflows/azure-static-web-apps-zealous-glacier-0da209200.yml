@@ -1,12 +1,17 @@
 name: Azure Static Web Apps CI/CD
 
-# Only called by successful main repository certification or a successful data-only collection.
+# Only an explicitly approved manual main-branch release can publish.
+# Keep the reusable workflow fail-closed even if a caller omits its own guard.
 on:
   workflow_call:
     inputs:
       commit:
         required: true
         type: string
+      publish_production:
+        required: false
+        type: boolean
+        default: false
     secrets:
       deployment_token:
         required: true
@@ -20,7 +25,7 @@ concurrency:
 
 jobs:
   publish:
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_production == true
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
