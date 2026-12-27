@@ -8,7 +8,8 @@ export const GROUPS=Object.freeze([
  'invalid mutation aborts without data loss','sign-out guard prevents queued write','different account cannot import exported JSON',
  'revision-bound restore with rollback','stale restore rejected','local reminder and preferences atomically persisted once',
  'exactly two serialized JSON records and no credentials','browser process restart preserves exact account data','single JSON object per account persisted',
- 'plaintext migration preserves exact data','non-extractable device key','device key rotates with committed ciphertext','ciphertext tamper refuses overwrite','missing key refuses overwrite','portable encrypted backup requires separate key and identity'
+ 'plaintext migration preserves exact data','non-extractable device key','device key rotates with committed ciphertext','ciphertext tamper refuses overwrite','missing key refuses overwrite','portable encrypted backup requires separate key and identity',
+ 'historical archive protects only verified account records','historical archive stores authenticated ciphertext and nonextractable key','historical archive missing key retains new plaintext','encrypted historical recovery verified without ledger mutation','portable backup restores a separate synthetic ledger','missing canonical account with archive marker refuses empty seed','historical archive survives browser restart'
 ]);
 
 export const UI_GROUPS=Object.freeze(['desktop dashboard and market','desktop sign-in settings and lazy purchase form','mobile dashboard and market','mobile sign-in settings and lazy purchase form']);

@@ -68,7 +68,7 @@ These are transparent heuristic signals, not guaranteed predictions or personali
 
 ## Private account data
 
-Each successful authenticated mutation updates one encrypted JSON envelope and a fresh non-extractable device key in an IndexedDB transaction. Revisions prevent concurrent stale edits; the previous ledger and alert history are encrypted too. Backups exports encrypted JSON with a separately displayed recovery key; keep both securely and separately. Optional D1 sync requires a configured Worker secret keyring. Browser storage remains device/origin-specific and same-origin code can access the key; this is not end-to-end encryption or protection against full device/profile compromise. Historical plaintext copies and CSV exports require separate protection. See [account encryption](docs/ACCOUNT-ENCRYPTION.md).
+Each successful authenticated mutation updates one encrypted JSON envelope and a fresh non-extractable device key in an IndexedDB transaction. Revisions prevent concurrent stale edits; the previous ledger and alert history are encrypted too. Backups exports encrypted JSON with a separately displayed recovery key; keep both securely and separately. Optional D1 sync requires a configured Worker secret keyring. Browser storage remains device/origin-specific and same-origin code can access the key; this is not end-to-end encryption or protection against full device/profile compromise. After verified local sign-in, known account-scoped historical cache records are encrypted, read back and then retired; old downloaded copies, unclaimed guest data and CSV exports still require separate protection. Backups can be verified without restoring. See [account encryption](docs/ACCOUNT-ENCRYPTION.md).
 
 ## Production release control
 

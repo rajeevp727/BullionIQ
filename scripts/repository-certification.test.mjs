@@ -33,7 +33,7 @@ test('certification requires exact run identity and passed job',()=>{
 });
 test('certification cannot assert production or actual cost',()=>{
  const result=combineEvidence(ctx,make(),'success');
- assert.equal(result.regression.total,257);assert.equal(result.browserSecurity.passed,20);
+ assert.equal(result.regression.total,257);assert.equal(result.browserSecurity.passed,27);
  assert.equal(result.productionCertified,false);assert.equal(result.actualCostVerified,false);
  assert.deepEqual(result.externalGates,EXTERNAL_GATES.map(id=>({id,status:'unverified'})));
  assert.deepEqual(Object.keys(result.builds),['webProduction']);

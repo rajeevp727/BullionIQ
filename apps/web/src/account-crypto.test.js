@@ -33,3 +33,8 @@ test('invalid keys and encrypted envelope formats cannot be accepted',async()=>{
   assert.throws(()=>parseEncrypted('{"format":"bullioniq-aes-gcm-v1","keyId":"backup"}'));
   await assert.rejects(()=>openBackup('{"format":"bullioniq-aes-gcm-v1","keyId":"backup"}','a',''));
 });
+test('encrypted envelope containing unrecognized plaintext metadata is rejected',async()=>{
+  const sealed=await sealBackup('private','a');
+  const augmented={...JSON.parse(sealed.raw),unexpected:'plaintext'};
+  assert.throws(()=>parseEncrypted(JSON.stringify(augmented)),/Invalid encrypted document/);
+});

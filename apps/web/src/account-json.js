@@ -1,3 +1,4 @@
+import { archiveMarker } from './legacy-inventory.js';
 import { randomKey, parseEncrypted, encryptJson, decryptJson, sealBackup } from './account-crypto.js';
 import { saveInAndroid } from './native-export.js';
 // The only writable authenticated BullionIQ store. No network or auth tokens.
@@ -172,6 +173,7 @@ export function initializeAccount(accountId, options={}) {
     // No legacy private records: reserve the unclaimed guest ledger without
     // creating another account document in localStorage.
     const storage=globalThis.localStorage;
+    if(storage.getItem(archiveMarker(accountId))!==null)throw new Error('Previous local account missing. Recover from an encrypted backup; no new account created.');
     const base='bullioniq:user-data:v1';
     const key=base+':account:'+encodeURIComponent(accountId);
     const marker=base+':legacy-migrated-to';
