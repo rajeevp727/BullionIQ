@@ -1,3 +1,4 @@
+import { sealBackup } from './account-crypto.js';
 import { saveInAndroid } from './native-export.js';
 // Recovery exports deliberately preserve raw bytes, including malformed JSON.
 const LEGACY_KEY = 'bullioniq:user-data:v1';
@@ -34,10 +35,11 @@ export function buildCacheRecoveryExport(userId, storage = globalThis.localStora
   return { format: 'bullioniq-cache-recovery-v1', scope: id === null ? 'unclaimed-local' : 'account', entries };
 }
 
-export function downloadCacheRecovery(userId, storage = globalThis.localStorage, doc = globalThis.document, url = globalThis.URL) {
+export async function downloadCacheRecovery(userId, storage = globalThis.localStorage, doc = globalThis.document, url = globalThis.URL, guard=()=>true) {
   const data = buildCacheRecoveryExport(userId, storage);
-  const json = JSON.stringify(data, null, 2);
-  if (saveInAndroid('bullioniq-private-cache-recovery.json', json)) return;
+  const {raw:json,recoveryKey}=await sealBackup(JSON.stringify(data),userId==null?null:String(userId));
+  if(!guard())throw new Error('Account changed. Export cancelled.');
+  if (saveInAndroid('bullioniq-private-cache-recovery.json', json)) return recoveryKey;
   const blob = new Blob([json], { type: 'application/json' });
   const href = url.createObjectURL(blob);
   const anchor = doc.createElement('a');
@@ -51,4 +53,5 @@ export function downloadCacheRecovery(userId, storage = globalThis.localStorage,
     // Give the browser time to initiate the download before revoking the URL.
     setTimeout(() => url.revokeObjectURL(href), 1000);
   }
+  return recoveryKey;
 }

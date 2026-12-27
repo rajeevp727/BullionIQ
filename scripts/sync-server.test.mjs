@@ -3,10 +3,13 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { d1AccountStore } from '../apps/sync-server/src/store.js';
+import { encryptedStore } from '../apps/sync-server/src/encrypted-store.js';
+import { base64,parseEncrypted } from '../apps/web/src/account-crypto.js';
 import { createHandler } from '../apps/sync-server/src/index.js';
 import { createSyncClient } from '../apps/web/src/sync-api.js';
 import { initialAccount,changeLedger } from '../apps/web/src/account-json.js';
 import { validatePurchase } from '../apps/web/src/purchase-ledger.js';
+const keyring=(active='v1', keys={v1:base64(crypto.getRandomValues(new Uint8Array(32)))})=>JSON.stringify({active,keys});
 const origin='https://zealous-glacier-0da209200.4.azurestaticapps.net';
 const endpoint='https://bullioniq-sync.example.workers.dev/v1/account';
 const schema=readFileSync(new URL('../apps/sync-server/migrations/0001_account_json.sql',import.meta.url),'utf8');
@@ -18,7 +21,9 @@ function fixture(){
     async batch(statements){db.exec('BEGIN IMMEDIATE');try{const results=statements.map(s=>s.run());db.exec('COMMIT');return results;}catch(error){db.exec('ROLLBACK');throw error;}}
   };
   const store=d1AccountStore(adapter);
-  const handle=createHandler({store,identityFetch:async (url,options)=>{
+  const secret=keyring();
+  const protectedStore=encryptedStore(store,secret);
+  const handle=createHandler({store:protectedStore,identityFetch:async (url,options)=>{
     assert.equal(url,'https://auth.trisend.rajeevstech.in/auth/me');
     const token=options.headers.Authorization;
     if(token==='Bearer expired')return new Response(null,{status:401});
@@ -27,7 +32,7 @@ function fixture(){
   }});
   const request=(method,token='a',body,requestOrigin=origin)=>handle(new Request(endpoint,{method,headers:{origin:requestOrigin,authorization:'Bearer '+token,...(body===undefined?{}:{'content-type':'application/json'})},...(body===undefined?{}:{body:JSON.stringify(body)})}));
   const client=createSyncClient({origin:new URL(endpoint).origin,trisendBase:'https://auth.trisend.rajeevstech.in',fetchImpl:(url,options)=>handle(new Request(url,{...options,headers:{...options.headers,Origin:origin}}))});
-  return {db,store,request,client};
+  return {db,store,protectedStore,secret,request,client};
 }
 const purchase=validatePurchase({id:'p1',date:'2026-12-05',metal:'gold',purity:'24K',weightGrams:1.234,ratePerGram:10000});
 const session=id=>({accessToken:id,refreshToken:'refresh',user:{id,appId:'bullioniq',role:'BullionIQ'}});
@@ -128,4 +133,38 @@ test('unavailable storage does not acknowledge the edit',async()=>{
   const response=await handle(new Request(endpoint,{headers:{origin,authorization:'Bearer a'}}));
   assert.equal(response.status,503);
   assert.equal((await response.json()).message.includes('synthetic'),false);
+});
+
+test('real SQLite stores ciphertext; legacy migration and key rotation preserve exact data',async()=>{
+  const {db,store,secret,protectedStore}=fixture();
+  const raw=JSON.stringify(initialAccount('a'));
+  const original=await store.compareAndSet('legacy-key',null,raw);
+  const migrated=await protectedStore.read('legacy-key','a');
+  assert.equal(migrated.raw,raw);assert.notEqual(migrated.revision,original.revision);
+  const encrypted=await store.read('legacy-key');
+  assert.ok(!encrypted.raw.includes('ledger'));
+  assert.equal(parseEncrypted(encrypted.raw).keyId,'v1');
+  const oldKeys=JSON.parse(secret).keys;
+  const rotated=encryptedStore(store,keyring('v2',{...oldKeys,v2:base64(crypto.getRandomValues(new Uint8Array(32)))}));
+  assert.equal((await rotated.read('legacy-key','a')).raw,raw);
+  assert.equal(parseEncrypted((await store.read('legacy-key')).raw).keyId,'v2');
+  await assert.rejects(()=>protectedStore.read('legacy-key','a'));
+  db.close();
+});
+test('missing key and corrupted ciphertext never cause destructive updates; account swap fails',async()=>{
+  const {store,protectedStore,db}=fixture();
+  const raw=JSON.stringify(initialAccount('a'));
+  const created=await protectedStore.compareAndSet('a-key',null,raw,'a');
+  const stored=await store.read('a-key');
+  const unknown=encryptedStore(store,keyring());
+  await assert.rejects(()=>unknown.compareAndSet('a-key',created.revision,raw,'a'));
+  assert.deepEqual(await store.read('a-key'),stored);
+  await store.compareAndSet('b-key',null,stored.raw);
+  await assert.rejects(()=>protectedStore.read('b-key','a'));
+  const damaged=parseEncrypted(stored.raw);damaged.ciphertext=(damaged.ciphertext[0]==='A'?'B':'A')+damaged.ciphertext.slice(1);
+  const bad=await store.compareAndSet('a-key',stored.revision,JSON.stringify(damaged));
+  await assert.rejects(()=>protectedStore.compareAndSet('a-key',bad.revision,raw,'a'));
+  assert.deepEqual(await store.read('a-key'),bad);
+  assert.throws(()=>encryptedStore(store,undefined));
+  db.close();
 });

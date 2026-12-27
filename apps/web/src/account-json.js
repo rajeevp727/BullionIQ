@@ -1,3 +1,4 @@
+import { randomKey, parseEncrypted, encryptJson, decryptJson, sealBackup } from './account-crypto.js';
 import { saveInAndroid } from './native-export.js';
 // The only writable authenticated BullionIQ store. No network or auth tokens.
 import { DEFAULT_USER_DATA, applyPurchaseOperation, applyPurchaseChanges, migrateLegacyUserDataOnce, hasUncertainRestore } from './cloud-data.js';
@@ -6,7 +7,8 @@ import { normalizeAlertPreferences } from './alert-client.js';
 import { evaluateAlerts } from '../../worker/src/alerts.js';
 
 export const DB_NAME = 'bullioniq-private-accounts-v1';
-const STORE = 'accounts';
+const STORE = 'accounts', KEYS = 'account-keys';
+export const DB_VERSION=2;
 const FORMAT = 'bullioniq-account-json-v1';
 export const MAX_ACCOUNT_JSON = 16000000;
 const clone = value => structuredClone(value);
@@ -100,44 +102,66 @@ export function indiaToday(now = new Date()) {
 function openDatabase(factory) {
   return new Promise((resolve,reject)=>{
     if (!factory) return reject(new Error('IndexedDB is unavailable; private changes cannot be saved.'));
-    const request=factory.open(DB_NAME,1);
-    request.onupgradeneeded=()=>request.result.createObjectStore(STORE);
+    const request=factory.open(DB_NAME,DB_VERSION);
+    request.onupgradeneeded=()=>{if(!request.result.objectStoreNames.contains(STORE))request.result.createObjectStore(STORE);if(!request.result.objectStoreNames.contains(KEYS))request.result.createObjectStore(KEYS);};
     request.onerror=()=>reject(new Error('Private account storage is unavailable.'));
     request.onblocked=()=>reject(new Error('Close older BullionIQ tabs and retry.'));
-    request.onsuccess=()=>resolve(request.result);
+    request.onsuccess=()=>{request.result.onversionchange=()=>request.result.close();resolve(request.result);};
   });
 }
-// IDB serializes readwrite transactions across tabs. The result is published only
-// after transaction.oncomplete, never after the individual put request succeeds.
+// Crypto runs outside IDB transactions; atomically compare exact record bytes
+// and commit the ciphertext and non-extractable key together.
+function snapshot(db, accountId) {
+  return new Promise((resolve,reject)=>{
+    const tx=db.transaction([STORE,KEYS]);
+    const raw=tx.objectStore(STORE).get(accountId), key=tx.objectStore(KEYS).get(accountId);
+    tx.oncomplete=()=>resolve({raw:raw.result,key:key.result});
+    tx.onabort=()=>reject(new Error('Private account storage unavailable.'));
+  });
+}
+function commit(db,accountId,before,raw,key,guard) {
+  return new Promise((resolve,reject)=>{
+    const tx=db.transaction([STORE,KEYS],'readwrite',{durability:'strict'});
+    const records=tx.objectStore(STORE), keys=tx.objectStore(KEYS);
+    let committed=false;
+    tx.oncomplete=()=>resolve(committed);
+    tx.onabort=()=>reject(new Error('Private JSON transaction failed; no changes were committed.'));
+    const request=records.get(accountId);
+    request.onsuccess=()=>{
+      if(!guard()){tx.abort();return;}
+      if(request.result!==before.raw)return;
+      const readKey=keys.get(accountId);
+      readKey.onsuccess=()=>{
+        if(!guard()){tx.abort();return;}
+        if(Boolean(readKey.result)!==Boolean(before.key))return;
+        keys.put(key,accountId);
+        records.put(raw,accountId);committed=true;
+      };
+    };
+  });
+}
 export async function transactAccount(accountId, mutate, {factory=globalThis.indexedDB,guard=()=>true,seed}={}) {
   checkedId(accountId);
-  if (!guard()) throw new Error('Account changed. Sign in again.');
-  const db=await openDatabase(factory);
+  const check=()=>{if(!guard())throw new Error('Account changed. Sign in again.');};
+  check();const db=await openDatabase(factory);
   try {
-    return await new Promise((resolve,reject)=>{
-      let result,failure;
-      const tx=db.transaction(STORE,mutate?'readwrite':'readonly',mutate?{durability:'strict'}:undefined);
-      const store=tx.objectStore(STORE);
-      tx.oncomplete=()=>resolve(result);
-      tx.onabort=()=>reject(failure || new Error('Private JSON transaction failed; no changes were committed.'));
-      tx.onerror=()=>{};
-      const request=store.get(accountId);
-      request.onsuccess=()=>{
-        try {
-          if (!guard()) throw new Error('Account changed. Sign in again.');
-          const raw=request.result;
-          if (raw===undefined && !mutate) {result=null;return;}
-          const current=raw===undefined?initialAccount(accountId,seed?.() ?? DEFAULT_USER_DATA):decodeAccount(raw,accountId);
-          result=mutate?mutate(current):current;
-          if (mutate && (raw===undefined || result!==current)) {
-            const json=JSON.stringify(result);
-            result=decodeAccount(json,accountId);
-            if (!guard()) throw new Error('Account changed. Sign in again.');
-            store.put(JSON.stringify(result),accountId);
-          }
-        } catch(e) {failure=e;tx.abort();}
-      };
-    });
+    for(let attempt=0;attempt<12;attempt++) {
+      check();const before=await snapshot(db,accountId);check();
+      if(before.raw===undefined&&before.key)throw new Error('Private account record unavailable. Do not overwrite; recover from backup.');
+      if(before.raw===undefined&&!mutate)return null;
+      const encrypted=before.raw!==undefined&&parseEncrypted(before.raw);
+      if(encrypted&&(!before.key||encrypted.keyId!=='device'))throw new Error('Private encryption key unavailable. Restore a portable backup.');
+      const context=['device',accountId];
+      const current=before.raw===undefined?initialAccount(accountId,seed?.()??DEFAULT_USER_DATA):decodeAccount(encrypted?await decryptJson(before.raw,before.key,context):before.raw,accountId);
+      check();const result=mutate?mutate(current):current;
+      if(encrypted&&result===current)return result;
+      const valid=decodeAccount(JSON.stringify(result),accountId);
+      const key=await randomKey(); // fresh device key on every committed document revision
+      const raw=await encryptJson(JSON.stringify(valid),key,context,'device');
+      if(await decryptJson(raw,key,context)!==JSON.stringify(valid))throw new Error('Private encryption verification failed.');
+      check();if(await commit(db,accountId,before,raw,key,guard)){check();return valid;}
+    }
+    throw new Error('Account changed repeatedly. Retry.');
   } finally {db.close();}
 }
 // Called under the existing origin-wide migration lock. Old cache bytes remain
@@ -189,18 +213,23 @@ export async function readAccountRaw(accountId,{factory=globalThis.indexedDB,gua
       request.onerror=()=>reject(new Error('Private record unavailable.'));
     });
     if(!guard())throw new Error('Account changed.');
-    return raw;
+    if(raw===undefined)return raw;
+    try {const encrypted=parseEncrypted(raw);if(!encrypted)return raw;const pair=await snapshot(db,accountId);if(pair.raw!==raw||!pair.key)throw new Error('Account changed or key unavailable.');const plain=await decryptJson(raw,pair.key,['device',accountId]);if(!guard())throw new Error('Account changed.');return plain;}
+    catch {if(!guard())throw new Error('Account changed.');return raw;}
   } finally {db.close();}
 }
-export function downloadRawAccount(raw) {
-  const json=typeof raw==='string'?raw:JSON.stringify(raw);
-  if(typeof json!=='string')throw new Error('No private account document to export.');
-  if(saveInAndroid('bullioniq-private-account.json',json))return;
+export async function downloadRawAccount(raw,accountId,guard=()=>true) {
+  const content=typeof raw==='string'?raw:JSON.stringify(raw);
+  if(typeof content!=='string')throw new Error('No private account document to export.');
+  const {raw:json,recoveryKey}=await sealBackup(content,accountId);
+  if(!guard())throw new Error('Account changed. Export cancelled.');
+  if(saveInAndroid('bullioniq-private-account.json',json))return recoveryKey;
   const href=URL.createObjectURL(new Blob([json],{type:'application/json'}));
   const anchor=document.createElement('a');
   try {anchor.href=href;anchor.download='bullioniq-private-account.json';document.body.appendChild(anchor);anchor.click();}
   finally {anchor.remove();setTimeout(()=>URL.revokeObjectURL(href),1000);}
+  return recoveryKey;
 }
-export function downloadAccount(doc) {
-  downloadRawAccount(JSON.stringify(decodeAccount(JSON.stringify(doc),doc.accountId),null,2));
+export function downloadAccount(doc,guard) {
+  return downloadRawAccount(JSON.stringify(decodeAccount(JSON.stringify(doc),doc.accountId)),doc.accountId,guard);
 }

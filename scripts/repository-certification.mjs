@@ -7,7 +7,8 @@ export const GROUPS=Object.freeze([
  'successful update retains previous version','stale concurrent edit rejected','successful delete persists one remaining purchase',
  'invalid mutation aborts without data loss','sign-out guard prevents queued write','different account cannot import exported JSON',
  'revision-bound restore with rollback','stale restore rejected','local reminder and preferences atomically persisted once',
- 'exactly two serialized JSON records and no credentials','browser process restart preserves exact account data','single JSON object per account persisted'
+ 'exactly two serialized JSON records and no credentials','browser process restart preserves exact account data','single JSON object per account persisted',
+ 'plaintext migration preserves exact data','non-extractable device key','device key rotates with committed ciphertext','ciphertext tamper refuses overwrite','missing key refuses overwrite','portable encrypted backup requires separate key and identity'
 ]);
 
 export const UI_GROUPS=Object.freeze(['desktop dashboard and market','desktop sign-in settings and lazy purchase form','mobile dashboard and market','mobile sign-in settings and lazy purchase form']);
