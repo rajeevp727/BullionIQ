@@ -1,0 +1,49 @@
+export const MAX_DOCUMENT_CHARS = 16_000_000;
+const PART_CHARS = 200_000;
+function partsOf(text) {
+  if (typeof text !== 'string' || text.length === 0 || text.length > MAX_DOCUMENT_CHARS)
+    throw new Error('Account document too large.');
+  const parts=[];
+  for (let start=0;start<text.length;) {
+    let end=Math.min(text.length,start+PART_CHARS);
+    // Preserve surrogate pairs across SQLite text bindings.
+    if (end<text.length && /[\uD800-\uDBFF]/.test(text[end-1])) end--;
+    parts.push(text.slice(start,end)); start=end;
+  }
+  return parts;
+}
+export function d1AccountStore(database) {
+  return {
+    async read(key) {
+      const {results}=await database.prepare(
+        'SELECT h.revision,h.part_count,p.part_index,p.body FROM account_heads h LEFT JOIN account_parts p ON h.account_key=p.account_key AND h.revision=p.revision WHERE h.account_key=? ORDER BY p.part_index'
+      ).bind(key).all();
+      if (!results.length) return null;
+      const {revision,part_count:count}=results[0];
+      if (!Number.isInteger(count)||count!==results.length||results.some((p,i)=>p.revision!==revision||p.part_index!==i||typeof p.body!=='string'))
+        throw new Error('Incomplete private account document.');
+      const raw=results.map(p=>p.body).join('');
+      if (!raw.length||raw.length>MAX_DOCUMENT_CHARS) throw new Error('Invalid private account document size.');
+      return {revision,raw};
+    },
+    async compareAndSet(key,expectedRevision,raw) {
+      const parts=partsOf(raw);
+      const revision=crypto.randomUUID();
+      const head=expectedRevision===null ?
+        database.prepare('INSERT INTO account_heads(account_key,revision,part_count) VALUES(?,?,?) ON CONFLICT(account_key) DO NOTHING').bind(key,revision,parts.length) :
+        database.prepare('UPDATE account_heads SET revision=?,part_count=? WHERE account_key=? AND revision=?').bind(revision,parts.length,key,expectedRevision);
+      const statements=[head];
+      for(const [i,body] of parts.entries()) statements.push(database.prepare(
+        'INSERT INTO account_parts(account_key,revision,part_index,body) SELECT ?,?,?,? WHERE EXISTS(SELECT 1 FROM account_heads WHERE account_key=? AND revision=?)'
+      ).bind(key,revision,i,body,key,revision));
+      statements.push(database.prepare(
+        'DELETE FROM account_parts WHERE account_key=? AND revision<>? AND EXISTS(SELECT 1 FROM account_heads WHERE account_key=? AND revision=?)'
+      ).bind(key,revision,key,revision));
+      // D1 batch executes transactionally. On a failed CAS every dependent
+      // statement is a no-op; on any error the head and all parts roll back.
+      const results=await database.batch(statements);
+      if(results.some(r=>r.success!==true))throw new Error('Private account write failed.');
+      return results[0].meta.changes===1 ? {revision,raw} : null;
+    }
+  };
+}

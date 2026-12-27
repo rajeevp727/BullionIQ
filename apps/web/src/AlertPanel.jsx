@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 
-export default function AlertPanel({ request, accountReady, onClose }) {
+export default function AlertPanel({ request, accountReady, sharedSync, onClose }) {
   const [record, setRecord] = useState(null);
   const [history, setHistory] = useState([]);
   const [error, setError] = useState('');
@@ -17,7 +17,7 @@ export default function AlertPanel({ request, accountReady, onClose }) {
       .catch(e => { if (!abort.signal.aborted) setError(e.message); })
       .finally(() => { if (!abort.signal.aborted) setBusy(false); });
     return () => abort.abort();
-  }, [accountReady, reload]);
+  }, [accountReady, sharedSync, reload]);
   function change(metal, key, value) {
     setRecord(old => ({...old, preferences: {...old.preferences, [metal]: {...old.preferences[metal], [key]: value}}}));
   }
@@ -35,7 +35,7 @@ export default function AlertPanel({ request, accountReady, onClose }) {
   return <div className="modal-backdrop"><section className="modal" role="dialog" aria-modal="true" aria-labelledby="alerts-title" tabIndex={-1}>
     <button type="button" className="text-button" onClick={onClose} aria-label="Close alerts">Close</button>
     <div className="eyebrow">PRIVATE ACCOUNT</div><h2 id="alerts-title">Price alerts</h2>
-    <p className="modal-copy">Choose independent gold and silver dip thresholds. Monthly reminders appear on the fifth when BullionIQ is open. Alerts are evaluated and stored in this browser; background email delivery is not available.</p>
+    <p className="modal-copy">Choose independent gold and silver dip thresholds. Monthly reminders appear on the fifth when BullionIQ is open. {sharedSync ? "Alerts are evaluated while BullionIQ is open and stored in the shared account; background email delivery is not available." : "Alerts are evaluated and stored in this browser; background email delivery is not available."}</p>
     {busy && <p role="status">Working…</p>}
     {error && <p role="alert">{error}</p>}{notice && <p role="status">{notice}</p>}
     <button type="button" className="text-button" disabled={busy} onClick={()=>setReload(x=>x+1)}>Reload saved preferences and history</button>
