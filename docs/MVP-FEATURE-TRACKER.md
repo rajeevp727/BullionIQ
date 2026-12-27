@@ -551,3 +551,10 @@ PR #125 merged at 11b69468f8825cba14600cbd054c2fcebb9105a6. Home, Prices, Portfo
 
 ### Feature 101 — Current-day market freshness safeguards
 During a release hold, a previously published report can remain visible for multiple days. Evaluate report date against India's current calendar day, update on focus/visibility and periodically, retain historical valid prices and analysis dates, suppress outdated or invalid BUY signals independently, and withhold current invoice benchmark comparisons unless the report is current and the observation is fresh and worker-eligible. Never modify provider records, account JSON, collection schedule or deployment gates. Verify the market metadata regressions and browser visibility of historical warnings, then merge without production publication.
+
+
+### F101 closure
+PR #126 merged at e6a9f00990a8454538510a29f5023abf8b61d233. 277 regression tests and post-merge CI, repository and daily validation passed; production publication skipped.
+
+### Feature 102 — Application-managed account encryption
+AES-256-GCM for active IndexedDB JSON with browser-managed non-extractable per-revision account keys and atomic exact-record migration, optional Cloudflare Worker secret keyring with per-account HKDF key derivation and versioned CAS rotation, separate random recovery keys for portable encrypted account and forensic backups. Reject tampering, missing keys, incorrect identity and stale writes without replacing inaccessible data. Legacy plaintext account imports remain explicitly confirmed and validated; historical plaintext caches, old exports and CSV are not silently removed. Trusted-origin/device and cloud-key recovery limits documented in [account encryption](ACCOUNT-ENCRYPTION.md). No deployment, secret provisioning, actual private data migration or live certification.

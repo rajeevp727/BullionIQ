@@ -1,11 +1,14 @@
 export const MAX_DOCUMENT_CHARS = 16_000_000;
-const PART_CHARS = 200_000;
+// Ciphertext is ASCII; 900k chunks keep even the largest allowed record
+// within D1 transaction statement and row limits. Legacy plaintext uses 200k.
+const MAX_STORED_CHARS=64_000_512;
 function partsOf(text) {
-  if (typeof text !== 'string' || text.length === 0 || text.length > MAX_DOCUMENT_CHARS)
+  if (typeof text !== 'string' || text.length === 0 || text.length > MAX_STORED_CHARS)
     throw new Error('Account document too large.');
   const parts=[];
+  const partChars=text.startsWith('{"format":"bullioniq-aes-gcm-v1"')?900_000:200_000;
   for (let start=0;start<text.length;) {
-    let end=Math.min(text.length,start+PART_CHARS);
+    let end=Math.min(text.length,start+partChars);
     // Preserve surrogate pairs across SQLite text bindings.
     if (end<text.length && /[\uD800-\uDBFF]/.test(text[end-1])) end--;
     parts.push(text.slice(start,end)); start=end;
@@ -23,7 +26,7 @@ export function d1AccountStore(database) {
       if (!Number.isInteger(count)||count!==results.length||results.some((p,i)=>p.revision!==revision||p.part_index!==i||typeof p.body!=='string'))
         throw new Error('Incomplete private account document.');
       const raw=results.map(p=>p.body).join('');
-      if (!raw.length||raw.length>MAX_DOCUMENT_CHARS) throw new Error('Invalid private account document size.');
+      if (!raw.length||raw.length>MAX_STORED_CHARS) throw new Error('Invalid private account document size.');
       return {revision,raw};
     },
     async compareAndSet(key,expectedRevision,raw) {

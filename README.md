@@ -6,7 +6,7 @@ Personal gold and silver buying intelligence for India.
 
 - React + Vite dashboard in `apps/web`.
 - JavaScript worker in `apps/worker` for public market data only; no deployed application backend.
-- One private IndexedDB JSON envelope per validated TriSend account, committed transactionally on every mutation.
+- One private AES-256-GCM encrypted IndexedDB JSON envelope per validated TriSend account, committed atomically with a browser-managed non-extractable key.
 - IBJA benchmark rate history provider via India API.
 - Independent 24K/999 gold and 999 silver analysis.
 - Idempotent observation storage in `data/observations.json`.
@@ -68,7 +68,7 @@ These are transparent heuristic signals, not guaranteed predictions or personali
 
 ## Private account data
 
-Each successful authenticated create, edit, delete, settings change, alert preference change or local alert evaluation updates one serialized JSON envelope in an IndexedDB transaction. Revisions prevent concurrent stale edits; previous ledger and alert history are included. JSON export and same-account restore are available in Backups. Keep exported files private: they contain unencrypted financial and personal data. Browser storage is device/origin-specific, and clearing site data or losing the device can destroy it. TriSend authenticates account selection, not an encrypted server database.
+Each successful authenticated mutation updates one encrypted JSON envelope and a fresh non-extractable device key in an IndexedDB transaction. Revisions prevent concurrent stale edits; the previous ledger and alert history are encrypted too. Backups exports encrypted JSON with a separately displayed recovery key; keep both securely and separately. Optional D1 sync requires a configured Worker secret keyring. Browser storage remains device/origin-specific and same-origin code can access the key; this is not end-to-end encryption or protection against full device/profile compromise. Historical plaintext copies and CSV exports require separate protection. See [account encryption](docs/ACCOUNT-ENCRYPTION.md).
 
 ## Production release control
 

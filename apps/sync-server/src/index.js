@@ -1,4 +1,5 @@
 import { decodeAccount } from '../../web/src/account-json.js';
+import { encryptedStore } from './encrypted-store.js';
 import { d1AccountStore, MAX_DOCUMENT_CHARS } from './store.js';
 
 const TRISEND_ME='https://auth.trisend.rajeevstech.in/auth/me';
@@ -53,7 +54,7 @@ export function createHandler({store,identityFetch=fetch,origin=allowedOrigin}) 
     try {
       const key=await keyFor(user.id);
       if(request.method==='GET'){
-        const existing=await store.read(key);
+        const existing=await store.read(key,user.id);
         return respond(200,existing?{revision:existing.revision,document:decodeAccount(existing.raw,user.id)}:{revision:null,document:null});
       }
       if(!/^application\/json(?:\s*;|$)/i.test(request.headers.get('content-type')||''))return respond(415,{message:'JSON required.'});
@@ -67,7 +68,7 @@ export function createHandler({store,identityFetch=fetch,origin=allowedOrigin}) 
         raw=JSON.stringify(document);
         if(raw.length>MAX_DOCUMENT_CHARS)throw new Error('Document too large.');
       } catch {return respond(400,{message:'Invalid account JSON, ownership or revision. No changes were saved.'});}
-      const result=await store.compareAndSet(key,expectedRevision,raw);
+      const result=await store.compareAndSet(key,expectedRevision,raw,user.id);
       if(!result)return respond(409,{message:'Account changed on another device. Reload before retrying.'});
       return respond(200,{revision:result.revision,document});
     } catch {return respond(503,{message:'Private account storage unavailable. Retry after checking your account.'});}
@@ -75,6 +76,8 @@ export function createHandler({store,identityFetch=fetch,origin=allowedOrigin}) 
 }
 export default {
   fetch(request,env) {
-    return createHandler({store:d1AccountStore(env.ACCOUNTS)})(request);
+    try {
+      return createHandler({store:encryptedStore(d1AccountStore(env.ACCOUNTS),env.BULLIONIQ_ENCRYPTION_KEYRING)})(request);
+    } catch {return new Response(JSON.stringify({message:'Private storage encryption unavailable.'}),{status:503,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});}
   }
 };
