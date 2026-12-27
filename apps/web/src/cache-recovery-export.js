@@ -1,3 +1,4 @@
+import { saveInAndroid } from './native-export.js';
 // Recovery exports deliberately preserve raw bytes, including malformed JSON.
 const LEGACY_KEY = 'bullioniq:user-data:v1';
 const PURCHASES_KEY = 'bullioniq:purchases:v1';
@@ -35,7 +36,9 @@ export function buildCacheRecoveryExport(userId, storage = globalThis.localStora
 
 export function downloadCacheRecovery(userId, storage = globalThis.localStorage, doc = globalThis.document, url = globalThis.URL) {
   const data = buildCacheRecoveryExport(userId, storage);
-  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  const json = JSON.stringify(data, null, 2);
+  if (saveInAndroid('bullioniq-private-cache-recovery.json', json)) return;
+  const blob = new Blob([json], { type: 'application/json' });
   const href = url.createObjectURL(blob);
   const anchor = doc.createElement('a');
   try {

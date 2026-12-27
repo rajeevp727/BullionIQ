@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Run on a Linux CI runner with KVM. Synthetic launcher tests never tap Open or sign in.
+# Run on a Linux CI runner with KVM. In-app workspace smoke tests never send authentication messages.
 : "${ANDROID_HOME:?ANDROID_HOME must identify an installed Android SDK}"
 sdkmanager="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
 if [[ ! -x "$sdkmanager" ]]; then

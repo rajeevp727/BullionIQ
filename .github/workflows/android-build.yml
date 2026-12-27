@@ -20,7 +20,7 @@ on:
         required: false
         type: string
       run_emulator:
-        description: 'Run synthetic Android 35 emulator launcher smoke (uses additional CI minutes)'
+        description: 'Run synthetic Android 35 emulator in-app workspace smoke (uses additional CI minutes)'
         type: boolean
         default: false
 permissions:
@@ -63,7 +63,7 @@ jobs:
           path: android-artifact/
           if-no-files-found: error
           retention-days: 14
-      - name: Android 35 emulator launcher smoke
+      - name: Android 35 emulator in-app workspace smoke
         if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.run_emulator)
         working-directory: apps/android
         run: bash ../../scripts/android-emulator-smoke.sh

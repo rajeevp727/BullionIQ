@@ -1,3 +1,4 @@
+import { isAndroidWorkspace } from './native-export.js';
 import { useEffect, useRef, useState, useMemo, lazy, Suspense, Component } from 'react';
 import { buildOAuthLoginUrl, exchangeAuthCode, logoutAuthSession, startOAuthCallbackAttempt, recordOAuthIntent, consumeOAuthIntent, requestEmailOtp, signInWithEmailOtp, validateAuthSession } from './auth-client.js';
 import { readTheme, persistTheme, nextTheme, installDialogKeyboard } from './workspace-ui.js';
@@ -54,6 +55,7 @@ function AuthPanel({ onClose, onAuthenticated, initialNotice }) {
   const apiBase = rawApiBase.endsWith('/') ? rawApiBase.slice(0, -1) : rawApiBase;
   const appId = import.meta.env.VITE_TRISEND_APP_ID || 'bullioniq';
   function startOAuth(provider) {
+    if (isAndroidWorkspace()) return setNotice('Use email verification in the Android app. Google and Microsoft sign-in require a verified external-browser callback.');
     if (pendingRef.current) return;
     if (!apiBase) return setNotice('TriSend API is not configured.');
     const redirectUri = window.location.origin + window.location.pathname;
@@ -98,7 +100,8 @@ function AuthPanel({ onClose, onAuthenticated, initialNotice }) {
     <div className="eyebrow">PRIVATE ACCOUNT</div><h2 id="auth-title">Sign in to BullionIQ</h2><p className="modal-copy">Verify your email with a one-time code through TriSend.</p>
     <div className="auth-divider"><span>EMAIL VERIFICATION</span></div>
     {stage === 'email' ? <form onSubmit={requestOtp}><label htmlFor="auth-email">Email address</label><input id="auth-email" type="email" autoComplete="email" maxLength={254} disabled={busy} required value={email} onChange={e=>{if(!pendingRef.current)setEmail(e.target.value);}} placeholder="you@example.com"/><button className="primary-button" disabled={!apiBase || busy}>{busy ? 'Sending…' : 'Send verification code'}</button></form> : <form onSubmit={verifyOtp}><label htmlFor="auth-otp">Six-digit verification code</label><input id="auth-otp" inputMode="numeric" autoComplete="one-time-code" disabled={busy} maxLength={6} pattern="[0-9]{6}" required value={otp} onChange={e=>{if(!pendingRef.current)setOtp(e.target.value.split('').filter(c => c >= '0' && c <= '9').join('').slice(0,6));}} placeholder="123456"/><button className="primary-button" disabled={!apiBase || busy || otp.length!==6}>{busy ? 'Verifying…' : 'Verify and sign in'}</button><button type="button" className="text-button" disabled={busy} onClick={()=>{if(pendingRef.current)return;setStage('email');setOtp('');setNotice('Enter your email to request a new code.')}}>Use a different email</button></form>}
-    {stage === 'email' && <><div className="auth-divider"><span>OR CONTINUE WITH</span></div><div className="auth-provider-actions"><button type="button" className="text-button" disabled={!apiBase || busy} onClick={()=>startOAuth('google')}><Chrome size={16}/> Google</button><button type="button" className="text-button" disabled={!apiBase || busy} onClick={()=>startOAuth('microsoft')}><Building2 size={16}/> Microsoft</button></div></>}
+    {stage === 'email' && isAndroidWorkspace() && <p className="privacy-note">Use email verification in the Android app. Google and Microsoft sign-in remain available on the website.</p>}
+    {stage === 'email' && !isAndroidWorkspace() && <><div className="auth-divider"><span>OR CONTINUE WITH</span></div><div className="auth-provider-actions"><button type="button" className="text-button" disabled={!apiBase || busy} onClick={()=>startOAuth('google')}><Chrome size={16}/> Google</button><button type="button" className="text-button" disabled={!apiBase || busy} onClick={()=>startOAuth('microsoft')}><Building2 size={16}/> Microsoft</button></div></>}
     <p className="integration-note" role="status">{notice}</p><p className="privacy-note"><ShieldCheck size={14}/> Email codes expire after 10 minutes. Direct browser authentication is enabled; session tokens stay in memory only and are cleared when this page is reloaded.</p>
   </section></div>;
 }

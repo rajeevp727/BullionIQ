@@ -116,11 +116,34 @@ export function scanAndroid(source, path) {
     if (app && /\bandroid:debuggable\s*=\s*["']true["']/.test(app[0])) findings.push({ path, line: 1, rule: 'ANDROID_MANIFEST_DEBUGGABLE' });
     return findings;
   }
-  // Conservative lexical checks supplement Android lint, not a Java AST or data-flow engine.
-  return scanPatterns(source, path, [
-    ['ANDROID_WEBVIEW_SURFACE', /\b(?:WebView|addJavascriptInterface|setJavaScriptEnabled|setAllowFileAccess|setAllowUniversalAccessFromFileURLs|onReceivedSslError)\b/],
-    ['ANDROID_TLS_OVERRIDE', /\b(?:setHostnameVerifier|setDefaultHostnameVerifier|setDefaultSSLSocketFactory|setSSLSocketFactory)\s*\(/]
+  // An app-owned WebView is permitted only in the reviewed Android entry point.
+  // All previously-prohibited unsafe bridge/TLS surfaces remain prohibited.
+  const workspace = path === 'apps/android/app/src/main/java/in/rajeevstech/bullioniq/MainActivity.java';
+  const findings = scanPatterns(source, path, [
+    ['ANDROID_WEBVIEW_SURFACE', /\b(?:addJavascriptInterface|onReceivedSslError|evaluateJavascript|loadDataWithBaseURL)\b/],
+    ['ANDROID_TLS_OVERRIDE', /\b(?:setHostnameVerifier|setDefaultHostnameVerifier|setDefaultSSLSocketFactory|setSSLSocketFactory)\s*\(/],
+    ['ANDROID_UNSAFE_WEBVIEW_SETTING', /\b(?:setAllowFileAccess|setAllowContentAccess|setAllowFileAccessFromFileURLs|setAllowUniversalAccessFromFileURLs|setWebContentsDebuggingEnabled|setJavaScriptCanOpenWindowsAutomatically|setSupportMultipleWindows)\s*\(\s*(?!false\s*\))[^)]*\)/],
+    ['ANDROID_UNSAFE_MIXED_CONTENT', /\bsetMixedContentMode\s*\(\s*(?!WebSettings\.MIXED_CONTENT_NEVER_ALLOW\s*\))[^)]*\)/],
+    ['ANDROID_UNTRUSTED_LOAD_URL', /\bloadUrl\s*\(\s*(?!SITE\s*\))[^)]*\)/]
   ]);
+  if (!workspace) findings.push(...scanPatterns(source, path, [['ANDROID_WEBVIEW_SURFACE', /\b(?:WebView|WebViewCompat|setJavaScriptEnabled|setAllowFileAccess|setAllowUniversalAccessFromFileURLs)\b/]]));
+  else {
+    const required = [
+      'settings.setAllowFileAccess(false)', 'settings.setAllowContentAccess(false)',
+      'settings.setAllowFileAccessFromFileURLs(false)', 'settings.setAllowUniversalAccessFromFileURLs(false)',
+      'settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW)',
+      'settings.setJavaScriptCanOpenWindowsAutomatically(false)', 'settings.setSupportMultipleWindows(false)',
+      'WebView.setWebContentsDebuggingEnabled(false)', 'setAcceptThirdPartyCookies(web, false)',
+      'NavigationPolicy.allows(SITE, request.getUrl().toString())',
+      'Collections.singleton(NavigationPolicy.origin(SITE))',
+      '!isMainFrame || !NavigationPolicy.allows(SITE, sourceOrigin.toString())'
+    ];
+    for (const check of required) if (!source.includes(check)) findings.push({path,line:1,rule:'ANDROID_WORKSPACE_POLICY_MISSING'});
+    const bridges = source.match(/\baddWebMessageListener\s*\(/g) || [];
+    if (bridges.length !== 1 || !source.includes('addWebMessageListener(web, "BullionIQFiles",'))
+      findings.push({path,line:1,rule:'ANDROID_UNRESTRICTED_MESSAGE_BRIDGE'});
+  }
+  return findings;
 }
 
 export function scanWorkflow(source, path) {
