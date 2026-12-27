@@ -1,3 +1,7 @@
+# Retired Cloudflare adapter — historical F99–F105 only
+
+**Do not provision or deploy this adapter.** F106 owner decision uses GitHub-only cloud persistence via the existing TriSend API. This source and SQLite tests are retained as offline historical regression fixtures, not active runtime. See [GitHub storage operations](../../docs/GITHUB-ACCOUNT-STORAGE.md). All activation instructions below are historical and superseded.
+
 # BullionIQ shared private account JSON (F105)
 
 The existing static React app on Azure remains the only UI, including Android/iOS. The serverless JavaScript Worker exposes GET/PUT /v1/account, authenticates each request using the existing TriSend /auth/me endpoint, derives the account key on the server and checks BullionIQ app ID and role. No new TriSend auth endpoint, no Cosmos DB, no .NET API, no browser database credential.
