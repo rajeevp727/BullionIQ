@@ -29,3 +29,11 @@ export function installDialogKeyboard(doc, close) {
   doc.addEventListener('keydown', keydown);
   return () => { doc.removeEventListener('keydown', keydown); background.forEach((el,i) => { el.inert = inertStates[i]; }); if (previous?.isConnected) previous.focus(); };
 }
+
+// Keep previously shared workspace links working after the bottom-tab redesign.
+export function workspacePageFromHash(hash) {
+  const id = String(hash || '').replace(/^#/, '');
+  const legacy = { overview: 'home', market: 'prices', history: 'prices', purchases: 'portfolio', more: 'settings' };
+  if (Object.hasOwn(legacy, id)) return legacy[id];
+  return ['home', 'prices', 'portfolio', 'alerts', 'settings'].includes(id) ? id : 'home';
+}

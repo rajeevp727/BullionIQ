@@ -8,6 +8,12 @@ on:
     paths-ignore:
       - 'apps/web/public/data/**'
   workflow_dispatch:
+    inputs:
+      publish_production:
+        description: 'Explicitly approve Azure production publication'
+        type: boolean
+        required: false
+        default: false
   schedule:
     - cron: '30 2 * * *' # Primary: 08:00 Asia/Kolkata
     - cron: '0 3 * * *' # Recovery only: 08:30 Asia/Kolkata
@@ -97,9 +103,10 @@ jobs:
 
   publish-collected-data:
     needs: [collect-and-analyse]
-    if: github.ref == 'refs/heads/main' && needs.collect-and-analyse.outputs.market_commit != ''
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_production == true && needs.collect-and-analyse.outputs.market_commit != ''
     uses: ./.github/workflows/azure-static-web-apps-zealous-glacier-0da209200.yml
     with:
       commit: ${{ needs.collect-and-analyse.outputs.market_commit }}
+      publish_production: ${{ inputs.publish_production }}
     secrets:
       deployment_token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN_ZEALOUS_GLACIER_0DA209200 }}

@@ -29,7 +29,23 @@ test('deployment workflow uploads only checked prebuilt files without PR publica
  const daily=await readFile('.github/workflows/daily-bullion.yml','utf8');
  assert.match(workflow,/workflow_call:/);assert.doesNotMatch(workflow,/pull_request:|repo_token:/);
  assert.match(workflow,/app_location: apps\/web\/dist\s+api_location: ""\s+output_location: ""\s+skip_app_build: true\s+skip_api_build: true/);
- assert.match(ci,/deploy-production:\s+needs: \[repository-certification\]\s+if: github.event_name == 'push'/);
+ const guard = "github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_production == true";
+ const jobGuard = (source, job) => source.match(new RegExp('^  '+job+':\\n(?:    [^\\n]*\\n)*?    if: ([^\\n]+)', 'm'))?.[1];
+ assert.equal(jobGuard(ci,'deploy-production'),guard);
+ assert.equal(jobGuard(workflow,'publish'),guard);
+ assert.equal(jobGuard(daily,'publish-collected-data'),guard+" && needs.collect-and-analyse.outputs.market_commit != ''");
+ // Both callers explicitly forward the boolean; all three inputs default to false.
+ for(const caller of [ci,daily]) {
+   assert.match(caller,/workflow_dispatch:\s+inputs:\s+publish_production:\s+description:[^\n]+\s+type: boolean\s+required: false\s+default: false/);
+   assert.match(caller,/publish_production: \$\{\{ inputs.publish_production \}\}/);
+ }
+ assert.match(workflow,/publish_production:\s+required: false\s+type: boolean\s+default: false/);
+ // Ordinary merges still exercise CI. Both schedules retain their existing times.
+ assert.match(ci,/push:\s+branches: \[main\]/);
+ assert.match(daily,/cron: '30 2 \* \* \*'/);
+ assert.match(daily,/cron: '0 3 \* \* \*'/);
+ assert.equal(jobGuard(daily,'collect-and-analyse'),"github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')");
+ assert.match(daily,/name: Archive market data backup before git persistence/);
  assert.match(daily,/market_commit: \$\{\{ steps.persist.outputs.commit \}\}/);
  assert.match(daily,/git push origin HEAD:main\s+echo "commit=/);
 });

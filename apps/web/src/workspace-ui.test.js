@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readTheme,persistTheme,nextTheme,installDialogKeyboard} from './workspace-ui.js';
+import {readTheme,persistTheme,nextTheme,installDialogKeyboard,workspacePageFromHash} from './workspace-ui.js';
 test('theme preference overrides system and invalid values fall back',()=>{
  const env={localStorage:{getItem:()=> 'dark'},matchMedia:()=>({matches:true})};
  assert.equal(readTheme(env),'dark');
@@ -30,4 +30,10 @@ test('dialog traps keyboard focus, closes on Escape and restores background',()=
  assert.equal(doc.activeElement,first);
  handler({key:'Escape',preventDefault(){}});assert.equal(closed,1);
  dispose();assert.equal(background.inert,false);assert.equal(doc.activeElement,previous);assert.equal(handler,null);
+});
+
+test('all five workspace routes and old bookmarks resolve to safe pages',()=>{
+  for (const name of ['home','prices','portfolio','alerts','settings']) assert.equal(workspacePageFromHash('#'+name),name);
+  for (const [old,next] of Object.entries({overview:'home',market:'prices',history:'prices',purchases:'portfolio',more:'settings'})) assert.equal(workspacePageFromHash('#'+old),next);
+  for (const invalid of ['', '#unknown', '#constructor', '#__proto__', '#workspace-content', null]) assert.equal(workspacePageFromHash(invalid),'home');
 });

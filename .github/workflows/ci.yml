@@ -5,6 +5,13 @@ on:
     branches: [main]
   push:
     branches: [main]
+  workflow_dispatch:
+    inputs:
+      publish_production:
+        description: 'Explicitly approve Azure production publication'
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
@@ -101,9 +108,10 @@ jobs:
 
   deploy-production:
     needs: [repository-certification]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_production == true
     uses: ./.github/workflows/azure-static-web-apps-zealous-glacier-0da209200.yml
     with:
       commit: ${{ github.sha }}
+      publish_production: ${{ inputs.publish_production }}
     secrets:
       deployment_token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN_ZEALOUS_GLACIER_0DA209200 }}

@@ -70,6 +70,12 @@ These are transparent heuristic signals, not guaranteed predictions or personali
 
 Each successful authenticated create, edit, delete, settings change, alert preference change or local alert evaluation updates one serialized JSON envelope in an IndexedDB transaction. Revisions prevent concurrent stale edits; previous ledger and alert history are included. JSON export and same-account restore are available in Backups. Keep exported files private: they contain unencrypted financial and personal data. Browser storage is device/origin-specific, and clearing site data or losing the device can destroy it. TriSend authenticates account selection, not an encrypted server database.
 
+## Production release control
+
+Automatic Azure publication is disabled by design. Pull requests, pushes to main and the 08:00/08:30 IST collection schedule never publish Azure assets. Daily collection still validates, backs up, and commits the two public market JSON files; the live site's bundled prices change only after an explicitly approved release.
+
+For an authorized production release, use the GitHub Actions workflow **BullionIQ CI** on the main branch and explicitly check the boolean **publish_production** input (default false). The full CI certification and existing pre-upload checks must pass. A manual daily collection can also publish only if that same boolean is explicitly approved and a new market commit is persisted. The reusable Azure workflow independently rejects push, PR, schedule, non-main and unapproved invocations. Never select the approval input merely to collect data or test a build.
+
 ## Static hosting — not deployed
 
 Build from the repository root with `npm ci && npm run build`. Publish only `apps/web/dist` to Azure Static Web Apps (Free plan), with no API directory and no BullionIQ API host. Configure the exact frontend origin and callback with the existing TriSend service. The included CSP permits the existing expected TriSend origin; verify it against actual configuration before deployment. See [React-only guide](docs/REACT-ONLY.md).
