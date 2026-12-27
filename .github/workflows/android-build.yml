@@ -16,7 +16,7 @@ on:
   workflow_dispatch:
     inputs:
       site_url:
-        description: 'Verified BullionIQ HTTPS website URL (empty = configuration pending)'
+        description: 'Optional verified replacement HTTPS URL (default is the live BullionIQ site)'
         required: false
         type: string
       run_emulator:
@@ -33,7 +33,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      SITE_URL: ${{ github.event_name == 'workflow_dispatch' && (inputs.site_url || vars.BULLIONIQ_SITE_URL || '') || '' }}
+      SITE_URL: ${{ (github.event_name == 'workflow_dispatch' && (inputs.site_url || vars.BULLIONIQ_SITE_URL)) || 'https://zealous-glacier-0da209200.4.azurestaticapps.net/' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
