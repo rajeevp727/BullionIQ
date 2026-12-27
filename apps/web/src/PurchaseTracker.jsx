@@ -1,6 +1,6 @@
 import { saveInAndroid } from './native-export.js';
 import { useEffect, useMemo, useState, useRef } from 'react';
-import { ArrowLeft, Download, Plus, Trash2, Pencil } from 'lucide-react';
+import { Download, Plus, Trash2, Pencil } from 'lucide-react';
 import { getMonthlyProgress, loadPurchases, savePurchases, toPurchaseCsv, validatePurchase } from './purchase-ledger.js';
 import { filterPortfolio, paginatePortfolio, portfolioTotals } from './portfolio-view.js';
 import { compareInvoiceToBenchmark } from './invoice-benchmark.js';
@@ -11,7 +11,7 @@ const dateFormatter = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata
 const today = () => dateFormatter.format(new Date());
 const currentMonth = () => today().slice(0, 7);
 
-export default function PurchaseTracker({ onClose, userData, onUserDataChange, syncError, isSignedIn, sharedSync, marketReport }) {
+export default function PurchaseTracker({ userData, onUserDataChange, syncError, isSignedIn, sharedSync, marketReport }) {
   const [purchases, setPurchases] = useState(() => Array.isArray(userData?.purchases) ? userData.purchases : loadPurchases());
   useEffect(() => {
     if (Array.isArray(userData?.purchases)) setPurchases(userData.purchases);
@@ -70,8 +70,8 @@ export default function PurchaseTracker({ onClose, userData, onUserDataChange, s
     URL.revokeObjectURL(url);
   }
 
-  return <div className="purchase-overlay" role="dialog" aria-modal="true" aria-label="Purchase tracker" tabIndex={-1}><section className="purchase-page">
-    <div className="purchase-heading"><div><div className="eyebrow">PERSONAL LEDGER</div><h2>Purchase tracker</h2><p>Record jeweller invoices and track monthly accumulation.</p></div><button className="text-button" onClick={onClose}><ArrowLeft size={15}/> Back to overview</button></div>
+  return <div className="purchase-workspace" aria-label="Purchase tracker"><section className="purchase-page">
+    <div className="purchase-heading"><div><div className="eyebrow">PERSONAL LEDGER</div><h2>Purchase tracker</h2><p>Record jeweller invoices and track monthly accumulation.</p></div></div>
     <div className="notice"><div><strong>{isSignedIn ? (sharedSync ? "Shared account storage" : "Account-scoped device storage") : "Device storage mode"}</strong><p>{isSignedIn ? (sharedSync ? "Every saved purchase updates the shared private account JSON. Other signed-in devices refresh within 30 seconds or when the app regains focus." : "Every saved purchase updates your private account JSON on this browser. Export a backup before changing devices or clearing browser storage.") : "Sign in to use account-scoped storage. Signed-out drafts remain in this browser on this device."} {syncError}</p></div></div>
     <div className="purchase-summary"><article><span>Total recorded spend</span><strong>{inr(totals.spend)}</strong></article><article><span>Total gold accumulated</span><strong>{totals.gold.toFixed(3)} g</strong></article><article><span>Total silver accumulated</span><strong>{totals.silver.toFixed(3)} g</strong></article></div>
     <div className="section-heading"><div><div className="eyebrow">MONTHLY TARGETS</div><h2>Accumulation progress</h2></div><span className="asof">{currentMonth()}</span></div>
