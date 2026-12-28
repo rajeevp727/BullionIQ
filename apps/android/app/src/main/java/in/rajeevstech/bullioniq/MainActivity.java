@@ -89,6 +89,7 @@ public final class MainActivity extends Activity {
             return;
         }
         configureWorkspace();
+        if (state == null) LaunchIntro.show(root);
         // Always start the trusted workspace; never accept caller intent URLs or stored auth callbacks.
         loadWorkspace();
     }

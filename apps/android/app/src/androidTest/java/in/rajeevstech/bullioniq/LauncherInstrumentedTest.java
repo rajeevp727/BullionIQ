@@ -55,6 +55,9 @@ public class LauncherInstrumentedTest {
                 assertEquals(android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW, view.getSettings().getMixedContentMode());
             });
             if (!SiteUrl.isValid(BuildConfig.SITE_URL)) return;
+            scenario.onActivity(activity -> assertNotNull(activity.findViewById(R.id.bullion_intro_view)));
+            SystemClock.sleep(5500);
+            scenario.onActivity(activity -> assertNull(activity.findViewById(R.id.bullion_intro_view)));
             awaitDashboard(scenario);
             assertEquals("true", js(scenario, "navigator.userAgent.includes('BullionIQAndroid/1')"));
             assertEquals("true", js(scenario, "typeof window.BullionIQFiles?.postMessage === 'function'"));
