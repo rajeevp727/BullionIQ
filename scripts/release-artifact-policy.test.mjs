@@ -76,3 +76,12 @@ test('reject unexpected city fields, stale dates and unknown cities',()=>{
  for (const cities of [{hyderabad:{...rate,extra:'private'}},{hyderabad:{...rate,date:'2001-01-01'}},{unknown:rate}])
    assert.throws(()=>validateMarketSnapshot(observations,{...report,cities},now),/CITY_RATE_INVALID/);
 });
+
+test('release snapshot accepts only validated previous-day city rate history',()=>{
+ const date=new Date(Date.parse(report.asOfDate)-86400000).toISOString().slice(0,10);
+ const quote={date,gold24:12595,gold22:11545,gold18:9446,silver:160};
+ const previousCityRates={gold:{hyderabad:quote},silver:{hyderabad:quote}};
+ assert.equal(validateMarketSnapshot(observations,{...report,previousCityRates},now).reportCurrent,false);
+ for(const invalid of [{...previousCityRates,extra:'private'},{gold:{hyderabad:{...quote,date:report.asOfDate}},silver:{}},{gold:{unknown:quote},silver:{}}])
+   assert.throws(()=>validateMarketSnapshot(observations,{...report,previousCityRates:invalid},now),/PREVIOUS_CITY_RATE_INVALID/);
+});

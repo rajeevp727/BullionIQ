@@ -49,7 +49,11 @@ export async function saveReport(report) {
   await writeJsonIfChanged(reportPath,report);
 }
 
-export async function readPriorCities() {
-  try { return JSON.parse(await readFile(reportPath,'utf8')).cities; }
+export async function readPriorReport() {
+  try { return JSON.parse(await readFile(reportPath,'utf8')); }
   catch { return {}; }
+}
+
+export async function readPriorCities() {
+  return (await readPriorReport())?.cities ?? {};
 }

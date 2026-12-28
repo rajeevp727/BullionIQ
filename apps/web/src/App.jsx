@@ -1,4 +1,5 @@
 import {lowerRates} from './lower-rates.js';
+import {cityDailyDifference} from '../../worker/src/city-history.js';
 import {cities,groups,validRate} from '../../worker/src/cities.js';
 import { openBackup } from './account-crypto.js';
 import { repositoryModeRequired, requireRepositoryMode } from './repository-mode.js';
@@ -32,6 +33,13 @@ const currencyFormatter = new Intl.NumberFormat('en-IN', { style: 'currency', cu
 const formatINR = value => value == null ? '—' : currencyFormatter.format(value);
 const dateFormatter = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeZone: 'Asia/Kolkata' });
 const formatDate = value => isIsoDate(value) ? dateFormatter.format(new Date(`${value}T00:00:00+05:30`)) : 'No verified observation';
+
+function DailyMovement({difference}) {
+  if (difference === null) return <span className="daily-movement unavailable">Yesterday unavailable</span>;
+  const value = formatINR(Math.abs(difference));
+  if (difference === 0) return <span className="daily-movement" aria-label="No change from yesterday"><span className="rate-up" aria-hidden="true">▲</span><span className="rate-down" aria-hidden="true">▼</span>{' '}{value}</span>;
+  return <span className={'daily-movement '+(difference>0?'rate-up':'rate-down')} aria-label={`${difference>0?'Increase':'Decrease'} of ${value} from yesterday`}>{difference>0?'▲':'▼'} {value}</span>;
+}
 
 function MetalCard({ name, purity, unit, data, source, icon: Icon }) {
   const isBuy = data?.signal === 'BUY';
@@ -542,9 +550,9 @@ export default function App() {
     <div aria-live="polite">
       {loading ? 'Loading rates…' : validCity ? <>
         <p className="hint">{current?'':report.offline?'Offline · ':'Historical rates · '}{formatDate(quoteDate)} · {city.indicative?'JustGoldRates · Indicative regional rates':'Goodreturns'}</p>
-        {(gold ? [['24K / g',city.gold24],['22K / g',city.gold22],['18K / g',city.gold18]]
-          : [['Silver / g',city.silver],['Silver / kg',city.silver*1000]]).filter(([,value])=>value!=null).map(([unit,value])=>
-          <div className="target-row" key={unit}><span>{unit}</span><strong>{formatINR(value)}</strong></div>)}
+        {(gold ? [['24K / g','gold24',1],['22K / g','gold22',1],['18K / g','gold18',1]]
+          : [['Silver / g','silver',1],['Silver / kg','silver',1000]]).filter(([,field])=>city[field]!=null).map(([unit,field,multiplier])=>
+          <div className="target-row" key={unit}><span>{unit}</span><div className="rate-value"><strong>{formatINR(city[field]*multiplier)}</strong><DailyMovement difference={cityDailyDifference(report,marketDay,place,field,multiplier)}/></div></div>)}
       </> : <p>Rates unavailable for {cities[place]}.</p>}
     </div>
   </section>;

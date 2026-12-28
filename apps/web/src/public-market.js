@@ -1,5 +1,6 @@
 import { isIsoDate } from './market-metadata.js';
 import { buildReport } from '../../worker/src/analysis.js';
+import { validPreviousCityRates } from '../../worker/src/city-history.js';
 
 // Only public worker output. Never use the private storage client's headers.
 const base = 'https://api.github.com/repos/rajeevp727/BullionIQ';
@@ -32,5 +33,6 @@ export async function dailySnapshot(today, signal, request = fetch) {
   for(const metal of ['gold','silver']) {
     if(JSON.stringify(report[metal])!==JSON.stringify(rebuilt[metal])) throw new Error('Market report mismatch.');
   }
-  return {report:{...rebuilt,generatedAt:report.generatedAt,cities:report.cities},rows};
+  if (Object.hasOwn(report,'previousCityRates') && !validPreviousCityRates(report.previousCityRates,today)) throw new Error('Invalid previous city rates.');
+  return {report:{...rebuilt,generatedAt:report.generatedAt,cities:report.cities,previousCityRates:report.previousCityRates},rows};
 }
