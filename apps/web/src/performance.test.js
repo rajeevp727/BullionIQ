@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 const source = readFileSync(new URL('./App.jsx', import.meta.url), 'utf8');
 test('heavy workspaces are dynamically imported rather than eagerly imported', () => {
-  for (const name of ['AlertPanel','PurchaseTracker']) {
+  for (const name of ['AlertPanel','PurchaseTracker','SettingsPanel']) {
     assert.ok(source.includes("lazy(() => import('./"+name+".jsx'))"));
     assert.ok(!source.includes('import '+name+' from'));
   }

@@ -23,7 +23,7 @@ const PriceHistoryChart=lazy(()=>import('./PriceHistoryChart.jsx'));
 import { isIsoDate, marketReportView, sourceLabel } from './market-metadata.js';
 import { applyPurchaseOperation, applyPurchaseChanges, createAccountSyncQueue, DEFAULT_USER_DATA, loadAnonymousUserData, assertAnonymousWritable, saveAnonymousUserData } from './cloud-data.js';
 import { initializeAccount, transactAccount, changeLedger, restoreLedger, changeAlerts, alertView, collectLocalAlerts, indiaToday, downloadAccount, readAccountRaw, downloadRawAccount, combineImportedAccount } from './account-json.js';
-import { Activity, Bell, Coins, Gauge, LayoutDashboard, RefreshCw, Settings, ShieldCheck, TrendingUp, X, CalendarDays, UserRound, Chrome, Building2, Wallet } from 'lucide-react';
+import { Activity, Bell, Coins, Gauge, LayoutDashboard, RefreshCw, Settings, ShieldCheck, TrendingUp, X, UserRound, Chrome, Building2, Wallet } from 'lucide-react';
 
 const currencyFormatter = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 });
 const formatINR = value => value == null ? '—' : currencyFormatter.format(value);
@@ -102,7 +102,7 @@ function AuthPanel({ onClose, onAuthenticated, initialNotice }) {
   }
   return <div className="modal-backdrop" role="presentation"><section className="modal auth-modal" role="dialog" tabIndex={-1} aria-modal="true" aria-labelledby="auth-title">
     <button className="modal-close" onClick={()=>{activeRef.current=false;onClose();}} aria-label="Close"><X size={18}/></button>
-    <div className="eyebrow">PRIVATE ACCOUNT</div><h2 id="auth-title">Sign in to BullionIQ</h2><p className="modal-copy">Verify your email with a one-time code through TriSend.</p>
+    <Brand /><h2 id="auth-title">Sign in to BullionIQ</h2><p className="modal-copy">Verify your email with a one-time code through TriSend.</p>
     <div className="auth-divider"><span>EMAIL VERIFICATION</span></div>
     {stage === 'email' ? <form onSubmit={requestOtp}><label htmlFor="auth-email">Email address</label><input id="auth-email" type="email" autoComplete="email" maxLength={254} disabled={busy} required value={email} onChange={e=>{if(!pendingRef.current)setEmail(e.target.value);}} placeholder="you@example.com"/><button className="primary-button" disabled={!apiBase || busy}>{busy ? 'Sending…' : 'Send verification code'}</button></form> : <form onSubmit={verifyOtp}><label htmlFor="auth-otp">Six-digit verification code</label><input id="auth-otp" inputMode="numeric" autoComplete="one-time-code" disabled={busy} maxLength={6} pattern="[0-9]{6}" required value={otp} onChange={e=>{if(!pendingRef.current)setOtp(e.target.value.split('').filter(c => c >= '0' && c <= '9').join('').slice(0,6));}} placeholder="123456"/><button className="primary-button" disabled={!apiBase || busy || otp.length!==6}>{busy ? 'Verifying…' : 'Verify and sign in'}</button><button type="button" className="text-button" disabled={busy} onClick={()=>{if(pendingRef.current)return;setStage('email');setOtp('');setNotice('Enter your email to request a new code.')}}>Use a different email</button></form>}
     {stage === 'email' && isAndroidWorkspace() && <p className="privacy-note">Use email verification in the Android app. Google and Microsoft sign-in remain available on the website.</p>}
@@ -110,64 +110,17 @@ function AuthPanel({ onClose, onAuthenticated, initialNotice }) {
     <p className="integration-note" role="status">{notice}</p><p className="privacy-note"><ShieldCheck size={14}/> Email codes expire after 10 minutes. Direct browser authentication is enabled; session tokens stay in memory only and are cleared when this page is reloaded.</p>
   </section></div>;
 }
-import { validateSettings } from './settings-validation.js';
 import { downloadCacheRecovery } from './cache-recovery-export.js';
 import { openAccountRepair, applyAccountRepair } from './cache-repair.js';
-function SettingsPanel({ userData, onSave, syncError, onExportRecovery, onExportLocal, onExportHistorical, onOpenRepair, onApplyRepair, sharedSync }) {
-  const [repair, setRepair] = useState(null);
-  const [corrected, setCorrected] = useState('');
-  const [confirmed, setConfirmed] = useState(false);
-  const [profile, setProfile] = useState(userData.profile);
-  const [targets, setTargets] = useState(userData.targets);
-  const settingsBaseline=useRef(userData);
-  const [message, setMessage] = useState('');
-  const [recoveryKey,setRecoveryKey]=useState('');
-  const [busy, setBusy] = useState(false);
-  const exporting=useRef(false);
-  const mounted=useRef(true);
-  useEffect(()=>{mounted.current=true;return ()=>{mounted.current=false;};},[]);
-  async function exportRecovery(action) {
-    if(exporting.current||recoveryKey)return;
-    exporting.current=true;setBusy(true);setMessage('');
-    try {setRecoveryKey(await action(()=>mounted.current));setMessage('Encrypted recovery file exported. Save its separate key before exporting again.');}
-    catch(error){setMessage(error.message);}
-    finally{exporting.current=false;setBusy(false);}
-  }
-  async function submit(event) {
-    event.preventDefault(); setBusy(true); setMessage('');
-    try {
-      settingsBaseline.current=await onSave(validateSettings(profile, targets),settingsBaseline.current);
-      setMessage('Preferences saved.');
-    } catch (error) { setMessage(error.message); }
-    finally { setBusy(false); }
-  }
-  return <section className="modal workspace-inline" aria-labelledby="settings-title">
-    <div className="eyebrow">ACCOUNT PREFERENCES</div><h2 id="settings-title">Settings</h2><p className="modal-copy">Your personal details and monthly accumulation goals.</p>
-    <form onSubmit={submit}>
-      <div className="settings-fields">
-        <label><span><UserRound size={14}/> Full name</span><input maxLength={100} value={profile.name} onChange={e=>setProfile({...profile,name:e.target.value})} placeholder="Your name"/></label>
-        <label><span><CalendarDays size={14}/> Date of birth (optional)</span><input type="date" value={profile.dob || ''} onChange={e=>setProfile({...profile,dob:e.target.value})}/></label>
-        <label><span>Gold target (grams / month)</span><input type="number" min="0" max="100000" step="0.1" required value={targets.gold} onChange={e=>setTargets({...targets,gold:e.target.value})}/></label>
-        <label><span>Silver target (grams / month)</span><input type="number" min="0" max="100000" step="0.1" required value={targets.silver} onChange={e=>setTargets({...targets,silver:e.target.value})}/></label>
-      </div>
-      <p className="integration-note" role="status">{[message, syncError].filter(Boolean).join(' ') || (sharedSync ? 'Preferences and purchases are saved in your shared account.' : 'Preferences and purchases stay on this device. Sign in to keep them separated by account.')}</p>
-      <button className="primary-button" disabled={busy}>{busy ? 'Saving…' : 'Save preferences'}</button>
-    </form>
-    <div className="integration-note"><p>Cache recovery: export a private copy of this account's local records, including unreadable records. This does not change or upload your data. Keep the file private.</p><button type="button" className="text-button" disabled={busy||Boolean(recoveryKey)} onClick={()=>exportRecovery(onExportRecovery)}>Export private recovery file</button></div>
-    {recoveryKey && <label>Recovery key<input readOnly value={recoveryKey} onFocus={e=>e.target.select()}/><button type="button" className="text-button" onClick={()=>setRecoveryKey('')}>Hide key</button></label>}
-    {onExportHistorical && <button type="button" className="text-button" disabled={busy||Boolean(recoveryKey)} onClick={()=>exportRecovery(onExportHistorical)}>Export historical recovery archive</button>}
-    {onExportLocal && <button type="button" className="text-button" disabled={busy||Boolean(recoveryKey)} onClick={()=>exportRecovery(onExportLocal)}>Export previous device-local data</button>}
-    {onOpenRepair && <div className="integration-note"><button type="button" className="text-button" disabled={busy} onClick={()=>{try { const snapshot=onOpenRepair(); setRepair(snapshot); setCorrected(snapshot.raw); setConfirmed(false); setMessage('Edit the damaged JSON only after exporting a private backup.'); } catch (error) { setMessage(error.message); }}}>Open damaged account cache for repair</button>{repair && <><label>Corrected ledger JSON<textarea rows={6} value={corrected} disabled={busy} onChange={e=>{setCorrected(e.target.value);setConfirmed(false);}}/></label><label><input type="checkbox" checked={confirmed} disabled={busy} onChange={e=>setConfirmed(e.target.checked)}/> I reviewed this corrected ledger and exported a private backup.</label><p>Repair writes only to this browser; the original is retained. Sign in again to resume normal synchronization.</p><button type="button" className="text-button" disabled={busy} onClick={()=>{setRepair(null);setCorrected('');setConfirmed(false);}}>Cancel repair</button><button type="button" className="primary-button" disabled={!confirmed || busy} onClick={async()=>{setBusy(true);try { const repaired=await onApplyRepair(repair,corrected); setProfile(repaired.profile); setTargets(repaired.targets); setRepair(null);setCorrected('');setConfirmed(false);setMessage('Local repair saved. Sign out and back in to resume synchronization.'); } catch(error){setMessage(error.message);} finally {setBusy(false);}}}>Save local repair</button></>}</div>}
-    <p className="privacy-note"><ShieldCheck size={14}/> Email address is managed by your verified sign-in provider.</p>
-  </section>;
-}
+const SettingsPanel = lazy(() => import('./SettingsPanel.jsx'));
 const workspacePages = [
-  ['home', 'Home', LayoutDashboard],
-  ['prices', 'Prices', TrendingUp],
-  ['portfolio', 'Portfolio', Wallet],
-  ['alerts', 'Alerts', Bell],
-  ['settings', 'Settings', Settings],
+  ['home', 'Home', LayoutDashboard, 'Your gold and silver dashboard'],
+  ['prices', 'Prices', TrendingUp, 'Benchmarks and price history'],
+  ['portfolio', 'Portfolio', Wallet, 'Your purchase ledger'],
+  ['alerts', 'Alerts', Bell, 'Buying notifications'],
+  ['settings', 'Settings', Settings, 'Account, backups and preferences'],
 ];
+const returnHome = () => { window.location.hash = 'home'; };
 const sectionFromHash = () => workspacePageFromHash(window.location.hash);
 const enqueueAccountSync = createAccountSyncQueue({ locks: globalThis.navigator?.locks, requireCrossTab: true });
 export default function App() {
@@ -195,7 +148,9 @@ export default function App() {
     return () => { clearInterval(timer); window.removeEventListener('focus', update); document.removeEventListener('visibilitychange', update); };
   }, []);
   const marketView = useMemo(() => marketReportView(report, marketDay), [report, marketDay]);
-  const [observations, setObservations] = useState([]);
+  const [observations, setObservations] = useState(null);
+  const [historyFailed, setHistoryFailed] = useState(false);
+  const showHistory = section === 'prices';
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [panel, setPanel] = useState('');
@@ -439,17 +394,49 @@ export default function App() {
       if (activeSessionRef.current === null) setSyncError(error.message + ' This device has still been signed out locally.');
     }
   }
+  const reportRequest = useRef(null);
   async function loadData() {
-    setLoading(true); setError('');
+    reportRequest.current?.abort();
+    const request = new AbortController();
+    reportRequest.current = request;
+    setLoading(true);
+    setError('');
+    setObservations(null);
+    setHistoryFailed(false);
     try {
-      const [reportResponse, historyResponse] = await Promise.all([fetch('./data/report.json', { cache: 'no-store' }), fetch('./data/observations.json', { cache: 'no-store' })]);
-      if (!reportResponse.ok || !historyResponse.ok) throw new Error('Daily market data has not been published yet.');
-      const [nextReport, nextHistory] = await Promise.all([reportResponse.json(), historyResponse.json()]);
-      setReport(nextReport); setObservations(Array.isArray(nextHistory) ? nextHistory : []);
-    } catch (e) { setError(e.message); setReport(null); setObservations([]); }
-    finally { setLoading(false); }
+      const response = await fetch('./data/report.json', { cache: 'no-store', signal: request.signal });
+      if (!response.ok) throw new Error();
+      const next = await response.json();
+      if (!request.signal.aborted) setReport(next);
+    } catch {
+      if (request.signal.aborted) return;
+      setError('Daily market data is unavailable. Please retry.');
+      setReport(null);
+    } finally {
+      if (!request.signal.aborted) setLoading(false);
+    }
   }
-  useEffect(() => { loadData(); }, []);
+  useEffect(() => {
+    loadData();
+    return () => reportRequest.current?.abort();
+  }, []);
+  useEffect(() => {
+    if (!showHistory || loading || !report || observations || historyFailed) return;
+    const request = new AbortController();
+    async function loadHistory() {
+      try {
+        const response = await fetch('./data/observations.json', { cache: 'no-store', signal: request.signal });
+        if (!response.ok) throw new Error();
+        const rows = await response.json();
+        if (!Array.isArray(rows)) throw new Error();
+        if (!request.signal.aborted) setObservations(rows);
+      } catch {
+        if (!request.signal.aborted) setHistoryFailed(true);
+      }
+    }
+    loadHistory();
+    return () => request.abort();
+  }, [showHistory, report, loading, observations, historyFailed]);
   useEffect(() => {
     const attempt = startOAuthCallbackAttempt(
       oauthCallbackRef.current,
@@ -486,30 +473,41 @@ export default function App() {
   const holdings = useMemo(() => portfolioTotals(userData.purchases || []), [userData.purchases]);
   const { goldCount, silverCount } = useMemo(() => {
     let goldCount = 0, silverCount = 0;
-    for (const item of observations) { if (item.metal === 'gold') goldCount++; else if (item.metal === 'silver') silverCount++; }
+    for (const item of observations || []) { if (item.metal === 'gold') goldCount++; else if (item.metal === 'silver') silverCount++; }
     return { goldCount, silverCount };
   }, [observations]);
   const lastUpdated = Number.isFinite(Date.parse(report?.generatedAt)) ? new Date(report.generatedAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) : null;
-  const pageHeading = { home: 'Home', prices: 'Prices', portfolio: 'Portfolio', alerts: 'Alerts', settings: 'Settings' };
-  const pageDescription = { home: 'Your gold and silver buying dashboard', prices: 'Verified benchmarks and price history', portfolio: 'Your gold and silver purchase ledger', alerts: 'Manage buying notifications', settings: 'Account and preferences' };
+  const [, title, , description] = workspacePages.find(([id]) => id === section);
   return <div className={`shell ${isAndroidWorkspace() ? 'android-workspace' : ''}`}>
     <a className="skip-link" href="#workspace-content" onClick={event=>{event.preventDefault();document.getElementById('workspace-content')?.focus();}}>Skip to dashboard</a>
     <aside className="sidebar">
-      <div className="brand"><div className="brand-mark"><Coins size={22}/></div><span>Bullion<span className="brand-accent">IQ</span></span></div>
+      <Brand />
       <div className="nav-label">WORKSPACE</div>
       <nav className="workspace-nav" aria-label="Workspace navigation">{workspacePages.map(([id, label, Icon]) =>
-        <a key={id} href={`#${id}`} aria-label={label} aria-current={section === id ? 'page' : undefined} className={`nav-item ${section === id ? 'active' : ''}`} onClick={()=>setSection(id)}><Icon size={21} aria-hidden="true"/><span>{label}</span></a>
+        <a key={id} href={`#${id}`} aria-label={label} aria-current={section === id ? 'page' : undefined} className={`nav-item ${section === id ? 'active' : ''}`}><Icon size={21} aria-hidden="true"/><span>{label}</span></a>
       )}</nav>
       <div className="sidebar-bottom"><div className="secure"><ShieldCheck size={16}/><span>Private workspace<br/><small>Your buying data stays yours</small></span></div></div>
     </aside>
     <main className="main" id="workspace-content" tabIndex={-1}>
-      <header className="header"><div><div className="eyebrow">BULLIONIQ · INDIA / INR</div><h1>{pageHeading[section]}</h1><p className="subheading">{pageDescription[section]}</p></div><div className="header-actions"><button className="icon-button theme-toggle" aria-label={`Switch to ${nextTheme(theme)} theme`} onClick={()=>setTheme(nextTheme(theme))}>{theme === 'dark' ? '☀' : '☾'}</button><button className="icon-button" onClick={()=>{window.location.hash="settings";setSection("settings");}} aria-label="Open settings"><Settings size={17}/></button>{['home','prices'].includes(section) && <button className="refresh" onClick={loadData} disabled={loading}><RefreshCw size={16}/> {loading ? 'Loading…' : 'Refresh'}</button>}</div></header>
+      <header className="header">
+        <div className="market-heading"><Brand /><span className="eyebrow">INDIA / INR</span></div>
+        <div className="header-actions">
+          <button className="icon-button theme-toggle" aria-label={`Switch to ${nextTheme(theme)} theme`} onClick={()=>setTheme(nextTheme(theme))}>
+            <span aria-hidden="true">{theme === 'dark' ? '☀' : '☾'}</span>
+          </button>
+          {(section === 'home' || section === 'prices') &&
+            <button className="refresh" aria-label={loading ? 'Loading prices' : 'Refresh prices'} onClick={loadData} disabled={loading}>
+              <RefreshCw size={18} aria-hidden="true"/><span>{loading ? 'Loading…' : 'Refresh'}</span>
+            </button>}
+        </div>
+        <div className="page-title"><h1 aria-live="polite">{title}</h1><p className="subheading">{description}</p></div>
+      </header>
       {expired && !authSession && <p role="status" className="notice">Signed out after 10 minutes of inactivity. Sign in again in Settings.</p>}
       {authSession && refreshError && <p role="status" className="notice">{refreshError}</p>}
       {section === 'home' && <section aria-label="Home page">
-        <section className="mini-panel overview-summary"><div className="eyebrow">LATEST SNAPSHOT</div><div className="overview-prices">{['gold','silver'].map(metal=><article key={metal}><span>{metal === 'gold' ? 'Gold · 24K' : 'Silver · 999'}</span><strong>{loading ? 'Loading…' : formatINR(marketView?.[metal]?.priceInrPerGram)}</strong><small>per gram · {marketView?.[metal]?.asOf ? formatDate(marketView[metal].asOf) : 'No verified observation'}</small>{marketView && <small className={`freshness-label ${marketView[metal].freshness.status}`}>{marketView[metal].freshness.label}</small>}</article>)}</div>{marketView && marketView.reportStatus !== 'CURRENT_REPORT' && <p className="hint market-historical" role="status">Historical report only — current buying signals and invoice benchmarks are withheld.</p>}{error && <p className="hint" role="status">Market data unavailable. Open Prices to retry.</p>}<a className="page-link" href="#prices" onClick={()=>setSection('prices')}>View prices and history</a></section>
-      <section className="mini-panel" aria-label="Recorded portfolio"><div className="eyebrow">YOUR RECORDED PORTFOLIO</div><div className="history-stats"><div><span>Total invoice spend</span><strong>{formatINR(holdings.spend)}</strong></div><div><span>Gold weight</span><strong>{holdings.gold.toFixed(3)} g</strong></div><div><span>Silver weight</span><strong>{holdings.silver.toFixed(3)} g</strong></div><div><span>Records</span><strong>{userData.purchases?.length || 0}</strong></div></div><p className="hint">Recorded gross weights and invoice costs, not current market valuation.</p></section>
-        <div className="overview-targets"><article className="mini-panel"><div className="eyebrow">BUYING PLAN</div><h3>Your monthly targets</h3><div className="target-row"><span>Gold</span><strong>{userData.targets.gold} g / month</strong></div><div className="target-row"><span>Silver</span><strong>{userData.targets.silver} g / month</strong></div><p className="hint">Targets can be adjusted in Settings.</p></article></div>
+        <section className="mini-panel overview-summary"><div className="eyebrow">LATEST SNAPSHOT</div><div className="overview-prices">{['gold','silver'].map(metal=><article key={metal}><span>{metal === 'gold' ? 'Gold · 24K' : 'Silver · 999'}</span><strong>{loading ? 'Loading…' : formatINR(marketView?.[metal]?.priceInrPerGram)}</strong><small>per gram · {marketView?.[metal]?.asOf ? formatDate(marketView[metal].asOf) : 'No verified observation'}</small>{marketView && <small className={`freshness-label ${marketView[metal].freshness.status}`}>{marketView[metal].freshness.label}</small>}</article>)}</div>{marketView && marketView.reportStatus !== 'CURRENT_REPORT' && <p className="hint market-historical" role="status">Historical report only — current buying signals and invoice benchmarks are withheld.</p>}{error && <p className="hint" role="status">Prices unavailable. Use Refresh to retry.</p>}<a className="page-link" href="#prices">View prices and history <span aria-hidden="true">→</span></a></section>
+      <section className="mini-panel" aria-label="Recorded portfolio"><div className="eyebrow">YOUR PORTFOLIO</div><div className="history-stats"><div><span>Total invoice spend</span><strong>{formatINR(holdings.spend)}</strong></div><div><span>Gold weight</span><strong>{holdings.gold.toFixed(3)} g</strong></div><div><span>Silver weight</span><strong>{holdings.silver.toFixed(3)} g</strong></div><div><span>Records</span><strong>{userData.purchases?.length || 0}</strong></div></div><p className="hint">Based on invoice costs and gross weights.</p></section>
+        <article className="mini-panel overview-targets"><div className="eyebrow">MONTHLY TARGETS</div><div className="target-row"><span>Gold</span><strong>{userData.targets.gold} g / month</strong></div><div className="target-row"><span>Silver</span><strong>{userData.targets.silver} g / month</strong></div></article>
       </section>}
       {section === 'prices' && <section aria-label="Prices page">
       <section className="notice" role="status"><div className="notice-icon"><Gauge size={19}/></div><div><strong>{loading ? 'Loading verified market data' : error ? 'Market data not available' : report ? (report.source || 'Verified benchmark data') : 'Market data connection pending'}</strong><p>{error || (report ? `Latest published analysis for ${formatDate(marketView?.asOfDate)}. Rates are benchmark values excluding GST and making charges. Report generated: ${lastUpdated || 'unknown'}.` : 'BullionIQ only issues BUY or WAIT signals after receiving and validating market prices. No sample prices or fabricated recommendations are shown.')}</p></div></section>
@@ -518,8 +516,11 @@ export default function App() {
       {loading ? <div className="dashboard-state" role="status">Loading benchmark prices…</div> : error ? <div className="dashboard-state" role="alert"><p>Market data could not be loaded. No buying signal is available.</p><button className="refresh" onClick={loadData}>Retry market data</button></div> : <div className="metal-grid"><MetalCard name="Gold" purity="24K · 999" unit="INR / gram" data={marketView?.gold} source={report?.source} icon={Coins}/><MetalCard name="Silver" purity="999" unit="INR / gram" data={marketView?.silver} source={report?.source} icon={Activity}/></div>}
 <article className="mini-panel"><div className="eyebrow">SIGNAL RULES</div><h3>Independent decisions</h3><p className="rule"><span className="dot gold"></span> Gold gets its own BUY / WAIT assessment.</p><p className="rule"><span className="dot silver"></span> Silver gets its own BUY / WAIT assessment.</p><p className="hint">Stale or missing data always suppresses a BUY signal. Benchmark prices exclude GST and jeweller charges.</p></article>
       <section id="history-details" className="analysis-panel"><div className="section-heading"><div><div className="eyebrow">PRICE INTELLIGENCE</div><h2>Historical analysis</h2></div><div className="periods">{['7D','30D','90D','1Y'].map(p=><button key={p} aria-pressed={period===p} className={period===p?'selected':''} onClick={()=>setPeriod(p)}>{p}</button>)}</div></div>
-        <div className="history-stats"><div><span>Gold observations</span><strong>{goldCount}</strong></div><div><span>Silver observations</span><strong>{silverCount}</strong></div><div><span>Gold 30-day avg.</span><strong>{formatINR(report?.gold?.average30d)}</strong></div><div><span>Silver 30-day avg.</span><strong>{formatINR(report?.silver?.average30d)}</strong></div></div>
-        {loading ? <div className="dashboard-state" role="status">Loading price history…</div> : error ? <div className="dashboard-state">Price history unavailable.</div> : <Suspense fallback={<p role="status">Loading charts…</p>}><div className="price-chart-grid">
+        <div className="history-stats"><div><span>Gold observations</span><strong>{observations ? goldCount : '—'}</strong></div><div><span>Silver observations</span><strong>{observations ? silverCount : '—'}</strong></div><div><span>Gold 30-day avg.</span><strong>{formatINR(report?.gold?.average30d)}</strong></div><div><span>Silver 30-day avg.</span><strong>{formatINR(report?.silver?.average30d)}</strong></div></div>
+        {error ? <div className="dashboard-state">Price history unavailable.</div>
+          : historyFailed ? <div className="dashboard-state" role="alert">History unavailable.<button className="refresh" onClick={()=>setHistoryFailed(false)}>Retry history</button></div>
+          : !observations ? <div className="dashboard-state" role="status">Loading price history…</div>
+          : <Suspense fallback={<p role="status">Loading charts…</p>}><div className="price-chart-grid">
           <PriceHistoryChart metal="gold" observations={observations} period={period} asOfDate={marketView?.asOfDate}/>
           <PriceHistoryChart metal="silver" observations={observations} period={period} asOfDate={marketView?.asOfDate}/>
         </div></Suspense>}
@@ -527,22 +528,26 @@ export default function App() {
 
       </section>}
       {(purchaseVisited || section === 'portfolio') && <div hidden={section !== 'portfolio'} aria-label="Portfolio page">
-        <WorkspaceBoundary inline key={String(authUser?.id || 'anonymous')+':'+sharedSync} onClose={()=>{window.location.hash='home';setSection('home');}}><Suspense fallback={<div className="dashboard-state" role="status">Loading purchase tracker…</div>}>
+        <WorkspaceBoundary inline key={String(authUser?.id || 'anonymous')+':'+sharedSync} onClose={returnHome}><Suspense fallback={<div className="dashboard-state" role="status">Loading purchase tracker…</div>}>
           <PurchaseTracker userData={userData} onUserDataChange={updateUserData} syncError={syncError} isSignedIn={Boolean(authSession?.accessToken)} sharedSync={sharedSync} marketReport={marketView}/>
         </Suspense></WorkspaceBoundary>
       </div>}
       {section === 'alerts' && <section className="more-page" aria-label="Alerts page">
         {!authSession?.accessToken ? <article className="mini-panel"><h2>Price alerts</h2><p className="modal-copy">Sign in to configure your private gold and silver alerts and see notification history.</p><button className="primary-button" onClick={()=>setPanel('auth')}>Sign in / account</button></article> :
           !accountReady ? <article className="mini-panel" role="status">{syncError || 'Loading account storage…'}</article> :
-          <WorkspaceBoundary inline key={authUser?.id} onClose={()=>{window.location.hash='home';setSection('home');}}><Suspense fallback={<div className="dashboard-state" role="status">Loading alerts…</div>}>
+          <WorkspaceBoundary inline key={authUser?.id} onClose={returnHome}><Suspense fallback={<div className="dashboard-state" role="status">Loading alerts…</div>}>
             <AlertPanel request={localAlertRequest} sharedSync={sharedSync} accountReady={accountReady}/>
           </Suspense></WorkspaceBoundary>}
       </section>}
       {section === 'settings' && <section className="more-page" aria-label="Settings page">
         <button className="more-action" onClick={()=>authUser ? signOut() : setPanel('auth')}><UserRound size={22}/><span><strong>{authUser ? 'Sign out' : 'Sign in / account'}</strong><small>Manage your private account</small></span></button>
         <button className="more-action" onClick={()=>setPanel(authSession?.accessToken ? 'backups' : 'auth')}><ShieldCheck size={22}/><span><strong>Backups</strong><small>Export or restore private records</small></span></button>
-        {authSession?.accessToken && <WorkspaceBoundary inline key={authUser?.id} onClose={()=>setSection('home')}><Suspense fallback={<p role="status">Loading repository settings…</p>}><RepositorySyncPanel connected={sharedSync} required={repositoryRequired} connecting={repositoryConnecting} onConnect={connectSharedRepository} onDeviceOnly={useDeviceOnly}/></Suspense></WorkspaceBoundary>}
-        <SettingsPanel key={String(authUser?.id || 'anonymous') + ':' + accountReady + ':' + sharedSync} userData={userData} syncError={syncError} onSave={updateUserData} sharedSync={sharedSync} onExportHistorical={authSession?.user?.id ? viewGuard=>downloadCacheRecovery(String(authSession.user.id),undefined,undefined,undefined,()=>viewGuard()&&activeSessionRef.current===authSession) : undefined} onExportLocal={repositoryRequired && authSession?.user?.id ? async(viewGuard)=>{const session=authSession;const id=String(session.user.id);const raw=await readAccountRaw(id,{guard:()=>viewGuard()&&activeSessionRef.current===session});if(raw!==undefined)return downloadRawAccount(raw,id,()=>viewGuard()&&activeSessionRef.current===session);return downloadCacheRecovery(id,undefined,undefined,undefined,()=>viewGuard()&&activeSessionRef.current===session);} : undefined} onExportRecovery={async(viewGuard)=>{if (activeSessionRef.current !== authSession) throw new Error('Account changed. Reopen settings.'); if(accountReady) return downloadAccount(await accountOperation(authSession,null),()=>viewGuard()&&activeSessionRef.current===authSession); else if(authSession?.user?.id){const raw=await readAccountRaw(String(authSession.user.id),{guard:()=>viewGuard()&&activeSessionRef.current===authSession}); if(raw!==undefined)return downloadRawAccount(raw,String(authSession.user.id),()=>viewGuard()&&activeSessionRef.current===authSession);return downloadCacheRecovery(authSession.user.id,undefined,undefined,undefined,()=>viewGuard()&&activeSessionRef.current===authSession);}else return downloadCacheRecovery(null,undefined,undefined,undefined,()=>viewGuard()&&activeSessionRef.current===authSession);}} onOpenRepair={!repositoryRequired && authSession?.user?.id && !accountReady ? ()=>{if(activeSessionRef.current!==authSession) throw new Error('Account changed.');return openAccountRepair(String(authSession.user.id));} : undefined} onApplyRepair={async(snapshot, corrected)=>{const session=authSession;const id=String(session?.user?.id ?? '');return enqueueAccountSync(id,()=>{if(!id || activeSessionRef.current!==session) throw new Error('Account changed.');const next=applyAccountRepair(id,snapshot,corrected);setUserData(next);setSyncError('Local cache repaired. Sign out and sign back in to resume synchronization.');return next;});}}/>
+        {authSession?.accessToken && <WorkspaceBoundary inline key={authUser?.id} onClose={returnHome}><Suspense fallback={<p role="status">Loading repository settings…</p>}><RepositorySyncPanel connected={sharedSync} required={repositoryRequired} connecting={repositoryConnecting} onConnect={connectSharedRepository} onDeviceOnly={useDeviceOnly}/></Suspense></WorkspaceBoundary>}
+        <WorkspaceBoundary inline onClose={returnHome}>
+          <Suspense fallback={<p role="status">Loading preferences…</p>}>
+            <SettingsPanel key={String(authUser?.id || 'anonymous') + ':' + accountReady + ':' + sharedSync} userData={userData} syncError={syncError} onSave={updateUserData} sharedSync={sharedSync} onExportHistorical={authSession?.user?.id ? viewGuard=>downloadCacheRecovery(String(authSession.user.id),undefined,undefined,undefined,()=>viewGuard()&&activeSessionRef.current===authSession) : undefined} onExportLocal={repositoryRequired && authSession?.user?.id ? async(viewGuard)=>{const session=authSession;const id=String(session.user.id);const raw=await readAccountRaw(id,{guard:()=>viewGuard()&&activeSessionRef.current===session});if(raw!==undefined)return downloadRawAccount(raw,id,()=>viewGuard()&&activeSessionRef.current===session);return downloadCacheRecovery(id,undefined,undefined,undefined,()=>viewGuard()&&activeSessionRef.current===session);} : undefined} onExportRecovery={async(viewGuard)=>{if (activeSessionRef.current !== authSession) throw new Error('Account changed. Reopen settings.'); if(accountReady) return downloadAccount(await accountOperation(authSession,null),()=>viewGuard()&&activeSessionRef.current===authSession); else if(authSession?.user?.id){const raw=await readAccountRaw(String(authSession.user.id),{guard:()=>viewGuard()&&activeSessionRef.current===authSession}); if(raw!==undefined)return downloadRawAccount(raw,String(authSession.user.id),()=>viewGuard()&&activeSessionRef.current===authSession);return downloadCacheRecovery(authSession.user.id,undefined,undefined,undefined,()=>viewGuard()&&activeSessionRef.current===authSession);}else return downloadCacheRecovery(null,undefined,undefined,undefined,()=>viewGuard()&&activeSessionRef.current===authSession);}} onOpenRepair={!repositoryRequired && authSession?.user?.id && !accountReady ? ()=>{if(activeSessionRef.current!==authSession) throw new Error('Account changed.');return openAccountRepair(String(authSession.user.id));} : undefined} onApplyRepair={async(snapshot, corrected)=>{const session=authSession;const id=String(session?.user?.id ?? '');return enqueueAccountSync(id,()=>{if(!id || activeSessionRef.current!==session) throw new Error('Account changed.');const next=applyAccountRepair(id,snapshot,corrected);setUserData(next);setSyncError('Local cache repaired. Sign out and sign back in to resume synchronization.');return next;});}}/>
+          </Suspense>
+        </WorkspaceBoundary>
       </section>}
       <footer>BullionIQ <span>·</span> IBJA benchmark via India API <span>·</span> India / INR</footer>
     </main>
@@ -551,5 +556,12 @@ export default function App() {
     <WorkspaceBoundary key={panel} onClose={()=>setPanel('')}><Suspense fallback={<div className="modal-backdrop"><section className="modal" role="dialog" aria-modal="true" aria-label="Loading workspace" tabIndex={-1}><p role="status">Loading workspace…</p><button onClick={()=>setPanel('')}>Cancel</button></section></div>}>
     {panel==='backups' && authSession?.accessToken && <BackupPanel key={authUser?.id} accountId={String(authUser?.id)} configured={accountReady} sharedSync={sharedSync} onClose={()=>setPanel('')} onPreview={()=>runBackupAction()} onRestore={runBackupAction} onExport={async(viewGuard)=>downloadAccount(await accountOperation(authSession,null),()=>viewGuard()&&activeSessionRef.current===authSession)} onImport={runImport}/>}
     </Suspense></WorkspaceBoundary>
+  </div>;
+}
+
+function Brand() {
+  return <div className="brand">
+    <img className="brand-mark" src="/icons/bullion-192.png" width="36" height="36" alt="" />
+    <span>Bullion<span className="brand-accent">IQ</span></span>
   </div>;
 }
