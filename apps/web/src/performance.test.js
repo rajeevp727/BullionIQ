@@ -15,8 +15,8 @@ test('lazy workspace has isolated error and loading states with cancellation', (
   assert.match(source,/role="alert"/);
   assert.match(source,/observer.disconnect\(\)/);
 });
-test('portfolio and observation aggregates depend on their own inputs', () => {
-  assert.match(source,/useMemo\(\(\) => portfolioTotals/);
-  assert.ok(source.includes('[userData.purchases]'));
+test('Home avoids computing portfolio totals and memoizes observations', () => {
+  assert.ok(!source.includes('portfolioTotals'));
+  assert.ok(!source.includes('Recorded portfolio'));
   assert.ok(source.includes('[observations]'));
 });

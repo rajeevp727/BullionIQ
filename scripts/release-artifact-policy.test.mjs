@@ -71,3 +71,8 @@ test('certified artifact digest binds the later rebuild and rejects any changed 
  await writeFile(join(dist,'assets/index-Abc12345.js'),'export const x=99;');
  await assert.rejects(()=>verify({expectedManifest:digest}),/CERTIFIED_ARTIFACT_MISMATCH/);
 });
+test('reject unexpected city fields, stale dates and unknown cities',()=>{
+ const rate={date:report.asOfDate,gold24:12595,gold22:11545,gold18:9446,silver:160};
+ for (const cities of [{hyderabad:{...rate,extra:'private'}},{hyderabad:{...rate,date:'2001-01-01'}},{unknown:rate}])
+   assert.throws(()=>validateMarketSnapshot(observations,{...report,cities},now),/CITY_RATE_INVALID/);
+});

@@ -1,10 +1,11 @@
+import {cities,validRate} from '../../worker/src/cities.js';
 import { openBackup } from './account-crypto.js';
 import { repositoryModeRequired, requireRepositoryMode } from './repository-mode.js';
 import { isAndroidWorkspace } from './native-export.js';
 import { useEffect, useRef, useState, useMemo, lazy, Suspense, Component } from 'react';
 import { buildOAuthLoginUrl, exchangeAuthCode, logoutAuthSession, startOAuthCallbackAttempt, recordOAuthIntent, consumeOAuthIntent, requestEmailOtp, signInWithEmailOtp, validateAuthSession } from './auth-client.js';
 import { readTheme, persistTheme, nextTheme, installDialogKeyboard, workspacePageFromHash } from './workspace-ui.js';
-import { portfolioTotals } from './portfolio-view.js';
+
 class WorkspaceBoundary extends Component {
   state = { failed: false };
   static getDerivedStateFromError() { return { failed: true }; }
@@ -39,7 +40,8 @@ function MetalCard({ name, purity, unit, data, source, icon: Icon }) {
     <p className="eyebrow">{name} · {unit}</p>
     <div className="price">{data?.priceInrPerGram ? formatINR(data.priceInrPerGram) : 'Awaiting verified feed'}</div>
     <div className="price-note">{data?.priceInrPerGram ? `per gram · observation ${formatDate(data.asOf)}` : data?.status ?? 'No market price has been loaded yet'}</div>
-    <div className="benchmark-provenance"><span>Source: {sourceLabel(data, source)}</span><span className={`freshness-label ${freshness.status}`}>{freshness.label}</span></div>
+    <div className="benchmark-provenance"><span>Source: {sourceLabel(data, source)}</span>{freshness.status !== 'fresh' && <span className={`freshness-label ${freshness.status}`}>{freshness.label}</span>}</div>
+
     <div className="metal-bottom"><span className={`signal ${isBuy ? 'buy' : 'neutral'}`}>{data?.signal ?? 'WAIT'} · {data?.status ?? 'DATA REQUIRED'}</span><span className="change muted">{!Number.isFinite(data?.drawdownFrom30dHighPct) ? '—' : `${data.drawdownFrom30dHighPct.toFixed(2)}% vs 30-observation high`}</span></div>
     {data?.reasons?.length > 0 && <ul className="signal-reasons">{data.reasons.slice(0, 3).map((reason, i) => <li key={i}>{reason}</li>)}</ul>}
   </article>;
@@ -140,6 +142,9 @@ export default function App() {
   useEffect(() => { document.documentElement.dataset.theme = theme; persistTheme(window, theme); }, [theme]);
   const [period, setPeriod] = useState('30D');
   const [report, setReport] = useState(null);
+  const [place,setPlace] = useState('hyderabad');
+  const [metal,setMetal] = useState('gold');
+  const gold = metal === 'gold';
   const [marketDay, setMarketDay] = useState(() => indiaToday());
   useEffect(() => {
     const update = () => setMarketDay(indiaToday());
@@ -508,7 +513,7 @@ export default function App() {
     })();
     return () => { cancelled = true; };
   }, []);
-  const holdings = useMemo(() => portfolioTotals(userData.purchases || []), [userData.purchases]);
+
   const { goldCount, silverCount } = useMemo(() => {
     let goldCount = 0, silverCount = 0;
     for (const item of observations || []) { if (item.metal === 'gold') goldCount++; else if (item.metal === 'silver') silverCount++; }
@@ -516,6 +521,28 @@ export default function App() {
   }, [observations]);
   const lastUpdated = Number.isFinite(Date.parse(report?.generatedAt)) ? new Date(report.generatedAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) : null;
   const [, title, , description] = workspacePages.find(([id]) => id === section);
+  const city = report?.cities?.[place];
+  const validCity = validRate(city,report?.asOfDate) && isIsoDate(city.date) && city.date <= marketDay;
+  const current = validCity && city.date === marketDay && !report.offline;
+  const rates = <section className={'mini-panel city-rates '+(section==='home'?'overview-summary':'')} aria-label="City rates">
+    <h2>{current ? 'Current rates in ' : 'Rates in '}{cities[place]}</h2>
+    <select aria-label="Choose city" value={place} onChange={e=>setPlace(e.target.value)}>
+      {Object.entries(cities).map(([id,name])=><option key={id} value={id}>{name.split(',')[0]}</option>)}
+    </select>
+    <div className="periods" role="group" aria-label="Select metal">
+      {['Gold','Silver'].map(name=><button key={name} aria-pressed={metal===name.toLowerCase()}
+        className={metal===name.toLowerCase()?'selected':''} onClick={()=>setMetal(name.toLowerCase())}>{name}</button>)}
+    </div>
+    <div aria-live="polite">
+      {loading ? 'Loading rates…' : validCity ? <>
+        <p className="hint">{current?'':'Historical rates · '}{formatDate(city.date)} · Goodreturns</p>
+        {(gold ? [['24K / g',city.gold24],['22K / g',city.gold22],['18K / g',city.gold18]]
+          : [['Silver / g',city.silver],['Silver / kg',city.silver*1000]]).map(([unit,value])=>
+          <div className="target-row" key={unit}><span>{unit}</span><strong>{formatINR(value)}</strong></div>)}
+      </> : <p>Rates unavailable for {cities[place]}.</p>}
+    </div>
+    {section==='home' && <a className="page-link" href="#prices">View prices and history →</a>}
+  </section>;
   return <div className={`shell ${isAndroidWorkspace() ? 'android-workspace' : ''}`}>
     <a className="skip-link" href="#workspace-content" onClick={event=>{event.preventDefault();document.getElementById('workspace-content')?.focus();}}>Skip to dashboard</a>
     <aside className="sidebar">
@@ -544,25 +571,31 @@ export default function App() {
       {expired && !authSession && <p role="status" className="notice">Signed out after 10 minutes of inactivity. Sign in again in Settings.</p>}
       {authSession && refreshError && <p role="status" className="notice">{refreshError}<button className="text-button" onClick={()=>retrySync(n=>n+1)}>Retry sync</button></p>}
       {section === 'home' && <section aria-label="Home page">
-        <section className="mini-panel overview-summary"><div className="eyebrow">LATEST SNAPSHOT</div><div className="overview-prices">{['gold','silver'].map(metal=><article key={metal}><span>{metal === 'gold' ? 'Gold · 24K' : 'Silver · 999'}</span><strong>{loading ? 'Loading…' : formatINR(marketView?.[metal]?.priceInrPerGram)}</strong><small>per gram · {marketView?.[metal]?.asOf ? formatDate(marketView[metal].asOf) : 'No verified observation'}</small>{marketView && <small className={`freshness-label ${marketView[metal].freshness.status}`}>{marketView[metal].freshness.label}</small>}</article>)}</div>{marketView && marketView.reportStatus !== 'CURRENT_REPORT' && <p className="hint market-historical" role="status">Historical report only — current buying signals and invoice benchmarks are withheld.</p>}{error && <p className="hint" role="status">Prices unavailable. Use Refresh to retry.</p>}<a className="page-link" href="#prices">View prices and history <span aria-hidden="true">→</span></a></section>
-      <section className="mini-panel" aria-label="Recorded portfolio"><div className="eyebrow">YOUR PORTFOLIO</div><div className="history-stats"><div><span>Total invoice spend</span><strong>{formatINR(holdings.spend)}</strong></div><div><span>Gold weight</span><strong>{holdings.gold.toFixed(3)} g</strong></div><div><span>Silver weight</span><strong>{holdings.silver.toFixed(3)} g</strong></div><div><span>Records</span><strong>{userData.purchases?.length || 0}</strong></div></div><p className="hint">Based on invoice costs and gross weights.</p></section>
+        {rates}
+
         <article className="mini-panel overview-targets"><div className="eyebrow">MONTHLY TARGETS</div><div className="target-row"><span>Gold</span><strong>{userData.targets.gold} g / month</strong></div><div className="target-row"><span>Silver</span><strong>{userData.targets.silver} g / month</strong></div></article>
       </section>}
       {section === 'prices' && <section aria-label="Prices page" data-report-date={marketView?.asOfDate}>
+      {rates}
       <section className="notice" role="status"><div className="notice-icon"><Gauge size={19}/></div><div><strong>{loading ? 'Loading verified market data' : error ? 'Market data not available' : report ? (report.source || 'Verified benchmark data') : 'Market data connection pending'}</strong><p>{error || (report ? `Latest published analysis for ${formatDate(marketView?.asOfDate)}. Rates are benchmark values excluding GST and making charges. Report generated: ${lastUpdated || 'unknown'}.` : 'BullionIQ only issues BUY or WAIT signals after receiving and validating market prices. No sample prices or fabricated recommendations are shown.')}</p></div></section>
       {marketView && marketView.reportStatus !== 'CURRENT_REPORT' && <p className="mini-panel market-historical" role="status">Historical report only. Today's report is unavailable; no current BUY signal or invoice comparison is shown.</p>}
-      <section id="market-details" className="section-heading"><div><div className="eyebrow">LATEST SNAPSHOT</div><h2>Metal watchlist</h2></div><span className="asof">{report ? `As of ${formatDate(report.asOfDate)}` : 'No verified observation yet'}</span></section>
-      {loading ? <div className="dashboard-state" role="status">Loading benchmark prices…</div> : error ? <div className="dashboard-state" role="alert"><p>Market data could not be loaded. No buying signal is available.</p><button className="refresh" onClick={loadData}>Retry market data</button></div> : <div className="metal-grid"><MetalCard name="Gold" purity="24K · 999" unit="INR / gram" data={marketView?.gold} source={report?.source} icon={Coins}/><MetalCard name="Silver" purity="999" unit="INR / gram" data={marketView?.silver} source={report?.source} icon={Activity}/></div>}
+      <section id="market-details" className="section-heading"><div><div className="eyebrow">INDIA · IBJA</div><h2>{gold ? "Gold" : "Silver"} benchmark</h2></div><span className="asof">{report ? `As of ${formatDate(report.asOfDate)}` : 'No verified observation yet'}</span></section>
+
+      {loading ? <div className="dashboard-state" role="status">Loading benchmark prices…</div> : error ? <div className="dashboard-state" role="alert"><p>Market data could not be loaded. No buying signal is available.</p><button className="refresh" onClick={loadData}>Retry market data</button></div> : <div className="metal-grid single-rate">{gold ? <MetalCard name="Gold" purity="24K · 999" unit="INR / gram" data={marketView?.gold} source={report?.source} icon={Coins}/> : <MetalCard name="Silver" purity="999" unit="INR / gram" data={marketView?.silver} source={report?.source} icon={Activity}/>}</div>}
+
 <article className="mini-panel"><div className="eyebrow">SIGNAL RULES</div><h3>Independent decisions</h3><p className="rule"><span className="dot gold"></span> Gold gets its own BUY / WAIT assessment.</p><p className="rule"><span className="dot silver"></span> Silver gets its own BUY / WAIT assessment.</p><p className="hint">Stale or missing data always suppresses a BUY signal. Benchmark prices exclude GST and jeweller charges.</p></article>
       <section id="history-details" className="analysis-panel"><div className="section-heading"><div><div className="eyebrow">PRICE INTELLIGENCE</div><h2>Historical analysis</h2></div><div className="periods">{['7D','30D','90D','1Y'].map(p=><button key={p} aria-pressed={period===p} className={period===p?'selected':''} onClick={()=>setPeriod(p)}>{p}</button>)}</div></div>
-        <div className="history-stats"><div><span>Gold observations</span><strong>{observations ? goldCount : '—'}</strong></div><div><span>Silver observations</span><strong>{observations ? silverCount : '—'}</strong></div><div><span>Gold 30-day avg.</span><strong>{formatINR(report?.gold?.average30d)}</strong></div><div><span>Silver 30-day avg.</span><strong>{formatINR(report?.silver?.average30d)}</strong></div></div>
+        <div className="history-stats"><div><span>Observations</span><strong>{observations ? (gold ? goldCount : silverCount) : "—"}</strong></div><div><span>30-day average</span><strong>{formatINR(report?.[metal]?.average30d)}</strong></div></div>
         {error ? <div className="dashboard-state">Price history unavailable.</div>
           : historyFailed ? <div className="dashboard-state" role="alert">History unavailable.<button className="refresh" onClick={()=>setHistoryFailed(false)}>Retry history</button></div>
           : !observations ? <div className="dashboard-state" role="status">Loading price history…</div>
-          : <Suspense fallback={<p role="status">Loading charts…</p>}><div className="price-chart-grid">
-          <PriceHistoryChart metal="gold" observations={observations} period={period} asOfDate={marketView?.asOfDate}/>
-          <PriceHistoryChart metal="silver" observations={observations} period={period} asOfDate={marketView?.asOfDate}/>
-        </div><MarketInsights observations={observations} period={period} market={marketView}/></Suspense>}
+          : <Suspense fallback={<p role="status">Loading charts…</p>}><div className="price-chart-grid single-rate">
+
+          <PriceHistoryChart metal={metal} observations={observations} period={period} asOfDate={marketView?.asOfDate}/>
+
+
+        </div><MarketInsights metal={metal} observations={observations} period={period} market={marketView}/></Suspense>}
+
       </section>
 
       </section>}

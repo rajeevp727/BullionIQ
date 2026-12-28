@@ -1,5 +1,6 @@
 {
   "asOfDate": "2026-12-28",
+  "cities": {"hyderabad":{"date":"2026-12-28","gold24":12595,"gold22":11545,"gold18":9446,"silver":160},"mumbai":{"date":"2026-12-28","gold24":12595,"gold22":11545,"gold18":9446,"silver":160},"delhi":{"date":"2026-12-28","gold24":12610,"gold22":11560,"gold18":9461,"silver":160},"bangalore":{"date":"2026-12-28","gold24":12595,"gold22":11545,"gold18":9446,"silver":160},"chennai":{"date":"2026-12-28","gold24":12595,"gold22":11545,"gold18":9445,"silver":160},"kolkata":{"date":"2026-12-28","gold24":12595,"gold22":11545,"gold18":9446,"silver":160},"pune":{"date":"2026-12-28","gold24":12595,"gold22":11545,"gold18":9446,"silver":160},"ahmedabad":{"date":"2026-12-28","gold24":12600,"gold22":11550,"gold18":9451,"silver":160}},
   "generatedAt": "2026-12-28T10:04:35.213Z",
   "source": "IBJA benchmark rates via India API",
   "sourceUrl": "https://ibjarates.com/",

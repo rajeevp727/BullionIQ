@@ -120,6 +120,9 @@ try{
     await checkHeader('Home');
     await waitFor('!document.querySelector(".header .refresh").disabled','home report '+mode);
     if (!live && historyRequests !== 0) throw new Error('Home fetched price history');
+    await waitFor(visible(".city-rates select")+` && !document.querySelector('[aria-label="Recorded portfolio"]')`,"city panel "+mode);
+    await evaluate(`(()=>{const c=document.querySelector('.city-rates select'); c.value='delhi'; c.dispatchEvent(new Event('change',{bubbles:true})); document.querySelector('.city-rates button:last-child').click();return true})()`);
+    await waitFor(`document.querySelector('.city-rates h2').textContent.includes('Delhi') && document.querySelector('.city-rates button:last-child').getAttribute('aria-pressed')==='true'`,'switch city and metal '+mode);
     failNextHistory = !live;
     await navigate('Prices');
     await waitFor(visible('#market-details')+' && '+visible('#history-details')+' && !document.querySelector(".overview-summary")','prices and history '+mode);
@@ -130,6 +133,7 @@ try{
       await evaluate('document.querySelector("#history-details button.refresh").click()');
     }
     await waitFor(visible('.price-chart-grid'),'price charts '+mode);
+    await waitFor(visible('.silver-chart')+' && document.querySelector(".city-rates select").value==="delhi"','retain metal and city '+mode);
     if (!live && historyRequests !== 2) throw new Error('Unexpected number of history requests');
     const snapshotDate=await evaluate(`document.querySelector('[aria-label="Prices page"]').dataset.reportDate`);
     const today=await evaluate(`(()=>{const p=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());const get=k=>p.find(x=>x.type===k).value;return get('year')+'-'+get('month')+'-'+get('day')})()`);

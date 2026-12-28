@@ -32,5 +32,5 @@ export async function dailySnapshot(today, signal, request = fetch) {
   for(const metal of ['gold','silver']) {
     if(JSON.stringify(report[metal])!==JSON.stringify(rebuilt[metal])) throw new Error('Market report mismatch.');
   }
-  return {report:{...rebuilt,generatedAt:report.generatedAt},rows};
+  return {report:{...rebuilt,generatedAt:report.generatedAt,cities:report.cities},rows};
 }
