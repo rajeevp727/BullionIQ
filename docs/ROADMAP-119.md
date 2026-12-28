@@ -7,3 +7,5 @@ Android release and update prerequisites are in apps/android/README.md. Device-o
 The initial JavaScript limit remains 72 KiB gzip. The aggregate limit includes deferred modules and has 4 KiB additional allowance for the public market verifier and update controls. All deployment gates remain manual.
 
 Remaining phases in order: F125–130 portfolio valuation and costs, F131–136 market analysis and alerts, F137–140 mobile protection, offline support, export and regression.
+
+Phase 2 (F125–130) reports estimated values, invoice costs and monthly weights. A missing grade or current quote withholds the aggregate. Phase 3 (F131–136) adds historical simulation, volatility, aligned ratios and a hypothetical budget split. Target alerts use the verified account and the app must be open. The deferred modules for analysis and local exports have a combined 104 KiB gzip total JavaScript ceiling including the unchanged 72 KiB entry cap.

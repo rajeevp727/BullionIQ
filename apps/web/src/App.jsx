@@ -20,6 +20,7 @@ const BackupPanel = lazy(() => import('./BackupPanel.jsx'));
 const PurchaseTracker = lazy(() => import('./PurchaseTracker.jsx'));
 import { watchIdle, watchSync } from './session-lifecycle.js';
 const PriceHistoryChart=lazy(()=>import('./PriceHistoryChart.jsx'));
+const MarketInsights=lazy(()=>import("./MarketInsights.jsx"));
 import { isIsoDate, marketReportView, sourceLabel } from './market-metadata.js';
 import { applyPurchaseOperation, applyPurchaseChanges, createAccountSyncQueue, DEFAULT_USER_DATA, loadAnonymousUserData, assertAnonymousWritable, saveAnonymousUserData } from './cloud-data.js';
 import { initializeAccount, transactAccount, changeLedger, restoreLedger, changeAlerts, alertView, collectLocalAlerts, indiaToday, downloadAccount, readAccountRaw, downloadRawAccount, combineImportedAccount } from './account-json.js';
@@ -558,7 +559,7 @@ export default function App() {
           : <Suspense fallback={<p role="status">Loading charts…</p>}><div className="price-chart-grid">
           <PriceHistoryChart metal="gold" observations={observations} period={period} asOfDate={marketView?.asOfDate}/>
           <PriceHistoryChart metal="silver" observations={observations} period={period} asOfDate={marketView?.asOfDate}/>
-        </div></Suspense>}
+        </div><MarketInsights observations={observations} period={period} market={marketView}/></Suspense>}
       </section>
 
       </section>}

@@ -45,6 +45,11 @@ function checkEvents(events) {
     if (!e || typeof e.id !== 'string' || seen.has(e.id) || !/^\d{4}-\d{2}-\d{2}$/.test(e.createdDate) || e.deliveryStatus !== 'local-notification') throw new Error('Invalid local alert event.');
     seen.add(e.id);
     if (e.type === 'monthly-reminder' && e.id === 'monthly:'+e.createdDate.slice(0,7)) return {id:e.id,type:e.type,createdDate:e.createdDate,deliveryStatus:e.deliveryStatus};
+    if (e.type==='target-price' && ['gold','silver'].includes(e.metal) && e.id==='target:'+e.metal+':'+e.observationDate &&
+        /^\d{4}-\d{2}-\d{2}$/.test(e.observationDate) && e.observationDate<=e.createdDate &&
+        Number.isFinite(e.targetPrice) && Number.isFinite(e.priceInrPerGram) &&
+        e.priceInrPerGram>0 && e.priceInrPerGram<=e.targetPrice)
+      return {id:e.id,type:e.type,metal:e.metal,observationDate:e.observationDate,priceInrPerGram:e.priceInrPerGram,targetPrice:e.targetPrice,createdDate:e.createdDate,deliveryStatus:e.deliveryStatus};
     if (e.type !== 'price-dip' || !['gold','silver'].includes(e.metal) || e.id !== 'dip:'+e.metal+':'+e.observationDate || !/^\d{4}-\d{2}-\d{2}$/.test(e.observationDate) || !Number.isFinite(e.priceInrPerGram) || e.priceInrPerGram<=0 || !Number.isFinite(e.dipPct) || e.dipPct<=0 || e.dipPct>100) throw new Error('Invalid local alert event.');
     return {id:e.id,type:e.type,metal:e.metal,observationDate:e.observationDate,priceInrPerGram:e.priceInrPerGram,dipPct:e.dipPct,createdDate:e.createdDate,deliveryStatus:e.deliveryStatus};
   });
