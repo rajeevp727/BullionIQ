@@ -50,6 +50,8 @@ public final class MainActivity extends Activity {
     private byte[] pendingExport;
     private boolean failed;
     private WorkspaceLock privacy;
+    private long captureGeneration;
+    private void resetCapture() { captureGeneration++; privacy.capture(false); }
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -111,7 +113,7 @@ public final class MainActivity extends Activity {
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         settings.setJavaScriptCanOpenWindowsAutomatically(false);
         settings.setSupportMultipleWindows(false);
-        settings.setUserAgentString(settings.getUserAgentString() + " BullionIQAndroid/1 BullionBuild/" + BuildConfig.VERSION_CODE);
+        settings.setUserAgentString(settings.getUserAgentString() + " BullionIQAndroid/1 BullionCapture/1 BullionBuild/" + BuildConfig.VERSION_CODE);
         WebView.setWebContentsDebuggingEnabled(false);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, false);
         web.setWebViewClient(new WebViewClient() {
@@ -131,6 +133,7 @@ public final class MainActivity extends Activity {
                 return null;
             }
             @Override public void onPageStarted(WebView view, String url, android.graphics.Bitmap icon) {
+                resetCapture();
                 if (!NavigationPolicy.allows(SITE, url)) {
                     view.stopLoading();
                     showError(getString(R.string.navigation_blocked));
@@ -181,6 +184,24 @@ public final class MainActivity extends Activity {
                 (view, message, sourceOrigin, isMainFrame, reply) -> {
                     if (!isMainFrame || !NavigationPolicy.allows(SITE, sourceOrigin.toString()) ||
                             !NavigationPolicy.allows(SITE, view.getUrl())) return;
+                    String command = message.getData();
+                    if (command != null && command.matches("capture:(public|private):[0-9]{1,12}")) {
+                        if (failed) return;
+                        resetCapture();
+                        long generation = captureGeneration;
+                        // Wait for the committed public DOM / secure window traversal before replying.
+                        view.postVisualStateCallback(generation, new WebView.VisualStateCallback() {
+                            @Override public void onComplete(long requestId) {
+                                view.postOnAnimation(() -> view.postOnAnimation(() -> {
+                                    if (requestId == captureGeneration && !failed && web == view) {
+                                        privacy.capture(command.startsWith("capture:public:"));
+                                        reply.postMessage(command);
+                                    }
+                                }));
+                            }
+                        });
+                        return;
+                    }
                     if (privacy.locked()) return;
                     if ("configure-lock".equals(message.getData())) { privacy.settings(); return; }
                     if ("open-verified-releases".equals(message.getData())) {
@@ -211,6 +232,7 @@ public final class MainActivity extends Activity {
     }
 
     private void loadWorkspace() {
+        resetCapture();
         failed = false;
         errorPanel.setVisibility(View.GONE);
         web.setVisibility(View.VISIBLE);
@@ -219,6 +241,7 @@ public final class MainActivity extends Activity {
     }
 
     private void showError(String text) {
+        resetCapture();
         failed = true;
         progress.setVisibility(View.GONE);
         if (web != null) web.setVisibility(View.INVISIBLE);
@@ -312,6 +335,8 @@ public final class MainActivity extends Activity {
     }
 
     @Override protected void onStart() { super.onStart(); privacy.start(); }
+    @Override protected void onResume() { super.onResume(); privacy.resumeCapture(); }
+    @Override protected void onPause() { privacy.pauseCapture(); super.onPause(); }
     @Override protected void onStop() { privacy.stop(); super.onStop(); }
 
     @Override protected void onDestroy() {

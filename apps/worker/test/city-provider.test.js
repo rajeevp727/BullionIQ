@@ -33,3 +33,42 @@ test('regional quotes require the correct place, date and silver units',()=>{
   assert.ok(!validRate({...row,silverDate:'2026-12-29'},day));
   assert.ok(!validRate({...row,indicative:'private'},day));
 });
+
+import {previousFromPages,collectCitySnapshots} from '../src/city-provider.js';
+import {cityDailyDifference,validPreviousCityRates} from '../src/city-history.js';
+const day='2026-12-28';
+const tbl=(heading,rows)=>'<h2>'+heading+'</h2><table>'+rows.map((row,i)=>'<tr>'+row.map(v=>'<'+(i?'td':'th')+'>'+v+'</'+(i?'td':'th')+'>').join('')+'</tr>').join('')+'</table>';
+const g=gold+tbl('Today Gold Price Per Gram in Hyderabad (INR)',[['Gram','24K','22K','18K'],['1','₹12,595 (+1)','₹11,545 (+1)','₹9,446 (0)']])+tbl('Gold Rate in Hyderabad for Last 10 Days (1 gram)',[['Date','24K','22K'],['Dec 28, 2026','₹12,595 (+1)','₹11,545 (+1)'],['Dec 27, 2026','₹12,594 (0)','₹11,544 (0)']]);
+const s=silver+tbl('Today Silver Price Per Gram/Kg in Hyderabad (INR)',[['Gram','Today','Yesterday','Change'],['1','₹160','₹165','- ₹5']])+tbl('Silver Rate in Hyderabad for Last 10 Days',[['Date','10 gram','100 gram','1 Kg'],['Dec 28, 2026','₹1,600','₹16,000','₹1,60,000 (-5,000)'],['Dec 27, 2026','₹1,650','₹16,500','₹1,65,000 (0)']]);
+test('source history corroborates exact yesterday and independent metal movements',async()=>{
+  const fetcher=async url=>({ok:true,text:async()=>url.includes('gold-rates')?g:s});
+  const snapshots=await collectCitySnapshots(day,null,fetcher,['hyderabad']);
+  assert.ok(validPreviousCityRates(snapshots.previousCityRates,day));
+  const report={asOfDate:day,...snapshots};
+  assert.equal(cityDailyDifference(report,day,'hyderabad','gold24'),1);
+  assert.equal(cityDailyDifference(report,day,'hyderabad','gold22'),1);
+  assert.equal(cityDailyDifference(report,day,'hyderabad','gold18'),0);
+  assert.equal(cityDailyDifference(report,day,'hyderabad','silver'),-5);
+  assert.equal(cityDailyDifference(report,day,'hyderabad','silver',1000),-5000);
+});
+test('reject wrong city, wrong date, inconsistent units or uncorroborated delta',()=>{
+  const row=parseCity(g,s,day,'hyderabad');
+  assert.equal(previousFromPages(g.replace('Dec 27, 2026','Dec 26, 2026'),s,day,'hyderabad',row).gold,undefined);
+  assert.equal(previousFromPages(g.replace('Gold Rate in Hyderabad for Last','Gold Rate in Mumbai for Last'),s,day,'hyderabad',row).gold,undefined);
+  assert.equal(previousFromPages(g.replace('₹12,595 (+1)','₹12,595 (+2)'),s,day,'hyderabad',row).gold,undefined);
+  assert.equal(previousFromPages(g,s.replace('₹1,650','₹1,640'),day,'hyderabad',row).silver,undefined);
+});
+test('partial source outage preserves only same-city metal date and tries direct quotes for regional cities',async()=>{
+  const prior={asOfDate:'2026-12-27',cities:{hyderabad:{...parseCity(g,s,day,'hyderabad'),date:'2026-12-27'}}};
+  const calls=[];
+  const result=await collectCitySnapshots(day,prior,async url=>{
+    calls.push(url);
+    if(url.includes('gold-rates/hyderabad')) return {ok:true,text:async()=>g};
+    throw Error('provider unavailable');
+  },['hyderabad','itanagar']);
+  assert.equal(result.cities.hyderabad.date,day);
+  assert.equal(result.cities.hyderabad.silverDate,'2026-12-27');
+  assert.ok(!result.cities.itanagar);
+  assert.ok(calls.some(url=>url.includes('goodreturns.in/gold-rates/itanagar')));
+  assert.ok(calls.some(url=>url.includes('justgoldrates.in/itanagar')));
+});
