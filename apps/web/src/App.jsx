@@ -1,4 +1,4 @@
-import {cities,validRate} from '../../worker/src/cities.js';
+import {cities,groups,validRate} from '../../worker/src/cities.js';
 import { openBackup } from './account-crypto.js';
 import { repositoryModeRequired, requireRepositoryMode } from './repository-mode.js';
 import { isAndroidWorkspace } from './native-export.js';
@@ -117,7 +117,7 @@ import { downloadCacheRecovery } from './cache-recovery-export.js';
 import { openAccountRepair, applyAccountRepair } from './cache-repair.js';
 const SettingsPanel = lazy(() => import('./SettingsPanel.jsx'));
 const workspacePages = [
-  ['home', 'Home', LayoutDashboard, 'Your gold and silver dashboard'],
+  ['home', 'Home', LayoutDashboard, 'Your bullion dashboard'],
   ['prices', 'Prices', TrendingUp, 'Benchmarks and price history'],
   ['portfolio', 'Portfolio', Wallet, 'Your purchase ledger'],
   ['alerts', 'Alerts', Bell, 'Buying notifications'],
@@ -523,11 +523,14 @@ export default function App() {
   const [, title, , description] = workspacePages.find(([id]) => id === section);
   const city = report?.cities?.[place];
   const validCity = validRate(city,report?.asOfDate) && isIsoDate(city.date) && city.date <= marketDay;
-  const current = validCity && city.date === marketDay && !report.offline;
+  const quoteDate = gold ? city?.date : city?.silverDate ?? city?.date;
+  const current = validCity && quoteDate === marketDay && !report.offline;
   const rates = <section className={'mini-panel city-rates '+(section==='home'?'overview-summary':'')} aria-label="City rates">
-    <h2>{current ? 'Current rates in ' : 'Rates in '}{cities[place]}</h2>
+    <h2>{current ? city.indicative ? 'Indicative rates for ' : 'Current rates in ' : 'Rates in '}{cities[place]}</h2>
     <select aria-label="Choose city" value={place} onChange={e=>setPlace(e.target.value)}>
-      {Object.entries(cities).map(([id,name])=><option key={id} value={id}>{name.split(',')[0]}</option>)}
+      {Object.entries(groups).map(([state,ids])=><optgroup key={state} label={state}>
+        {ids.map(id=><option key={id} value={id}>{cities[id].split(',')[0]}</option>)}
+      </optgroup>)}
     </select>
     <div className="periods" role="group" aria-label="Select metal">
       {['Gold','Silver'].map(name=><button key={name} aria-pressed={metal===name.toLowerCase()}
@@ -535,13 +538,12 @@ export default function App() {
     </div>
     <div aria-live="polite">
       {loading ? 'Loading rates…' : validCity ? <>
-        <p className="hint">{current?'':'Historical rates · '}{formatDate(city.date)} · Goodreturns</p>
+        <p className="hint">{current?'':report.offline?'Offline · ':'Historical rates · '}{formatDate(quoteDate)} · {city.indicative?'JustGoldRates · Indicative regional rates':'Goodreturns'}</p>
         {(gold ? [['24K / g',city.gold24],['22K / g',city.gold22],['18K / g',city.gold18]]
-          : [['Silver / g',city.silver],['Silver / kg',city.silver*1000]]).map(([unit,value])=>
+          : [['Silver / g',city.silver],['Silver / kg',city.silver*1000]]).filter(([,value])=>value!=null).map(([unit,value])=>
           <div className="target-row" key={unit}><span>{unit}</span><strong>{formatINR(value)}</strong></div>)}
       </> : <p>Rates unavailable for {cities[place]}.</p>}
     </div>
-    {section==='home' && <a className="page-link" href="#prices">View prices and history →</a>}
   </section>;
   return <div className={`shell ${isAndroidWorkspace() ? 'android-workspace' : ''}`}>
     <a className="skip-link" href="#workspace-content" onClick={event=>{event.preventDefault();document.getElementById('workspace-content')?.focus();}}>Skip to dashboard</a>
@@ -621,7 +623,6 @@ export default function App() {
           </Suspense>
         </WorkspaceBoundary>
       </section>}
-      <footer>BullionIQ <span>·</span> IBJA benchmark via India API <span>·</span> India / INR</footer>
     </main>
     {panel==='auth' && <AuthPanel initialNotice={authNotice} onClose={()=>{setPanel('');setAuthNotice('');}} onAuthenticated={loadAuthSession}/>}
 

@@ -70,7 +70,6 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
 .overview-prices article{display:flex;flex-direction:column;gap:7px;min-width:0;padding:12px;background:var(--raised);border-radius:8px}
 .overview-prices span,.overview-prices small{color:var(--muted);font-size:11px}
 .overview-prices strong{font:700 19px Manrope;overflow-wrap:anywhere}
-.page-link{display:inline-flex;align-items:center;gap:8px;min-height:44px;color:var(--accent);font-size:14px;font-weight:600;text-decoration:none}.page-link:hover{text-decoration:underline}
 .overview-targets{margin-top:18px}
 .more-page{display:grid;gap:12px}
 .more-action{display:flex;align-items:center;gap:14px;width:100%;padding:18px;text-align:left;background:var(--surface);color:var(--ink);border:1px solid var(--border);border-radius:11px;cursor:pointer}

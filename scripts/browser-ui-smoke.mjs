@@ -121,6 +121,7 @@ try{
     await waitFor('!document.querySelector(".header .refresh").disabled','home report '+mode);
     if (!live && historyRequests !== 0) throw new Error('Home fetched price history');
     await waitFor(visible(".city-rates select")+` && !document.querySelector('[aria-label="Recorded portfolio"]')`,"city panel "+mode);
+    if (!await evaluate(`document.querySelectorAll(".city-rates option").length===51 && document.querySelectorAll(".city-rates optgroup").length===29 && !document.querySelector("footer,.page-link") && document.body.innerText.includes("Your bullion dashboard")`)) throw Error("Home city groups or copy mismatch");
     await evaluate(`(()=>{const c=document.querySelector('.city-rates select'); c.value='delhi'; c.dispatchEvent(new Event('change',{bubbles:true})); document.querySelector('.city-rates button:last-child').click();return true})()`);
     await waitFor(`document.querySelector('.city-rates h2').textContent.includes('Delhi') && document.querySelector('.city-rates button:last-child').getAttribute('aria-pressed')==='true'`,'switch city and metal '+mode);
     failNextHistory = !live;
