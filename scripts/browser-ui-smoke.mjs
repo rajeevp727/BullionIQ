@@ -12,7 +12,8 @@ const live=process.argv[2]=== '--live';
 const base=resolve('apps/web/dist');
 const profile=await mkdtemp(join(tmpdir(),'bullioniq-ui-'));
 const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.json':'application/json','.webmanifest':'application/manifest+json','.png':'image/png'};
-let server, web;
+let server, web, failNextHistory = false;
+let historyRequests = 0;
 let child, socket, spawnError, closed;
 try{
   if(live)web=httpsOrigin(process.argv[3]);
@@ -22,6 +23,15 @@ try{
     const allowed=new Set(['index.html','manifest.webmanifest','data/report.json','data/observations.json','icons/bullion-180.png','icons/bullion-192.png','icons/bullion-512.png',...assets.map(p=>'assets/'+p)]);
     server=createServer(async(req,res)=>{
       const p=new URL(req.url,'http://localhost').pathname.slice(1)||'index.html';
+      if (p === 'data/observations.json') {
+        historyRequests++;
+        if (failNextHistory) {
+          failNextHistory = false;
+          res.writeHead(503);
+          res.end();
+          return;
+        }
+      }
       if(!allowed.has(p)){res.writeHead(404);res.end();return;}
       try{
         const bytes=await readFile(join(base,p));
@@ -85,19 +95,41 @@ try{
   const groups=[];
   for(const [width,height,mode] of [[1280,800,'desktop'],[390,844,'mobile']]){
     await call('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:mode==='mobile'});
+    historyRequests = 0;
     await call('Page.navigate',{url:web+'/?smoke='+mode});
     await waitFor('location.search === '+JSON.stringify('?smoke='+mode)+' && document.readyState !== "loading"','fresh '+mode+' navigation');
+    async function checkHeader(name) {
+      const expected = ['Home','Prices'].includes(name) ? 2 : 1;
+      const ok = await evaluate(`document.querySelectorAll('.workspace-nav a[href="#settings"]').length === 1 &&
+        document.querySelectorAll('.header button, .header a').length === ${expected} &&
+        !document.querySelector('.header [aria-label*="settings" i],.header .lucide-settings') &&
+        document.querySelector('.header h1')?.textContent === ${JSON.stringify(name)} &&
+        document.querySelector('.header .theme-toggle')?.getBoundingClientRect().width >= 44`);
+      if (!ok) throw new Error('Unexpected header controls on '+name+' '+mode);
+    }
     const navigate=async name=>{
       const selector=JSON.stringify('.workspace-nav [aria-label="'+name+'"]');
       await click(`(() => {const a=document.querySelector(${selector});if(!a)return false;a.click();return true})()`);
       await waitFor(`document.querySelector(${selector})?.getAttribute('aria-current')==='page'`,name+' selected');
+      await checkHeader(name);
     };
     await waitFor(visible('[aria-label="Home page"]'),'overview '+mode);
     if(await evaluate('document.querySelector("#market-details, #history-details")!==null'))throw new Error('Overview contains other pages');
     if(mode==='mobile' && !await evaluate('(()=>{const bar=document.querySelector(".sidebar"), r=bar.getBoundingClientRect();return getComputedStyle(bar).position==="fixed" && r.bottom===innerHeight && r.width===innerWidth && document.documentElement.scrollWidth<=innerWidth})()'))throw new Error('Mobile bottom navigation is not fixed and full width');
+    await checkHeader('Home');
+    await waitFor('!document.querySelector(".header .refresh").disabled','home report '+mode);
+    if (!live && historyRequests !== 0) throw new Error('Home fetched price history');
+    failNextHistory = !live;
     await navigate('Prices');
     await waitFor(visible('#market-details')+' && '+visible('#history-details')+' && !document.querySelector(".overview-summary")','prices and history '+mode);
     await waitFor(visible('.metal-grid'),'market prices loaded '+mode);
+    if (!live) {
+      await waitFor(visible('#history-details button.refresh'),'history retry '+mode);
+      if (!await evaluate(visible('.metal-grid'))) throw new Error('History failure hid the price cards');
+      await evaluate('document.querySelector("#history-details button.refresh").click()');
+    }
+    await waitFor(visible('.price-chart-grid'),'price charts '+mode);
+    if (!live && historyRequests !== 2) throw new Error('Unexpected number of history requests');
     const snapshotDate=await evaluate(`(async()=>{const r=await fetch('./data/report.json',{cache:'no-store'});return (await r.json()).asOfDate})()`);
     const today=await evaluate(`(()=>{const p=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());const get=k=>p.find(x=>x.type===k).value;return get('year')+'-'+get('month')+'-'+get('day')})()`);
     if(snapshotDate!==today){

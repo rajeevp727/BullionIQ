@@ -23,5 +23,6 @@ test('editing and deletion keep the original reviewed invoice baseline even afte
  assert.match(tracker,/deleteBaseline.current=structuredClone\(p\)/);
  assert.match(tracker,/purchases:editingId\?\[editBaseline.current\]:\[\]/);
  assert.match(tracker,/purchases:\[deleteBaseline.current\]/);
- assert.match(app,/settingsBaseline.current=await onSave\(validateSettings\(profile, targets\),settingsBaseline.current\)/);
+ const settings=readFileSync(new URL('./SettingsPanel.jsx',import.meta.url),'utf8');
+ assert.match(settings,/settingsBaseline.current=await onSave\(validateSettings\(profile, targets\),settingsBaseline.current\)/);
 });

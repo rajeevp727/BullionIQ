@@ -84,7 +84,7 @@ test('network errors and invalid error bodies do not trigger retries or exchange
 
 test('OTP panel source guards duplicate submits, email changes and cancelled account publication (not browser execution)', () => {
   const source=readFileSync(new URL('./App.jsx',import.meta.url),'utf8');
-  const panel=source.slice(source.indexOf('function AuthPanel'),source.indexOf('function SettingsPanel'));
+  const panel=source.slice(source.indexOf('function AuthPanel'),source.indexOf('const SettingsPanel = lazy'));
   assert.match(panel,/pendingRef\.current = true;/);
   assert.match(panel,/const requestedEmail = email\.trim\(\)/);
   assert.match(panel,/setEmail\(requestedEmail\)/);
