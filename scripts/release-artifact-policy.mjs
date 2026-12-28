@@ -1,4 +1,5 @@
 import { cities, validRate } from '../apps/worker/src/cities.js';
+import { validPreviousCityRates } from '../apps/worker/src/city-history.js';
 import { lstat,readdir,readFile } from 'node:fs/promises';
 import { join,resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -41,6 +42,10 @@ export function validateMarketSnapshot(observations,report,now=new Date()){
   if (Object.hasOwn(report,"cities")) {
     require(report.cities && typeof report.cities==="object" && !Array.isArray(report.cities) && Object.entries(report.cities).every(([key,row])=>Object.hasOwn(cities,key) && validRate(row,report.asOfDate)),"CITY_RATE_INVALID");
     expected.cities=report.cities;
+  }
+  if (Object.hasOwn(report,'previousCityRates')) {
+    require(validPreviousCityRates(report.previousCityRates,report.asOfDate),'PREVIOUS_CITY_RATE_INVALID');
+    expected.previousCityRates=report.previousCityRates;
   }
   require(isDeepStrictEqual(expected,report),'MARKET_REPORT_MISMATCH');
   return {reportDate:report.asOfDate,checkedIndiaDate:today,reportCurrent:report.asOfDate===today,observationCount:observations.length,goldStatus:report.gold.status,silverStatus:report.silver.status,collectionMode:c.mode,delayFromPrimaryMinutes:c.delayFromPrimaryMinutes};

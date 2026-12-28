@@ -167,3 +167,11 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
 .city-rates .target-row strong{font-size:18px}
 .single-rate{grid-template-columns:minmax(0,1fr)}
 .city-rates select{width:100%;min-height:44px;border:1px solid var(--border);border-radius:8px;background:var(--raised);color:var(--ink);padding:0 12px;margin-bottom:10px;font:inherit}
+
+.city-rates .rate-value{display:flex;flex-direction:column;align-items:flex-end;gap:3px;text-align:right}
+.daily-movement{font-size:12px;font-weight:600;line-height:1.4;white-space:nowrap;color:var(--ink)}
+.daily-movement.unavailable{color:var(--muted);font-weight:400}
+.daily-movement .rate-up,.daily-movement.rate-up{color:#73d69c}
+.daily-movement .rate-down,.daily-movement.rate-down{color:#ff9292}
+[data-theme="light"] .daily-movement :is(.rate-up),[data-theme="light"] .daily-movement.rate-up{color:#08783c}
+[data-theme="light"] .daily-movement :is(.rate-down),[data-theme="light"] .daily-movement.rate-down{color:#b42318}
