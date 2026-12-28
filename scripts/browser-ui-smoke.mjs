@@ -42,7 +42,7 @@ try{
           const previous=new Date(Date.parse(day)-86400000).toISOString().slice(0,10);
           const quote={date:previous,gold24:12595,gold22:11545,gold18:9446,silver:160};
           const current={date:day,gold24:12720,gold22:11540,gold18:9446,silver:157};
-          bytes=Buffer.from(JSON.stringify({...data,asOfDate:day,cities:{hyderabad:current},
+          bytes=Buffer.from(JSON.stringify({...data,asOfDate:day,cities:{hyderabad:current,warangal:{...quote,date:day}},
             previousCityRates:{gold:{hyderabad:quote},silver:{hyderabad:quote}}}));
         }
         for(const [name,value] of Object.entries(config.globalHeaders))res.setHeader(name,value);
@@ -135,6 +135,7 @@ try{
       movementFixture=true;
       await evaluate('document.querySelector(".header .refresh").click(); true');
       await waitFor('document.querySelector(".city-rates .daily-movement")?.textContent==="▲ ₹125.00"','daily gold movements '+mode);
+      if (!await evaluate(`document.querySelector('option[value="warangal"]').textContent==='Warangal (less)' && document.querySelector('option[value="hyderabad"]').textContent==='Hyderabad'`)) throw new Error('Two-city gold labels mismatch');
       if (!await evaluate(`(()=>{const items=[...document.querySelectorAll(".city-rates .daily-movement")];
         return items.length===3 && items[0].classList.contains("rate-up") && items[1].textContent==="▼ ₹5.00" && items[1].classList.contains("rate-down") &&
           items[2].textContent==="▲▼ ₹0.00" && getComputedStyle(items[2].children[0]).color!==getComputedStyle(items[2].children[1]).color &&
@@ -143,6 +144,7 @@ try{
       })()`)) throw new Error('Daily price indicator layout or colour mismatch '+mode);
       await evaluate('document.querySelector(".city-rates button:last-child").click();true');
       await waitFor('document.querySelector(".city-rates .daily-movement")?.textContent==="▼ ₹3.00"','daily silver movement '+mode);
+      if (!await evaluate(`document.querySelector('option[value="hyderabad"]').textContent==='Hyderabad (less)' && document.querySelector('option[value="warangal"]').textContent==='Warangal'`)) throw new Error('Two-city silver labels mismatch');
       if(!await evaluate('[...document.querySelectorAll(".city-rates .daily-movement")].map(e=>e.textContent).join("|")==="▼ ₹3.00|▼ ₹3,000.00"')) throw new Error('Silver kilogram movement mismatch');
       await evaluate('document.querySelector(".city-rates button:first-child").click();true');
       movementFixture=false;
