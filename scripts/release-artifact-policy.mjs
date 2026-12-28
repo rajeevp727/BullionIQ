@@ -1,3 +1,4 @@
+import { cities, validRate } from '../apps/worker/src/cities.js';
 import { lstat,readdir,readFile } from 'node:fs/promises';
 import { join,resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -37,6 +38,10 @@ export function validateMarketSnapshot(observations,report,now=new Date()){
   require(plan.today===report.asOfDate&&Date.parse(c.startedAt)<=Date.parse(report.generatedAt)&&Date.parse(report.generatedAt)<=Date.parse(c.completedAt)&&Date.parse(c.completedAt)<=now.getTime()&&isDeepStrictEqual(c,completed),'MARKET_COLLECTION_INVALID');
   const expected=buildReport(observations,report.asOfDate);
   expected.generatedAt=report.generatedAt;expected.collection=completed;
+  if (Object.hasOwn(report,"cities")) {
+    require(report.cities && typeof report.cities==="object" && !Array.isArray(report.cities) && Object.entries(report.cities).every(([key,row])=>Object.hasOwn(cities,key) && validRate(row,report.asOfDate)),"CITY_RATE_INVALID");
+    expected.cities=report.cities;
+  }
   require(isDeepStrictEqual(expected,report),'MARKET_REPORT_MISMATCH');
   return {reportDate:report.asOfDate,checkedIndiaDate:today,reportCurrent:report.asOfDate===today,observationCount:observations.length,goldStatus:report.gold.status,silverStatus:report.silver.status,collectionMode:c.mode,delayFromPrimaryMinutes:c.delayFromPrimaryMinutes};
 }

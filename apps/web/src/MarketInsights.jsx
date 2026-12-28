@@ -12,7 +12,7 @@ function History({metal,observations,period,date}) {
     {Object.entries(outcomes).map(([signal,{hits,count}])=><p key={signal}>{signal} · {count?hits+' of '+count+' matched ('+percent(100*hits/count)+')':'No scored signals'}</p>)}
   </article>;
 }
-export default function MarketInsights({observations,period,market}) {
+export default function MarketInsights({metal,observations,period,market}) {
   const [amount,budget]=useState('');
   const [share,allocate]=useState(50);
   const result=plan(Number(amount),share,market);
@@ -26,7 +26,7 @@ export default function MarketInsights({observations,period,market}) {
     </div>
     {result?.map(({metal,spend,grams})=><p key={metal}>{metal} · ₹{spend.toLocaleString('en-IN')} · {grams===null?'Current price unavailable':grams.toFixed(3)+' g'}</p>)}
     <p className="hint">Illustrative 999 metal quantities before GST, premiums and making charges. Adjust the split yourself.</p>
-    {['gold','silver'].map(metal=><History key={metal} metal={metal} observations={observations} period={period} date={market?.asOfDate}/>)}
+    <History key={metal} metal={metal} observations={observations} period={period} date={market?.asOfDate}/>
     <p className="hint">Volatility is the sample standard deviation of changes between observations. Historical simulation uses prices known through each date. BUY matches a rise and WAIT a fall at the next observation. Flat moves, insufficient history and pending outcomes are excluded. This does not measure returns or predict prices.</p>
   </details>;
 }

@@ -161,3 +161,10 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
 .insights summary{cursor:pointer;color:var(--accent);font-weight:700;padding:10px 0}
 .insights .target-row{gap:8px;align-items:center;flex-wrap:wrap;color:var(--ink)}
 .insights meter{flex:1;min-width:50px}
+.city-rates{margin-bottom:18px}
+.city-rates h2{font-size:18px;line-height:1.35;margin:0 0 12px}
+.city-rates .periods{background:var(--raised);border-radius:8px;padding:3px}
+.city-rates .periods button{flex:1;font-size:14px;font-weight:700}
+.city-rates .target-row strong{font-size:18px}
+.single-rate{grid-template-columns:minmax(0,1fr)}
+.city-rates select{width:100%;min-height:44px;border:1px solid var(--border);border-radius:8px;background:var(--raised);color:var(--ink);padding:0 12px;margin-bottom:10px;font:inherit}

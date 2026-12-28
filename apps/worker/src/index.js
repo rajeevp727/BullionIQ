@@ -1,3 +1,5 @@
+import { fetchCities } from './city-provider.js';
+import { cities } from './cities.js';
 import { randomUUID } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
 import { fetchHistory } from './provider.js';
@@ -28,6 +30,9 @@ try {
   const observations = await upsertObservations(incoming);
   stage = 'report_analysis';
   const report = buildReport(observations, today);
+  report.cities = await fetchCities(today);
+  const missing = Object.keys(cities).filter(city=>!report.cities[city]);
+  if (missing.length) event('city_rates_unavailable',{missing},'warn');
   report.collection = completeCollection(plan);
   stage = 'report_storage';
   await saveReport(report);
