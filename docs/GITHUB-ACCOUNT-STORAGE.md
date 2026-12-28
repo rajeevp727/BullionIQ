@@ -26,7 +26,9 @@ deployment is authorized by a data commit.
    their backup key. Open Settings > GitHub account storage.
 4. For the first device, select Create a new shared account and generate a
    new random 256-bit repository recovery key. Save the key securely outside
-   the repository, then enter the PAT and explicitly confirm creation.
+   the repository, re-enter the saved copy, then explicitly confirm creation.
+   Reconnect mode hides creation. If a first write was interrupted, reconnect
+   with the saved key to check for a committed file before starting over.
    A wrong key produces a different opaque filename; never select Create
    simply because reconnect failed.
 5. On another device, sign in as the same TriSend account, enter the same

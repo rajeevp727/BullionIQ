@@ -243,7 +243,9 @@ export default function App() {
     try {
       return await enqueueAccountSync(userId,async()=>{
         if(!guard())throw new Error('Account changed.');
-        if(credentials.create && !credentials.recoveryKey)throw new Error('Recovery key required.');
+        if(credentials.create && (!accountReady || await repositoryModeRequired(userId)))
+          throw new Error('Reconnect the existing account or explicitly switch to device-only storage first.');
+        if(!guard())throw new Error('Account changed.');
         // Persist the reconnect requirement before trying any remote write.
         await requireRepositoryMode(userId,true);
         if(!guard())throw new Error('Account changed.');
