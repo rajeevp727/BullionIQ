@@ -36,7 +36,11 @@ deployment is authorized by a data commit.
    account. Existing local records are not overwritten or silently merged.
    Back up divergent ledgers and explicitly restore only after reviewing.
 6. Reconnect after reload or sign-out. The only persisted mode preference is a
-   nonsecret account-scoped reconnect flag. A previously connected device does
+   nonsecret account-scoped reconnect flag. A failed initial identity check,
+   key check or local encryption leaves device-only editing available. For a
+   new account the flag is saved just before the first upload. If the upload
+   fails or its result is unclear, reconnect with the saved key to check it.
+   Existing shared accounts stay locked on failed reconnect attempts. A previously connected device does
    not silently switch to local writes. Explicit device-only mode is separate
    and does not copy the shared ledger; export the shared backup first.
 

@@ -126,3 +126,50 @@ test('only nonsecret reconnect flag persists and is isolated by account',async()
  await requireRepositoryMode('private-user',false,storage);
  assert.equal(values.size,0);
 });
+
+function setupClient(f,recoveryKey,activate,guard=()=>true) {
+  return connectRepositoryStore({accountId:'private-user',token,recoveryKey,guard,activate,fetchImpl:f.fetchImpl});
+}
+
+test('failed identity, missing file and invalid initial document leave device mode unchanged',async()=>{
+  const f=fixture(),key=createRepositoryRecoveryKey();
+  let activations=0;
+  const activate=()=>{activations++;};
+  const client=await setupClient(f,key,activate);
+  await assert.rejects(client.connect(),/No encrypted account/);
+  await assert.rejects(client.create(()=>initialAccount('wrong')),/ownership/);
+  f.setOwner({login:'other',id:1});
+  await assert.rejects(setupClient(f,key,activate),/owner/);
+  assert.equal(activations,0);
+  assert.ok(f.requests.every(r=>r.method==='GET'));
+});
+
+test('first upload waits for durable mode selection and rechecks sign-out before sending',async()=>{
+  const f=fixture(),key=createRepositoryRecoveryKey();
+  const seed=()=>initialAccount('private-user');
+  const blocked=await setupClient(f,key,async()=>{throw Error('storage full');});
+  await assert.rejects(blocked.create(seed),/storage full/);
+  let active=true;
+  const signedOut=await setupClient(f,key,async()=>{active=false;},()=>active);
+  await assert.rejects(signedOut.create(seed),/ended/);
+  assert.ok(f.requests.every(r=>r.method==='GET'));
+});
+
+test('uncertain first upload requires reconnect and a verified read activates the second device',async()=>{
+  const f=fixture(),key=createRepositoryRecoveryKey(),doc=initialAccount('private-user');
+  let required=false,second=0;
+  const client=await setupClient(f,key,()=>{required=true;});
+  f.beforeWrite(()=>assert.equal(required,true));
+  f.loseAck();
+  await assert.rejects(client.create(()=>doc),/Refresh to verify/);
+  assert.equal(required,true);
+  const other=await setupClient(f,key,()=>{second++;});
+  assert.equal(second,0);
+  assert.deepEqual(await other.connect(),doc);
+  assert.equal(second,1);
+  assert.equal(f.requests.filter(r=>r.method==='PUT').length,1);
+  const path=(await openRepositoryAccount('private-user',key)).path;
+  f.files.set(path,'{}');
+  await assert.rejects(other.connect());
+  assert.equal(second,1);
+});

@@ -20,7 +20,7 @@ async function blobSha(raw) {
 
 // Exactly one verified owner, one repository, one branch, one account path.
 // No general-purpose GitHub API exposed and no credentials outside this closure.
-export async function connectRepositoryStore({accountId, token, recoveryKey, guard, fetchImpl=fetch}) {
+export async function connectRepositoryStore({accountId, token, recoveryKey, guard, activate=()=>{}, fetchImpl=fetch}) {
   if(typeof guard!=='function'||!guard())throw new Error('Sign in before connecting repository storage.');
   if(typeof token!=='string'||!/^github_pat_[A-Za-z0-9_]{60,}$/.test(token))throw new Error('Enter a fine-grained GitHub personal access token.');
   const cryptoAccount = await openRepositoryAccount(accountId,recoveryKey);
@@ -77,6 +77,10 @@ export async function connectRepositoryStore({accountId, token, recoveryKey, gua
   async function write(previous, document) {
     const raw=await cryptoAccount.seal(document), sha=await blobSha(raw);
     check();
+    // Once the first PUT leaves the browser, a lost response may still mean
+    // success. Persist the reconnect requirement before that boundary.
+    if(!previous)await activate();
+    check();
     const response=await request(endpoint(cryptoAccount.path),'PUT',{
       message:'data: update encrypted account',
       content:base64(encoder.encode(raw)),branch:STORAGE_BRANCH,...(previous?{sha:previous.sha}:{})
@@ -111,7 +115,14 @@ export async function connectRepositoryStore({accountId, token, recoveryKey, gua
     check();
     return Object.freeze({
       close:stop,
-      connect:()=>ordered(async()=>{const result=await read(true);if(!result)throw new Error('No encrypted account found. Check your original recovery key.');return result.document;}),
+      connect:()=>ordered(async()=>{
+        const result=await read(true);
+        if(!result)throw new Error('No encrypted account found. Check your original recovery key.');
+        check();
+        await activate();
+        check();
+        return result.document;
+      }),
       // New remote files are created only by an explicitly confirmed action.
       create:localSeed=>ordered(async()=>{
         if(await read(true))throw new Error('This encrypted account already exists. Connect instead.');
