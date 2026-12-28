@@ -587,3 +587,7 @@ The owner superseded optional Cloudflare D1 with a separate private GitHub stora
 ## F107 — Same-repository React-only storage
 
 Owner approved personal mode with a fine-grained GitHub PAT and independently generated recovery key entered on each device. Replace active TriSend shared CRUD with browser-local HKDF/HMAC/AES-GCM and fixed GitHub Contents API access to the existing repository's account-data branch. No actual account records, secret provisioning, external service or publication. See [GitHub operations](GITHUB-ACCOUNT-STORAGE.md). Real credentials, repository branch rules and live two-device acceptance remain external.
+
+## F110–F115 — Shared ledger reliability and release verification
+
+See [release scope and external checks](FINAL-READINESS.md). These changes ship together through one approved main release. The Android WebView and installed web app consume the same site. No native binary changes are required.

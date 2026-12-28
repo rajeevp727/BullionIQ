@@ -1,4 +1,4 @@
-# BullionIQ production readiness — F106
+# BullionIQ production readiness — F115
 
 ## Repository scope and current architecture
 
@@ -6,11 +6,11 @@ React/Vite static frontend (web, Android WebView, and iOS installable web app), 
 
 ## Repository certification (not production certification)
 
-The F106 minimum active regression inventory is 317: 58 worker, 172 web and 87 operational tests (all must pass, no skipped/failed/cancelled tests). CI requires strict high-severity npm audit, exact same-commit/run/attempt evidence, full build, 27 isolated real Chromium account groups, four compiled desktop/mobile UI groups, mobile install asset checks, targeted SAST with zero findings, and static-only source/bundle checks. Prior retired-backend test totals are not comparable.
+The F115 minimum active regression inventory is 339: 58 worker, 194 web and 87 operational tests (all must pass, no skipped/failed/cancelled tests). CI requires strict high-severity npm audit, exact same-commit/run/attempt evidence, full build, 29 isolated real Chromium account groups, four compiled desktop/mobile UI groups, mobile install asset checks, targeted SAST with zero findings, and static-only source/bundle checks. Prior retired-backend test totals are not comparable.
 
 The new release artifact gate permits only the expected HTML, manifest, hosting configuration, three icons, the two public market JSON files and hashed JS/CSS bundles. It rejects unexpected files, source maps, symlinks/hardlinks, arbitrary private JSON names, missing assets, inconsistent public source bytes and weakened hosting policy. It validates exact public observation fields, recomputes the report and collection metadata using the worker rules, and checks the actual gzip budgets. Evidence contains a SHA-256 digest of the sorted file inventory (paths, sizes, file digests), market report date/status, collection timing, mobile assets and build sizes. A historical but internally consistent market snapshot is not evidence of a current live feed. Reports and logs do not include private account records or provider secrets.
 
-After GitHub CI succeeds, the repository certification artifact still declares production and actual cost unverified. It does not prove a comprehensive penetration test, the safety of a compromised origin/browser, the physical device, the cloud keyring or the state of production.
+After GitHub CI succeeds, the repository certification artifact still declares production and actual cost unverified. It does not prove a comprehensive penetration test, the safety of a compromised origin/browser, the physical device, owner token permissions or the state of production.
 
 ## Approval and release safety
 
@@ -34,8 +34,15 @@ The previously owner-approved manual daily-collection publication route is still
 | Cost and operations | Offline zero-cost evidence validator | Actual INR invoices, shared domain/identity allocation, free plan limits, operator-approved monitoring and rollback |
 | Accessibility and security | Targeted runtime/static checks and compiled UI | Actual-device accessibility and authorized penetration/security acceptance; user end-to-end sign-off |
 
-## Decision
+## F110–F115 release scope
 
-Repository-ready once all same-run checks pass. **Production acceptance remains blocked by external verification and explicit owner release approval.** No new resources, paid upgrades, secrets, production deployment or actual private-data migration are performed here. No percentage of production readiness is invented.
+- F110 exercises two isolated client instances in Chromium with an in-memory GitHub API. It verifies create, read, edit, delete and duplicate suppression. Node tests cover separate encrypted backup recovery and conflicting writes.
+- F111 pauses polling in hidden tabs and during reported outages. Reconnection or focus refreshes the shared account. An unsaved draft remains in memory while open. A user retry of the same draft preserves the purchase ID. There is no offline write queue. Check the shared ledger after an interrupted save before starting another draft.
+- F112 signs out after ten minutes without trusted interaction, including time spent in the background. Resume checks the deadline. Unsaved drafts can be lost at sign-out. Remote session revocation requires connectivity.
+- F113 loads chart code on demand, coalesces overlapping refresh requests, preserves unchanged ledger references and improves mobile form sizing.
+- F114 requires the full regression, browser, audit, source and artifact checks above.
+- F115 ties repository evidence to the tested commit. Release through the approved main workflow and verify the published bytes, headers and UI. Record live authentication, token permissions and physical-device checks separately.
 
-F106 supersedes the Cloudflare activation checklist with [GitHub storage operations](GITHUB-ACCOUNT-STORAGE.md). Recommended next steps: verify the private repo and safe TriSend release settings; separately design public-data-only publication that cannot deploy application code (if requested); review actual auth and device acceptance; run approved release only after external blockers are resolved or explicitly accepted.
+## Recovery
+
+If live verification fails, inspect the published artifact before another upload. For a software rollback, revert the release through a reviewed PR, run full CI and obtain approval for the replacement release. Preserve account-data history and local backups. Never reset the data branch as a software rollback. See [GitHub storage operations](GITHUB-ACCOUNT-STORAGE.md).

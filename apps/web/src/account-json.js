@@ -72,6 +72,8 @@ export function changeLedger(doc, patch, baseline) {
     const key = upsert?.id ?? deleteId;
     const old = baseline?.purchases.find(p=>p.id===key);
     const now = current.purchases.find(p=>p.id===key);
+    // The previous PUT may have committed even if the response was lost.
+    if (!old && upsert && now && JSON.stringify(now)===JSON.stringify(upsert)) return doc;
     if (JSON.stringify(old)!==JSON.stringify(now)) throw new Error('Purchase changed in another tab. Reopen purchases and retry.');
     next.purchases=applyPurchaseOperation(current.purchases,patch.purchaseOperation);
   } else if (patch.purchases) {

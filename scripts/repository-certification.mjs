@@ -4,6 +4,7 @@ import { appendFileSync, lstatSync, readFileSync, writeFileSync } from 'node:fs'
 import { isAbsolute, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 export const GROUPS=Object.freeze([
+ 'two Chromium clients verify encrypted repository CRUD and duplicate suppression with simulated GitHub',
  'clean initialization and isolation','concurrent independent transactions preserve both purchases',
  'successful update retains previous version','stale concurrent edit rejected','successful delete persists one remaining purchase',
  'invalid mutation aborts without data loss','sign-out guard prevents queued write','different account cannot import exported JSON',
@@ -20,7 +21,7 @@ export function parseUiReport(report) {
   return [...UI_GROUPS];
 }
 const MAX_BYTES = 2 * 1024 * 1024;
-const MINIMUMS = Object.freeze({ worker: 58, web: 180, operations: 87 });
+const MINIMUMS = Object.freeze({ worker: 58, web: 194, operations: 87 });
 const STATIC_MINIMUMS = Object.freeze({ javascript: 51, androidJava: 3, androidManifest: 1, workflows: 6, credentialFiles: 148 });
 const TAP_KEYS = ['tests','pass','fail','cancelled','skipped','todo'];
 const integer = n => Number.isSafeInteger(n) && n >= 0;
@@ -123,7 +124,7 @@ export const EXTERNAL_GATES=Object.freeze([
   'google_microsoft_live_oauth_pkce_and_login_csrf','actual_browser_device_storage_lifecycle_and_account_switch',
   'live_market_feed_and_0800_ist_timing','private_json_export_restore_on_actual_device',
   'configured_android_apk_and_physical_device','installed_ios_web_app_and_physical_device','browser_accessibility_and_deployed_security_acceptance',
-  'actual_inr_operating_cost_and_plan_limits','owner_end_to_end_acceptance','configured_private_github_repository_trisend_keyring_and_live_cross_platform_sync','actual_key_recovery_and_historical_archive_migration','live_market_publication_without_software_release'
+  'actual_inr_operating_cost_and_plan_limits','owner_end_to_end_acceptance','owner_github_token_scope_same_repo_live_sync_and_recovery','actual_key_recovery_and_historical_archive_migration','live_market_publication_without_software_release'
 ]);
 export function combineEvidence(context,web,webResult) {
   validateContext(context);

@@ -1,3 +1,4 @@
+import {verifyRepository} from './browser-repository.mjs';
 import { createRepositoryRecoveryKey, openRepositoryAccount } from '/apps/web/src/repository-crypto.js';
 import { DB_NAME, DB_VERSION, initialAccount, initializeAccount, transactAccount, changeLedger, restoreLedger, changeAlerts, collectLocalAlerts, decodeAccount, combineImportedAccount } from '/apps/web/src/account-json.js';
 import { parseEncrypted,sealBackup,openBackup,decryptJson } from '/apps/web/src/account-crypto.js';
@@ -28,6 +29,7 @@ try {
     const archive=await createLegacyVault().read(a.accountId);
     pass('historical archive survives browser restart',archive.entries.some(e=>e.raw==='damaged-original-sentinel')&&archive.entries.some(e=>e.raw==='interrupted-new-sentinel')&&localStorage.getItem('bullioniq:user-data:v1:account:'+a.accountId+':repair-original')===null);
   } else {
+    pass('two Chromium clients verify encrypted repository CRUD and duplicate suppression with simulated GitHub',await verifyRepository(purchase));
     const legacy=initialAccount('synthetic-a');
     const legacyDB=await new Promise((resolve,reject)=>{const req=indexedDB.open(DB_NAME,1);req.onupgradeneeded=()=>req.result.createObjectStore('accounts');req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});
     await new Promise((resolve,reject)=>{const tx=legacyDB.transaction('accounts','readwrite');tx.objectStore('accounts').put(JSON.stringify(legacy),'synthetic-a');tx.oncomplete=resolve;tx.onabort=reject;});

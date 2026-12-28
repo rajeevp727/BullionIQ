@@ -173,3 +173,33 @@ test('uncertain first upload requires reconnect and a verified read activates th
   await assert.rejects(other.connect());
   assert.equal(second,1);
 });
+
+test('same draft retry after lost acknowledgement reads committed purchase without duplicate PUT',async()=>{
+  const f=fixture(),client=await connect(f,createRepositoryRecoveryKey());
+  const original=await client.create(()=>initialAccount('private-user'));
+  const submit=d=>changeLedger(d,{purchaseOperation:{upsert:purchase}},original.ledger);
+  f.loseAck();
+  await assert.rejects(client.transact(submit),/Refresh/);
+  const recovered=await client.transact(submit);
+  assert.deepEqual(recovered.ledger.purchases,[purchase]);
+  await assert.rejects(client.transact(d=>changeLedger(d,{purchaseOperation:{upsert:{...purchase,totalPaid:999}}},original.ledger)),/changed/);
+  assert.equal(f.requests.filter(r=>r.method==='PUT').length,2);
+});
+
+test('reauthenticated second device restores encrypted export and rejects cross-account backup',async()=>{
+  const {openBackup,sealBackup}=await import('./account-crypto.js');
+  const {combineImportedAccount}=await import('./account-json.js');
+  const f=fixture(),key=createRepositoryRecoveryKey(),a=await connect(f,key);
+  await a.create(()=>initialAccount('private-user'));
+  const added=await a.transact(d=>changeLedger(d,{purchaseOperation:{upsert:purchase}},d.ledger));
+  const backup=await sealBackup(JSON.stringify(added),'private-user');
+  await a.transact(d=>changeLedger(d,{purchaseOperation:{deleteId:purchase.id}},d.ledger));
+  a.close();
+  const b=await connect(f,key);
+  assert.deepEqual((await b.connect()).ledger.purchases,[]);
+  await assert.rejects(openBackup(backup.raw,'other',backup.recoveryKey));
+  const plain=await openBackup(backup.raw,'private-user',backup.recoveryKey);
+  const restored=await b.transact(d=>combineImportedAccount(d,plain));
+  assert.deepEqual(restored.ledger.purchases,[purchase]);
+  assert.deepEqual(restored.backup.purchases,[]);
+});
