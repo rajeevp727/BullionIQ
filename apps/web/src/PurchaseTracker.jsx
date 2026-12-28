@@ -1,3 +1,4 @@
+import PortfolioAnalysis from './PortfolioAnalysis.jsx';
 import { saveInAndroid } from './native-export.js';
 import { useEffect, useMemo, useState, useRef } from 'react';
 import { Download, Plus, Trash2, Pencil } from 'lucide-react';
@@ -80,6 +81,7 @@ export default function PurchaseTracker({ userData, onUserDataChange, syncError,
     <div className="purchase-summary"><article><span>Total recorded spend</span><strong>{inr(totals.spend)}</strong></article><article><span>Total gold accumulated</span><strong>{totals.gold.toFixed(3)} g</strong></article><article><span>Total silver accumulated</span><strong>{totals.silver.toFixed(3)} g</strong></article></div>
     <div className="section-heading"><div><div className="eyebrow">MONTHLY TARGETS</div><h2>Accumulation progress</h2></div><span className="asof">{currentMonth()}</span></div>
     <div className="purchase-summary target-summary">{['gold','silver'].map(metal => <article key={metal}><span>{metal === 'gold' ? `Gold · target ${userData?.targets?.gold ?? 2}g` : `Silver · target ${userData?.targets?.silver ?? 200}g`}</span><strong>{monthly[metal].grams} / {monthly[metal].target} g</strong><div className="progress-track"><div style={{ width: Math.min(100, monthly[metal].percent) + '%' }}/></div><small>{monthly[metal].percent.toFixed(1)}% achieved</small></article>)}</div>
+    <PortfolioAnalysis records={purchases} market={marketReport} today={today()}/>
     <div className="section-heading purchase-list-heading"><div><div className="eyebrow">INVOICE HISTORY</div><h2>Recorded purchases ({purchases.length})</h2></div><div className="purchase-actions"><button className="refresh" onClick={exportCsv} disabled={!purchases.length}><Download size={15}/> Export all CSV</button><button className="refresh" onClick={()=>{draftId.current=null;setEditingId(null);setForm({ date: today(), metal: 'gold', purity: '999', weightGrams: '', ratePerGram: '', gstPercent: '3', makingCharges: '0', jeweller: '', notes: '' });setShowForm(true);setError('')}}><Plus size={15}/> Add purchase</button></div></div>
     {showForm && conflict && <section className="mini-panel" role="alert">
       <h3>{latest?'Invoice changed on another device':'Invoice deleted on another device'}</h3>

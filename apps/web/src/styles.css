@@ -157,3 +157,7 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
   .header-actions .refresh:disabled svg{animation:refresh-spin 1s linear infinite}
   @keyframes refresh-spin{to{transform:rotate(360deg)}}
 }
+.insights{margin:14px 0;font-size:14px;overflow-wrap:anywhere}
+.insights summary{cursor:pointer;color:var(--accent);font-weight:700;padding:10px 0}
+.insights .target-row{gap:8px;align-items:center;flex-wrap:wrap;color:var(--ink)}
+.insights meter{flex:1;min-width:50px}
