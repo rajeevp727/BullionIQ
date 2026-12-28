@@ -80,7 +80,12 @@ export function changeLedger(doc, patch, baseline) {
     next.purchases=applyPurchaseChanges(baseline.purchases,patch.purchases,current.purchases);
   }
   for (const key of ['profile','targets']) if (Object.hasOwn(patch,key) && JSON.stringify(baseline?.[key])!==JSON.stringify(current[key])) throw new Error('Settings changed in another tab. Reopen settings and retry.');
-  return {...doc,revision:id(),backup:current,ledger:record(next)};
+  const updated={...doc,revision:id(),backup:current,ledger:record(next)};
+  // Exercise recovery in memory before committing. Never write the rehearsal.
+  const restored=restoreLedger(updated,{current:updated.ledger,backup:current});
+  if (JSON.stringify(ledger(restored.ledger))!==JSON.stringify(ledger(current)))
+    throw new Error('Automatic backup verification failed. No changes saved.');
+  return updated;
 }
 export function restoreLedger(doc, preview) {
   if (!doc.backup || doc.ledger.revision !== preview?.current?.revision || doc.backup.revision !== preview?.backup?.revision) throw new Error('Ledger or backup changed. Reload preview.');

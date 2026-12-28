@@ -25,3 +25,10 @@ bullioniq-private-cache-recovery*.json
 .wrangler/
 .dev.vars
 .dev.vars.*
+
+# Release signing material is supplied outside the checkout.
+*.jks
+*.keystore
+*.p12
+*.pfx
+**/keystore.properties

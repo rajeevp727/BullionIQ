@@ -1,3 +1,4 @@
+import { AndroidUpdate } from "./AndroidUpdate.jsx";
 import { useState, useRef, useEffect } from 'react';
 import { CalendarDays, ShieldCheck, UserRound } from 'lucide-react';
 import { validateSettings } from './settings-validation.js';
@@ -49,6 +50,7 @@ export default function SettingsPanel({ userData, onSave, syncError, onExportRec
     {onExportLocal && <button type="button" className="text-button" disabled={busy||Boolean(recoveryKey)} onClick={()=>exportRecovery(onExportLocal)}>Export previous device-local data</button>}
     {onOpenRepair && <div className="integration-note"><button type="button" className="text-button" disabled={busy} onClick={()=>{try { const snapshot=onOpenRepair(); setRepair(snapshot); setCorrected(snapshot.raw); setConfirmed(false); setMessage('Edit the damaged JSON only after exporting a private backup.'); } catch (error) { setMessage(error.message); }}}>Open damaged account cache for repair</button>{repair && <><label>Corrected ledger JSON<textarea rows={6} value={corrected} disabled={busy} onChange={e=>{setCorrected(e.target.value);setConfirmed(false);}}/></label><label><input type="checkbox" checked={confirmed} disabled={busy} onChange={e=>setConfirmed(e.target.checked)}/> I reviewed this corrected ledger and exported a private backup.</label><p>Repair writes only to this browser; the original is retained. Sign in again to resume normal synchronization.</p><button type="button" className="text-button" disabled={busy} onClick={()=>{setRepair(null);setCorrected('');setConfirmed(false);}}>Cancel repair</button><button type="button" className="primary-button" disabled={!confirmed || busy} onClick={async()=>{setBusy(true);try { const repaired=await onApplyRepair(repair,corrected); setProfile(repaired.profile); setTargets(repaired.targets); setRepair(null);setCorrected('');setConfirmed(false);setMessage('Local repair saved. Sign out and back in to resume synchronization.'); } catch(error){setMessage(error.message);} finally {setBusy(false);}}}>Save local repair</button></>}</div>}
     </details>
+    <AndroidUpdate />
     <p className="privacy-note"><ShieldCheck size={14}/> Email address is managed by your verified sign-in provider.</p>
   </section>;
 }

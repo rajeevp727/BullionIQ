@@ -9,4 +9,5 @@
     <string name="close_app">Close BullionIQ?</string>
     <item name="bullion_workspace" type="id"/>
     <item name="bullion_intro_view" type="id"/>
+    <string name="release_confirmation">Open the official GitHub release in your browser? Back up your purchases first. Never uninstall to bypass a signature warning.</string>
 </resources>

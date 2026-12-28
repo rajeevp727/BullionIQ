@@ -107,7 +107,7 @@ public final class MainActivity extends Activity {
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         settings.setJavaScriptCanOpenWindowsAutomatically(false);
         settings.setSupportMultipleWindows(false);
-        settings.setUserAgentString(settings.getUserAgentString() + " BullionIQAndroid/1");
+        settings.setUserAgentString(settings.getUserAgentString() + " BullionIQAndroid/1 BullionBuild/" + BuildConfig.VERSION_CODE);
         WebView.setWebContentsDebuggingEnabled(false);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, false);
         web.setWebViewClient(new WebViewClient() {
@@ -177,6 +177,20 @@ public final class MainActivity extends Activity {
                 (view, message, sourceOrigin, isMainFrame, reply) -> {
                     if (!isMainFrame || !NavigationPolicy.allows(SITE, sourceOrigin.toString()) ||
                             !NavigationPolicy.allows(SITE, view.getUrl())) return;
+                    if ("open-verified-releases".equals(message.getData())) {
+                        new AlertDialog.Builder(this)
+                            .setMessage(R.string.release_confirmation)
+                            .setNegativeButton(android.R.string.cancel, null)
+                            .setPositiveButton(android.R.string.ok, (dialog, which) -> {
+                                try {
+                                    startActivity(new Intent(Intent.ACTION_VIEW,
+                                        Uri.parse("https://github.com/rajeevp727/BullionIQ/releases/latest")));
+                                } catch (ActivityNotFoundException error) {
+                                    Toast.makeText(this, R.string.download_unavailable, Toast.LENGTH_LONG).show();
+                                }
+                            }).show();
+                        return;
+                    }
                     receiveExport(message.getData());
                 });
         }

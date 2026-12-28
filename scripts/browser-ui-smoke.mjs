@@ -130,7 +130,7 @@ try{
     }
     await waitFor(visible('.price-chart-grid'),'price charts '+mode);
     if (!live && historyRequests !== 2) throw new Error('Unexpected number of history requests');
-    const snapshotDate=await evaluate(`(async()=>{const r=await fetch('./data/report.json',{cache:'no-store'});return (await r.json()).asOfDate})()`);
+    const snapshotDate=await evaluate(`document.querySelector('[aria-label="Prices page"]').dataset.reportDate`);
     const today=await evaluate(`(()=>{const p=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());const get=k=>p.find(x=>x.type===k).value;return get('year')+'-'+get('month')+'-'+get('day')})()`);
     if(snapshotDate!==today){
       await waitFor(visible('.market-historical')+' && !document.querySelector(".signal.buy")','historical report suppresses current BUY '+mode);
