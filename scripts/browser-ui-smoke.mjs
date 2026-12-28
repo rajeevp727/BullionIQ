@@ -205,6 +205,27 @@ try{
     if(exceptions.length)throw new Error('UI runtime exception: '+exceptions[0]);
   }
   if (!live) {
+    // Synthetic bridge: withhold acknowledgement to prove private content cannot render early.
+    const captureMock=await call('Page.addScriptToEvaluateOnNewDocument',{source:`
+      Object.defineProperty(navigator,'userAgent',{value:navigator.userAgent+' BullionIQAndroid/1 BullionCapture/1'});
+      window.captureRequests=[];
+      window.BullionIQFiles={postMessage:value=>window.captureRequests.push(value),onmessage:null};
+    `});
+    await call('Page.navigate',{url:web+'/?smoke=capture'});
+    await waitFor('window.captureRequests?.at(-1)?.startsWith("capture:public:")','public capture handshake');
+    if(await evaluate('!!document.querySelector(".overview-targets")'))throw new Error('Private targets visible on public Android Home');
+    await evaluate('window.BullionIQFiles.onmessage({data:window.captureRequests.at(-1)}); true');
+    await click('(()=>{[...document.querySelectorAll(".workspace-nav a")].find(a=>a.hash==="#portfolio").click();return true})()');
+    await waitFor('window.captureRequests.at(-1).startsWith("capture:private:")','private capture handshake');
+    if(await evaluate(visible('[aria-label="Portfolio page"]')))throw new Error('Private portfolio rendered before protection acknowledgement');
+    await evaluate('window.BullionIQFiles.onmessage({data:window.captureRequests[0]}); true');
+    if(await evaluate(visible('[aria-label="Portfolio page"]')))throw new Error('Stale capture acknowledgement exposed portfolio');
+    await evaluate('window.BullionIQFiles.onmessage({data:window.captureRequests.at(-1)}); true');
+    await waitFor(visible('[aria-label="Portfolio page"]')+' && '+visible('.overview-targets'),'protected portfolio and targets');
+    await click('(()=>{[...document.querySelectorAll(".workspace-nav a")].find(a=>a.hash==="#home").click();return true})()');
+    await waitFor('window.captureRequests.at(-1).startsWith("capture:public:") && !'+visible('[aria-label="Portfolio page"]'),'return to public Home');
+    await call('Page.removeScriptToEvaluateOnNewDocument',{identifier:captureMock.identifier});
+    await call('Page.navigate',{url:web+'/?smoke=postcapture'});
     await waitFor('!!navigator.serviceWorker?.controller','public cache activation');
     simulateOffline=true;
     await call('Page.navigate',{url:web+'/'});
