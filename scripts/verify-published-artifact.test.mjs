@@ -9,7 +9,7 @@ const config=JSON.parse(await readFile(new URL('../apps/web/public/staticwebapp.
 async function fixture(t){
  const dir=await mkdtemp(join(tmpdir(),'bullion-public-'));t.after(()=>rm(dir,{recursive:true,force:true}));
  for(const p of ['data','icons','assets'])await mkdir(join(dir,p));
- for(const path of ['index.html','manifest.webmanifest','data/report.json','data/observations.json','icons/bullion-180.png','icons/bullion-192.png','icons/bullion-512.png','assets/index.js'])await writeFile(join(dir,path),path);
+ for(const path of ['index.html','offline.js','manifest.webmanifest','data/report.json','data/observations.json','icons/bullion-180.png','icons/bullion-192.png','icons/bullion-512.png','assets/index.js'])await writeFile(join(dir,path),path);
  await writeFile(join(dir,'staticwebapp.config.json'),JSON.stringify(config));
  const request=async url=>{const path=new URL(url).pathname.slice(1)||'index.html';return new Response(await readFile(join(dir,path)),{headers:{'content-type':path.endsWith('.json')?'application/json':'text/html',...config.globalHeaders}})};
  return {dir,request};
@@ -17,7 +17,7 @@ async function fixture(t){
 test('publication requires exact current HTML, data, mobile icons and bundled assets',async t=>{
  const {dir,request}=await fixture(t);
  const result=await verifyPublishedArtifact(origin,dir,request);
- assert.equal(result.length,11);assert(result.every(c=>c.passed));
+ assert.equal(result.length,12);assert(result.every(c=>c.passed));
 });
 test('placeholder and stale public data cannot pass exact publication check',async t=>{
  const {dir,request}=await fixture(t);

@@ -15,3 +15,7 @@ class ApplicationBoundary extends Component {
 createRoot(document.getElementById('root')).render(
   <React.StrictMode><ApplicationBoundary><App /></ApplicationBoundary></React.StrictMode>
 );
+
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/offline.js').catch(()=>{ /* online-only browser */ });
+}

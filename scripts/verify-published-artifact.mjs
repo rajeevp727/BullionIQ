@@ -10,7 +10,7 @@ export async function verifyPublishedArtifact(web, directory, request=fetch) {
   const expectedCsp=config.globalHeaders?.['Content-Security-Policy'];
   if(typeof expectedCsp!=='string')throw new Error('Missing expected hosting policy');
   const checks=await verifyDeployment(web,request,expectedCsp);
-  const files=['index.html','manifest.webmanifest','data/report.json','data/observations.json','icons/bullion-180.png','icons/bullion-192.png','icons/bullion-512.png'];
+  const files=['index.html','offline.js','manifest.webmanifest','data/report.json','data/observations.json','icons/bullion-180.png','icons/bullion-192.png','icons/bullion-512.png'];
   const assets=await readdir(resolve(directory,'assets'),{withFileTypes:true});
   if(!assets.length || assets.some(entry=>!entry.isFile()))throw new Error('Incomplete static asset directory');
   files.push(...assets.map(entry=>'assets/'+entry.name));

@@ -413,7 +413,9 @@ export default function App() {
       if (!response.ok) throw new Error();
       const next = await response.json();
       if (request.signal.aborted) return;
-      setReport(next);
+      setReport(response.headers.get('X-BullionIQ-Offline')==='true'
+        ? {...next,offline:true,gold:{...next.gold,status:'STALE_DATA'},silver:{...next.silver,status:'STALE_DATA'}}
+        : next);
       setObservations(null);
     } catch {
       if (request.signal.aborted) return;
@@ -429,7 +431,7 @@ export default function App() {
   }, []);
   // The scheduled collector publishes data to main, independently of app releases.
   useEffect(() => {
-    if (loading || report?.asOfDate === marketDay || !import.meta.env.PROD ||
+    if (loading || (report?.asOfDate === marketDay && !report.offline) || !import.meta.env.PROD ||
         location.hostname !== 'zealous-glacier-0da209200.4.azurestaticapps.net') return;
     let active=true, pending=false;
     const controller=new AbortController();
@@ -538,6 +540,7 @@ export default function App() {
         </div>
         <div className="page-title"><h1 aria-live="polite">{title}</h1><p className="subheading">{description}</p></div>
       </header>
+      {report?.offline && <p className="notice" role="status">Offline snapshot · {formatDate(report.asOfDate)}. Live signals and valuations paused.</p>}
       {expired && !authSession && <p role="status" className="notice">Signed out after 10 minutes of inactivity. Sign in again in Settings.</p>}
       {authSession && refreshError && <p role="status" className="notice">{refreshError}<button className="text-button" onClick={()=>retrySync(n=>n+1)}>Retry sync</button></p>}
       {section === 'home' && <section aria-label="Home page">

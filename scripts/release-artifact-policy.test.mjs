@@ -21,7 +21,7 @@ async function fixture(t){
 }
 test('validated release provides exact artifact hash, gzip and historical market evidence',async t=>{
  const {verify,dist}=await fixture(t);const a=await verify();
- assert.equal(a.status,'passed_release_artifact_policy');assert.equal(a.fileCount,10);assert.equal(a.market.reportCurrent,false);assert.equal(a.liveDeploymentVerified,false);assert.match(a.manifestSha256,/^[a-f0-9]{64}$/);
+ assert.equal(a.status,'passed_release_artifact_policy');assert.equal(a.fileCount,11);assert.equal(a.market.reportCurrent,false);assert.equal(a.liveDeploymentVerified,false);assert.match(a.manifestSha256,/^[a-f0-9]{64}$/);
  await writeFile(join(dist,'assets/index-Abc12345.js'),'export const x=2;');
  assert.notEqual((await verify()).manifestSha256,a.manifestSha256);
 });

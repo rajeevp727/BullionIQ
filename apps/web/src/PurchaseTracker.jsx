@@ -66,6 +66,23 @@ export default function PurchaseTracker({ userData, onUserDataChange, syncError,
     catch (error) { setError(error.message || 'Could not update browser storage. Export your records before retrying.'); }
     finally { savingRef.current = false; setSaving(false); }
   }
+  async function exportReport(type) {
+    try {
+      const {statement,workbook}=await import('./portfolio-report.js');
+      const bytes=type==='pdf'?statement(purchases):workbook(purchases);
+      const name='bullioniq-purchases.'+type;
+      if (window.BullionIQFiles) {
+        if (!/BullionBuild\/\d+/.test(navigator.userAgent)) throw new Error('Install the latest Android build for PDF and Excel export.');
+        const {base64}=await import('./account-crypto.js');
+        if (saveInAndroid(name,base64(bytes))) return;
+      }
+      const a=document.createElement('a');
+      a.href=URL.createObjectURL(new Blob([bytes],{type:type==='pdf'?'application/pdf':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+      a.download=name;
+      a.click();
+      setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+    } catch(e) {setError(e.message);}
+  }
   function exportCsv() {
     const csv = toPurchaseCsv(purchases);
     if (saveInAndroid('bullioniq-purchases.csv', csv)) return;
@@ -83,6 +100,12 @@ export default function PurchaseTracker({ userData, onUserDataChange, syncError,
     <div className="purchase-summary target-summary">{['gold','silver'].map(metal => <article key={metal}><span>{metal === 'gold' ? `Gold · target ${userData?.targets?.gold ?? 2}g` : `Silver · target ${userData?.targets?.silver ?? 200}g`}</span><strong>{monthly[metal].grams} / {monthly[metal].target} g</strong><div className="progress-track"><div style={{ width: Math.min(100, monthly[metal].percent) + '%' }}/></div><small>{monthly[metal].percent.toFixed(1)}% achieved</small></article>)}</div>
     <PortfolioAnalysis records={purchases} market={marketReport} today={today()}/>
     <div className="section-heading purchase-list-heading"><div><div className="eyebrow">INVOICE HISTORY</div><h2>Recorded purchases ({purchases.length})</h2></div><div className="purchase-actions"><button className="refresh" onClick={exportCsv} disabled={!purchases.length}><Download size={15}/> Export all CSV</button><button className="refresh" onClick={()=>{draftId.current=null;setEditingId(null);setForm({ date: today(), metal: 'gold', purity: '999', weightGrams: '', ratePerGram: '', gstPercent: '3', makingCharges: '0', jeweller: '', notes: '' });setShowForm(true);setError('')}}><Plus size={15}/> Add purchase</button></div></div>
+    {purchases.length>0 && <details className="insights">
+      <summary>Download private statement</summary>
+      <p className="hint">These files include all invoices without seller names or notes. They are unencrypted. Save them privately.</p>
+      <button className="text-button" onClick={()=>exportReport('pdf')}>PDF statement</button>
+      <button className="text-button" onClick={()=>exportReport('xlsx')}>Excel workbook</button>
+    </details>}
     {showForm && conflict && <section className="mini-panel" role="alert">
       <h3>{latest?'Invoice changed on another device':'Invoice deleted on another device'}</h3>
       {latest && <><p>Latest saved invoice</p><pre style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{JSON.stringify(latest,null,2)}</pre>

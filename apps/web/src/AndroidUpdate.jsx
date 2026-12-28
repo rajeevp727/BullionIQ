@@ -21,6 +21,7 @@ export function AndroidUpdate() {
     finally {setBusy(false);}
   }
   return <section className="integration-note">
+    <button type="button" className="text-button" onClick={()=>window.BullionIQFiles.postMessage("configure-lock")}>Manage biometric or device lock</button>
     <strong>Android build {current}</strong>
     <button type="button" className="text-button" disabled={busy} onClick={check}>{busy?'Checking…':'Check for updates'}</button>
     <p role="status">{message}</p>
