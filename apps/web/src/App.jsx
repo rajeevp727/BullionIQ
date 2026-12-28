@@ -23,7 +23,7 @@ const PriceHistoryChart=lazy(()=>import('./PriceHistoryChart.jsx'));
 import { isIsoDate, marketReportView, sourceLabel } from './market-metadata.js';
 import { applyPurchaseOperation, applyPurchaseChanges, createAccountSyncQueue, DEFAULT_USER_DATA, loadAnonymousUserData, assertAnonymousWritable, saveAnonymousUserData } from './cloud-data.js';
 import { initializeAccount, transactAccount, changeLedger, restoreLedger, changeAlerts, alertView, collectLocalAlerts, indiaToday, downloadAccount, readAccountRaw, downloadRawAccount, combineImportedAccount } from './account-json.js';
-import { Activity, Bell, Coins, Gauge, LayoutDashboard, RefreshCw, Settings, ShieldCheck, TrendingUp, X, CalendarDays, UserRound, Chrome, Building2, Wallet } from 'lucide-react';
+import { Activity, Bell, Gauge, LayoutDashboard, RefreshCw, Settings, ShieldCheck, TrendingUp, X, CalendarDays, UserRound, Chrome, Building2, Wallet } from 'lucide-react';
 
 const currencyFormatter = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 });
 const formatINR = value => value == null ? '—' : currencyFormatter.format(value);
@@ -102,7 +102,7 @@ function AuthPanel({ onClose, onAuthenticated, initialNotice }) {
   }
   return <div className="modal-backdrop" role="presentation"><section className="modal auth-modal" role="dialog" tabIndex={-1} aria-modal="true" aria-labelledby="auth-title">
     <button className="modal-close" onClick={()=>{activeRef.current=false;onClose();}} aria-label="Close"><X size={18}/></button>
-    <div className="eyebrow">PRIVATE ACCOUNT</div><h2 id="auth-title">Sign in to BullionIQ</h2><p className="modal-copy">Verify your email with a one-time code through TriSend.</p>
+    <Brand /><h2 id="auth-title">Sign in to BullionIQ</h2><p className="modal-copy">Verify your email with a one-time code through TriSend.</p>
     <div className="auth-divider"><span>EMAIL VERIFICATION</span></div>
     {stage === 'email' ? <form onSubmit={requestOtp}><label htmlFor="auth-email">Email address</label><input id="auth-email" type="email" autoComplete="email" maxLength={254} disabled={busy} required value={email} onChange={e=>{if(!pendingRef.current)setEmail(e.target.value);}} placeholder="you@example.com"/><button className="primary-button" disabled={!apiBase || busy}>{busy ? 'Sending…' : 'Send verification code'}</button></form> : <form onSubmit={verifyOtp}><label htmlFor="auth-otp">Six-digit verification code</label><input id="auth-otp" inputMode="numeric" autoComplete="one-time-code" disabled={busy} maxLength={6} pattern="[0-9]{6}" required value={otp} onChange={e=>{if(!pendingRef.current)setOtp(e.target.value.split('').filter(c => c >= '0' && c <= '9').join('').slice(0,6));}} placeholder="123456"/><button className="primary-button" disabled={!apiBase || busy || otp.length!==6}>{busy ? 'Verifying…' : 'Verify and sign in'}</button><button type="button" className="text-button" disabled={busy} onClick={()=>{if(pendingRef.current)return;setStage('email');setOtp('');setNotice('Enter your email to request a new code.')}}>Use a different email</button></form>}
     {stage === 'email' && isAndroidWorkspace() && <p className="privacy-note">Use email verification in the Android app. Google and Microsoft sign-in remain available on the website.</p>}
@@ -495,7 +495,7 @@ export default function App() {
   return <div className={`shell ${isAndroidWorkspace() ? 'android-workspace' : ''}`}>
     <a className="skip-link" href="#workspace-content" onClick={event=>{event.preventDefault();document.getElementById('workspace-content')?.focus();}}>Skip to dashboard</a>
     <aside className="sidebar">
-      <div className="brand"><div className="brand-mark"><Coins size={22}/></div><span>Bullion<span className="brand-accent">IQ</span></span></div>
+      <Brand />
       <div className="nav-label">WORKSPACE</div>
       <nav className="workspace-nav" aria-label="Workspace navigation">{workspacePages.map(([id, label, Icon]) =>
         <a key={id} href={`#${id}`} aria-label={label} aria-current={section === id ? 'page' : undefined} className={`nav-item ${section === id ? 'active' : ''}`} onClick={()=>setSection(id)}><Icon size={21} aria-hidden="true"/><span>{label}</span></a>
@@ -503,7 +503,7 @@ export default function App() {
       <div className="sidebar-bottom"><div className="secure"><ShieldCheck size={16}/><span>Private workspace<br/><small>Your buying data stays yours</small></span></div></div>
     </aside>
     <main className="main" id="workspace-content" tabIndex={-1}>
-      <header className="header"><div><div className="eyebrow">BULLIONIQ · INDIA / INR</div><h1>{pageHeading[section]}</h1><p className="subheading">{pageDescription[section]}</p></div><div className="header-actions"><button className="icon-button theme-toggle" aria-label={`Switch to ${nextTheme(theme)} theme`} onClick={()=>setTheme(nextTheme(theme))}>{theme === 'dark' ? '☀' : '☾'}</button><button className="icon-button" onClick={()=>{window.location.hash="settings";setSection("settings");}} aria-label="Open settings"><Settings size={17}/></button>{['home','prices'].includes(section) && <button className="refresh" onClick={loadData} disabled={loading}><RefreshCw size={16}/> {loading ? 'Loading…' : 'Refresh'}</button>}</div></header>
+      <header className="header"><div><div className="market-heading"><Brand /><span className="eyebrow">INDIA / INR</span></div><h1>{pageHeading[section]}</h1><p className="subheading">{pageDescription[section]}</p></div><div className="header-actions"><button className="icon-button theme-toggle" aria-label={`Switch to ${nextTheme(theme)} theme`} onClick={()=>setTheme(nextTheme(theme))}>{theme === 'dark' ? '☀' : '☾'}</button><button className="icon-button" onClick={()=>{window.location.hash="settings";setSection("settings");}} aria-label="Open settings"><Settings size={17}/></button>{['home','prices'].includes(section) && <button className="refresh" onClick={loadData} disabled={loading}><RefreshCw size={16}/> {loading ? 'Loading…' : 'Refresh'}</button>}</div></header>
       {expired && !authSession && <p role="status" className="notice">Signed out after 10 minutes of inactivity. Sign in again in Settings.</p>}
       {authSession && refreshError && <p role="status" className="notice">{refreshError}</p>}
       {section === 'home' && <section aria-label="Home page">
@@ -551,5 +551,12 @@ export default function App() {
     <WorkspaceBoundary key={panel} onClose={()=>setPanel('')}><Suspense fallback={<div className="modal-backdrop"><section className="modal" role="dialog" aria-modal="true" aria-label="Loading workspace" tabIndex={-1}><p role="status">Loading workspace…</p><button onClick={()=>setPanel('')}>Cancel</button></section></div>}>
     {panel==='backups' && authSession?.accessToken && <BackupPanel key={authUser?.id} accountId={String(authUser?.id)} configured={accountReady} sharedSync={sharedSync} onClose={()=>setPanel('')} onPreview={()=>runBackupAction()} onRestore={runBackupAction} onExport={async(viewGuard)=>downloadAccount(await accountOperation(authSession,null),()=>viewGuard()&&activeSessionRef.current===authSession)} onImport={runImport}/>}
     </Suspense></WorkspaceBoundary>
+  </div>;
+}
+
+function Brand() {
+  return <div className="brand">
+    <img className="brand-mark" src="/icons/bullion-192.png" width="36" height="36" alt="" />
+    <span>Bullion<span className="brand-accent">IQ</span></span>
   </div>;
 }
