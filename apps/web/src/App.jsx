@@ -246,14 +246,16 @@ export default function App() {
         if(credentials.create && (!accountReady || await repositoryModeRequired(userId)))
           throw new Error('Reconnect the existing account or explicitly switch to device-only storage first.');
         if(!guard())throw new Error('Account changed.');
-        // Persist the reconnect requirement before trying any remote write.
-        await requireRepositoryMode(userId,true);
-        if(!guard())throw new Error('Account changed.');
-        setRepositoryRequired(true);setAccountReady(false);setUserData(DEFAULT_USER_DATA);
+        const activate=async()=>{
+          if(!guard())throw new Error('Account changed.');
+          await requireRepositoryMode(userId,true);
+          if(!guard())throw new Error('Account changed.');
+          setRepositoryRequired(true);setAccountReady(false);setUserData(DEFAULT_USER_DATA);
+        };
         let client;
         try {
           const {connectRepositoryStore}=await import('./repository-store.js');
-          client=await connectRepositoryStore({accountId:userId,token:credentials.token,recoveryKey:credentials.recoveryKey,guard});
+          client=await connectRepositoryStore({accountId:userId,token:credentials.token,recoveryKey:credentials.recoveryKey,guard,activate});
           credentials.token='';credentials.recoveryKey='';
           const document=credentials.create ? await client.create(()=>initializeAccount(userId,{guard})) : await client.connect();
           if(!guard())throw new Error('Account changed.');
