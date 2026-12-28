@@ -3,6 +3,7 @@ import {cityDailyDifference} from '../../worker/src/city-history.js';
 import {cities,groups,validRate} from '../../worker/src/cities.js';
 import { openBackup } from './account-crypto.js';
 import { repositoryModeRequired, requireRepositoryMode } from './repository-mode.js';
+import { useCapturePolicy } from './capture-policy.js';
 import { isAndroidWorkspace } from './native-export.js';
 import { useEffect, useRef, useState, useMemo, lazy, Suspense, Component } from 'react';
 import { buildOAuthLoginUrl, exchangeAuthCode, logoutAuthSession, startOAuthCallbackAttempt, recordOAuthIntent, consumeOAuthIntent, requestEmailOtp, signInWithEmailOtp, validateAuthSession } from './auth-client.js';
@@ -169,6 +170,7 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [panel, setPanel] = useState('');
+  const {supported:captureEnabled,privateReady} = useCapturePolicy(section,panel);
   useEffect(() => {
     if (!panel) return;
     let cleanup, current;
@@ -580,13 +582,14 @@ export default function App() {
         </div>
         <div className="page-title"><h1 aria-live="polite">{title}</h1><p className="subheading">{description}</p></div>
       </header>
+      {captureEnabled && !privateReady && (panel || !['home','prices'].includes(section)) && <p role="status">Securing private workspace…</p>}
       {report?.offline && <p className="notice" role="status">Offline snapshot · {formatDate(report.asOfDate)}. Live signals and valuations paused.</p>}
-      {expired && !authSession && <p role="status" className="notice">Signed out after 10 minutes of inactivity. Sign in again in Settings.</p>}
-      {authSession && refreshError && <p role="status" className="notice">{refreshError}<button className="text-button" onClick={()=>retrySync(n=>n+1)}>Retry sync</button></p>}
+      {privateReady && expired && !authSession && <p role="status" className="notice">Signed out after 10 minutes of inactivity. Sign in again in Settings.</p>}
+      {privateReady && authSession && refreshError && <p role="status" className="notice">{refreshError}<button className="text-button" onClick={()=>retrySync(n=>n+1)}>Retry sync</button></p>}
       {section === 'home' && <section aria-label="Home page">
         {rates}
 
-        <article className="mini-panel overview-targets"><div className="eyebrow">MONTHLY TARGETS</div><div className="target-row"><span>Gold</span><strong>{userData.targets.gold} g / month</strong></div><div className="target-row"><span>Silver</span><strong>{userData.targets.silver} g / month</strong></div></article>
+        {!captureEnabled && <article className="mini-panel overview-targets"><div className="eyebrow">MONTHLY TARGETS</div><div className="target-row"><span>Gold</span><strong>{userData.targets.gold} g / month</strong></div><div className="target-row"><span>Silver</span><strong>{userData.targets.silver} g / month</strong></div></article>}
       </section>}
       {section === 'prices' && <section aria-label="Prices page" data-report-date={marketView?.asOfDate}>
       {rates}
@@ -612,19 +615,20 @@ export default function App() {
       </section>
 
       </section>}
-      {(purchaseVisited || section === 'portfolio') && <div hidden={section !== 'portfolio'} aria-label="Portfolio page">
+      {(purchaseVisited || section === 'portfolio') && <div hidden={section !== 'portfolio' || !privateReady} aria-label="Portfolio page">
+        {captureEnabled && privateReady && <article className="mini-panel overview-targets"><div className="eyebrow">MONTHLY TARGETS</div><div className="target-row"><span>Gold</span><strong>{userData.targets.gold} g / month</strong></div><div className="target-row"><span>Silver</span><strong>{userData.targets.silver} g / month</strong></div></article>}
         <WorkspaceBoundary inline key={String(authUser?.id || 'anonymous')+':'+sharedSync} onClose={returnHome}><Suspense fallback={<div className="dashboard-state" role="status">Loading purchase tracker…</div>}>
           <PurchaseTracker userData={userData} onUserDataChange={updateUserData} syncError={syncError} isSignedIn={Boolean(authSession?.accessToken)} sharedSync={sharedSync} marketReport={marketView}/>
         </Suspense></WorkspaceBoundary>
       </div>}
-      {section === 'alerts' && <section className="more-page" aria-label="Alerts page">
+      {privateReady && section === 'alerts' && <section className="more-page" aria-label="Alerts page">
         {!authSession?.accessToken ? <article className="mini-panel"><h2>Price alerts</h2><p className="modal-copy">Sign in to configure your private gold and silver alerts and see notification history.</p><button className="primary-button" onClick={()=>setPanel('auth')}>Sign in / account</button></article> :
           !accountReady ? <article className="mini-panel" role="status">{syncError || 'Loading account storage…'}</article> :
           <WorkspaceBoundary inline key={authUser?.id} onClose={returnHome}><Suspense fallback={<div className="dashboard-state" role="status">Loading alerts…</div>}>
             <AlertPanel request={localAlertRequest} sharedSync={sharedSync} accountReady={accountReady}/>
           </Suspense></WorkspaceBoundary>}
       </section>}
-      {section === 'settings' && <section className="more-page" aria-label="Settings page">
+      {privateReady && section === 'settings' && <section className="more-page" aria-label="Settings page">
         <button className="more-action" onClick={()=>authUser ? signOut() : setPanel('auth')}><UserRound size={22}/><span><strong>{authUser ? 'Sign out' : 'Sign in / account'}</strong><small>Manage your private account</small></span></button>
         <button className="more-action" onClick={()=>setPanel(authSession?.accessToken ? 'backups' : 'auth')}><ShieldCheck size={22}/><span><strong>Backups</strong><small>Export or restore private records</small></span></button>
         {authSession?.accessToken && <WorkspaceBoundary inline key={authUser?.id} onClose={returnHome}><Suspense fallback={<p role="status">Loading repository settings…</p>}><RepositorySyncPanel lastSync={lastSync} onRefresh={()=>retrySync(n=>n+1)} connected={sharedSync} required={repositoryRequired} connecting={repositoryConnecting} onConnect={connectSharedRepository} onDeviceOnly={useDeviceOnly}/></Suspense></WorkspaceBoundary>}
@@ -635,10 +639,10 @@ export default function App() {
         </WorkspaceBoundary>
       </section>}
     </main>
-    {panel==='auth' && <AuthPanel initialNotice={authNotice} onClose={()=>{setPanel('');setAuthNotice('');}} onAuthenticated={loadAuthSession}/>}
+    {privateReady && panel==='auth' && <AuthPanel initialNotice={authNotice} onClose={()=>{setPanel('');setAuthNotice('');}} onAuthenticated={loadAuthSession}/>}
 
     <WorkspaceBoundary key={panel} onClose={()=>setPanel('')}><Suspense fallback={<div className="modal-backdrop"><section className="modal" role="dialog" aria-modal="true" aria-label="Loading workspace" tabIndex={-1}><p role="status">Loading workspace…</p><button onClick={()=>setPanel('')}>Cancel</button></section></div>}>
-    {panel==='backups' && authSession?.accessToken && <BackupPanel key={authUser?.id} accountId={String(authUser?.id)} configured={accountReady} sharedSync={sharedSync} onClose={()=>setPanel('')} onPreview={()=>runBackupAction()} onRestore={runBackupAction} onExport={async(viewGuard)=>downloadAccount(await accountOperation(authSession,null),()=>viewGuard()&&activeSessionRef.current===authSession)} onImport={runImport}/>}
+    {privateReady && panel==='backups' && authSession?.accessToken && <BackupPanel key={authUser?.id} accountId={String(authUser?.id)} configured={accountReady} sharedSync={sharedSync} onClose={()=>setPanel('')} onPreview={()=>runBackupAction()} onRestore={runBackupAction} onExport={async(viewGuard)=>downloadAccount(await accountOperation(authSession,null),()=>viewGuard()&&activeSessionRef.current===authSession)} onImport={runImport}/>}
     </Suspense></WorkspaceBoundary>
   </div>;
 }

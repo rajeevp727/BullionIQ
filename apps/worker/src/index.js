@@ -1,6 +1,5 @@
-import { fetchCities } from './city-provider.js';
-import { cities, validRate } from './cities.js';
-import { collectPreviousCityRates } from './city-history.js';
+import { collectCitySnapshots } from './city-provider.js';
+import { cities } from './cities.js';
 import { randomUUID } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
 import { fetchHistory } from './provider.js';
@@ -31,16 +30,12 @@ try {
   const observations = await upsertObservations(incoming);
   stage = 'report_analysis';
   const report = buildReport(observations, today);
-  report.cities = await fetchCities(today);
+  const prior = await readPriorReport();
+  const citySnapshots = await collectCitySnapshots(today,prior);
+  report.cities = citySnapshots.cities;
+  report.previousCityRates = citySnapshots.previousCityRates;
   const missing = Object.keys(cities).filter(city=>!report.cities[city]);
   if (missing.length) event('city_rates_unavailable',{missing},'warn');
-  // Preserve the same city's dated quote for up to seven days during source outages.
-  const prior = await readPriorReport();
-  const previous = prior?.cities;
-  report.previousCityRates = collectPreviousCityRates(prior,today);
-  for (const id of missing) {
-    if (validRate(previous?.[id],today)) report.cities[id]=previous[id];
-  }
   report.collection = completeCollection(plan);
   stage = 'report_storage';
   await saveReport(report);

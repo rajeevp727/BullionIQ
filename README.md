@@ -93,3 +93,10 @@ F93 removed retired backend source, private-worker code, server-only tests and d
 ## Android and iOS
 
 Use the same static React application as a home-screen web app on Android and iOS; the Android APK opens the same workspace directly within its own Android activity. See [mobile installation and storage boundaries](docs/MOBILE-APPS.md). No separate API or native data store is required.
+
+### Android screenshot privacy and city collection (F146)
+
+- A capture-capable Android build starts secure, keeps Portfolio, Alerts, Settings and account overlays protected, and permits screenshots on Home and Prices only after a trusted public-page handshake. Background, navigation, errors and the optional native privacy lock remain protected. Personal monthly targets move to Portfolio in the capture-capable Android build. Older installed APKs need a one-time native update for this policy; web-only changes do not change the Android window flag.
+- The collector attempts direct city quotes for all configured locations with bounded concurrency, retaining independently dated same-city gold and silver quotes on partial outages. Indicative regional fallback is never treated as a comparable direct quote. Exact yesterday history is accepted only when city, dates, units, current quotes and source changes corroborate it. Missing values and ties do not generate synthetic arrows or false extrema.
+
+The initial gzipped JavaScript budget increases from 72 KiB to 73 KiB to accommodate the fail-closed capture handshake and private content gating; total JS and CSS budgets are unchanged.

@@ -25,6 +25,16 @@ final class WorkspaceLock {
     private boolean confirming;
     private boolean toggle;
     private boolean foreground;
+    private boolean capturePublic;
+    private boolean resumed;
+
+    void capture(boolean publicPage) { capturePublic = publicPage; applyCapture(); }
+    void resumeCapture() { resumed = true; applyCapture(); }
+    void pauseCapture() { resumed = false; applyCapture(); }
+    private void applyCapture() {
+        if (capturePublic && foreground && resumed && !locked()) host.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        else host.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+    }
 
     WorkspaceLock(Activity host, FrameLayout parent, View content) {
         this.host = host;
@@ -43,19 +53,21 @@ final class WorkspaceLock {
     private boolean enabled() { return prefs.getBoolean("locked", false); }
 
     private void cover(boolean hide) {
-        if (enabled()) host.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
-        else host.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        host.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         content.setVisibility(hide ? View.INVISIBLE : View.VISIBLE);
         curtain.setVisibility(hide ? View.VISIBLE : View.GONE);
+        applyCapture();
     }
 
     void start() {
         foreground = true;
+        applyCapture();
         if (locked()) authenticate(false);
     }
 
     void stop() {
         foreground = false;
+        applyCapture();
         if (pending != null) pending.cancel();
         pending = null;
         if (enabled()) cover(true);
