@@ -1,3 +1,4 @@
+import {lowerRates} from './lower-rates.js';
 import {cities,groups,validRate} from '../../worker/src/cities.js';
 import { openBackup } from './account-crypto.js';
 import { repositoryModeRequired, requireRepositoryMode } from './repository-mode.js';
@@ -521,6 +522,7 @@ export default function App() {
   }, [observations]);
   const lastUpdated = Number.isFinite(Date.parse(report?.generatedAt)) ? new Date(report.generatedAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) : null;
   const [, title, , description] = workspacePages.find(([id]) => id === section);
+  const lower = useMemo(()=>lowerRates(report,marketDay,metal),[report,marketDay,metal]);
   const city = report?.cities?.[place];
   const validCity = validRate(city,report?.asOfDate) && isIsoDate(city.date) && city.date <= marketDay;
   const quoteDate = gold ? city?.date : city?.silverDate ?? city?.date;
@@ -529,13 +531,14 @@ export default function App() {
     <h2>{current ? city.indicative ? 'Indicative rates for ' : 'Current rates in ' : 'Rates in '}{cities[place]}</h2>
     <select aria-label="Choose city" value={place} onChange={e=>setPlace(e.target.value)}>
       {Object.entries(groups).map(([state,ids])=><optgroup key={state} label={state}>
-        {ids.map(id=><option key={id} value={id}>{cities[id].split(',')[0]}</option>)}
+        {ids.map(id=><option key={id} value={id}>{cities[id].split(',')[0]}{lower.has(id) ? ' (less)' : ''}</option>)}
       </optgroup>)}
     </select>
     <div className="periods" role="group" aria-label="Select metal">
       {['Gold','Silver'].map(name=><button key={name} aria-pressed={metal===name.toLowerCase()}
         className={metal===name.toLowerCase()?'selected':''} onClick={()=>setMetal(name.toLowerCase())}>{name}</button>)}
     </div>
+    {lower.size>0 && <p className="hint">(less) = lowest {gold ? "24K gold" : "silver"} price per gram among listed cities in that state today.</p>}
     <div aria-live="polite">
       {loading ? 'Loading rates…' : validCity ? <>
         <p className="hint">{current?'':report.offline?'Offline · ':'Historical rates · '}{formatDate(quoteDate)} · {city.indicative?'JustGoldRates · Indicative regional rates':'Goodreturns'}</p>
