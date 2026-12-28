@@ -14,6 +14,13 @@ export function evaluateAlerts({ report, preferences, history = [], today }) {
   for (const metal of metals) {
     const rule = preferences?.[metal];
     const row = report?.[metal];
+    if (rule?.enabled===true && Number.isFinite(rule.targetPrice) && rule.targetPrice>0 &&
+        report?.asOfDate===today && row?.status==='OK' && validDate(row.asOf) &&
+        row.asOf<=today && Date.parse(today)-Date.parse(row.asOf)<=4*86400000 &&
+        Number.isFinite(row.priceInrPerGram) && row.priceInrPerGram>0 && row.priceInrPerGram<=rule.targetPrice) {
+      add({id:'target:'+metal+':'+row.asOf,type:'target-price',metal,observationDate:row.asOf,
+        priceInrPerGram:row.priceInrPerGram,targetPrice:rule.targetPrice});
+    }
     if (rule?.enabled !== true || !Number.isFinite(rule.dipPct) || rule.dipPct <= 0 || rule.dipPct > 100) continue;
     if (report?.asOfDate !== today || row?.status !== 'OK' || row?.signal !== 'BUY' ||
         !validDate(row.asOf) || row.asOf > today ||

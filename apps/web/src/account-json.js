@@ -45,6 +45,11 @@ function checkEvents(events) {
     if (!e || typeof e.id !== 'string' || seen.has(e.id) || !/^\d{4}-\d{2}-\d{2}$/.test(e.createdDate) || e.deliveryStatus !== 'local-notification') throw new Error('Invalid local alert event.');
     seen.add(e.id);
     if (e.type === 'monthly-reminder' && e.id === 'monthly:'+e.createdDate.slice(0,7)) return {id:e.id,type:e.type,createdDate:e.createdDate,deliveryStatus:e.deliveryStatus};
+    if (e.type==='target-price' && ['gold','silver'].includes(e.metal) && e.id==='target:'+e.metal+':'+e.observationDate &&
+        /^\d{4}-\d{2}-\d{2}$/.test(e.observationDate) && e.observationDate<=e.createdDate &&
+        Number.isFinite(e.targetPrice) && Number.isFinite(e.priceInrPerGram) &&
+        e.priceInrPerGram>0 && e.priceInrPerGram<=e.targetPrice)
+      return {id:e.id,type:e.type,metal:e.metal,observationDate:e.observationDate,priceInrPerGram:e.priceInrPerGram,targetPrice:e.targetPrice,createdDate:e.createdDate,deliveryStatus:e.deliveryStatus};
     if (e.type !== 'price-dip' || !['gold','silver'].includes(e.metal) || e.id !== 'dip:'+e.metal+':'+e.observationDate || !/^\d{4}-\d{2}-\d{2}$/.test(e.observationDate) || !Number.isFinite(e.priceInrPerGram) || e.priceInrPerGram<=0 || !Number.isFinite(e.dipPct) || e.dipPct<=0 || e.dipPct>100) throw new Error('Invalid local alert event.');
     return {id:e.id,type:e.type,metal:e.metal,observationDate:e.observationDate,priceInrPerGram:e.priceInrPerGram,dipPct:e.dipPct,createdDate:e.createdDate,deliveryStatus:e.deliveryStatus};
   });
@@ -80,7 +85,12 @@ export function changeLedger(doc, patch, baseline) {
     next.purchases=applyPurchaseChanges(baseline.purchases,patch.purchases,current.purchases);
   }
   for (const key of ['profile','targets']) if (Object.hasOwn(patch,key) && JSON.stringify(baseline?.[key])!==JSON.stringify(current[key])) throw new Error('Settings changed in another tab. Reopen settings and retry.');
-  return {...doc,revision:id(),backup:current,ledger:record(next)};
+  const updated={...doc,revision:id(),backup:current,ledger:record(next)};
+  // Exercise recovery in memory before committing. Never write the rehearsal.
+  const restored=restoreLedger(updated,{current:updated.ledger,backup:current});
+  if (JSON.stringify(ledger(restored.ledger))!==JSON.stringify(ledger(current)))
+    throw new Error('Automatic backup verification failed. No changes saved.');
+  return updated;
 }
 export function restoreLedger(doc, preview) {
   if (!doc.backup || doc.ledger.revision !== preview?.current?.revision || doc.backup.revision !== preview?.backup?.revision) throw new Error('Ledger or backup changed. Reload preview.');

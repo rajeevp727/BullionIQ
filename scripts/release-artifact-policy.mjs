@@ -8,7 +8,7 @@ import { collectionPlan,completeCollection,PRIMARY_CRON,RECOVERY_CRON } from '..
 import { measureBuild,checkBudget } from '../apps/web/scripts/build-budget.mjs';
 import { validFullCsp } from './verify-deployment.mjs';
 
-const FIXED=['index.html','manifest.webmanifest','staticwebapp.config.json','data/report.json','data/observations.json','icons/bullion-180.png','icons/bullion-192.png','icons/bullion-512.png'];
+const FIXED=['index.html','offline.js','manifest.webmanifest','staticwebapp.config.json','data/report.json','data/observations.json','icons/bullion-180.png','icons/bullion-192.png','icons/bullion-512.png'];
 const ASSET=/^assets\/[a-zA-Z0-9_-]+-[a-zA-Z0-9_-]{8,}\.(?:js|css)$/;
 const DIRECTORIES=new Set(['assets','data','icons']);
 const MAX_FILE=64*1024*1024,MAX_TOTAL=128*1024*1024;

@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { repositorySetup } from './repository-setup.js';
 
-export default function RepositorySyncPanel({connected,required,connecting,onConnect,onDeviceOnly}) {
+export default function RepositorySyncPanel({lastSync,onRefresh,connected,required,connecting,onConnect,onDeviceOnly}) {
   const token=useRef(null), key=useRef(null);
   const [setup]=useState(repositorySetup);
   const [creating,setCreate]=useState(false);
@@ -24,6 +24,10 @@ export default function RepositorySyncPanel({connected,required,connecting,onCon
   return <section className="mini-panel" aria-labelledby="repo-sync-title">
     <h2 id="repo-sync-title">GitHub account storage</h2>
     <p className="hint">{connected?'Encrypted shared account connected. Purchases, settings and alerts use the repository.':required?'Reconnect with your original key before editing the shared account.':'Device-only storage. Connect your personal GitHub account to synchronize across devices.'}</p>
+    {connected && <div className="integration-note">
+      <span role="status">{lastSync ? 'Last verified sync · '+lastSync.toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})+' IST' : 'Awaiting sync confirmation'}</span>
+      <button className="text-button" type="button" disabled={connecting} onClick={onRefresh}>Sync now</button>
+    </div>}
     {connected ? <button className="text-button" disabled={connecting} onClick={async()=>{try{if(await onDeviceOnly())setMessage('Device-only storage selected.');}catch(error){setMessage(error.message);}}}>Switch to device-only storage</button> :
       <form onSubmit={submit} autoComplete="off">
         <label>Fine-grained GitHub token<input ref={token} type="password" autoComplete="off" spellCheck={false} required disabled={connecting}/></label>

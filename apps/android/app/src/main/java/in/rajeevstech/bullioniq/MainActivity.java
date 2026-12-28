@@ -49,6 +49,7 @@ public final class MainActivity extends Activity {
     private String exportName;
     private byte[] pendingExport;
     private boolean failed;
+    private WorkspaceLock privacy;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -81,7 +82,10 @@ public final class MainActivity extends Activity {
         errorPanel.addView(retry);
         errorPanel.setVisibility(View.GONE);
         root.addView(errorPanel, new FrameLayout.LayoutParams(-1, -1));
-        setContentView(root);
+        FrameLayout container = new FrameLayout(this);
+        container.addView(root);
+        privacy = new WorkspaceLock(this, container, root);
+        setContentView(container);
         root.requestApplyInsets();
         if (!SiteUrl.isValid(SITE)) {
             showError(getString(R.string.pending_status));
@@ -89,7 +93,7 @@ public final class MainActivity extends Activity {
             return;
         }
         configureWorkspace();
-        if (state == null) LaunchIntro.show(root);
+        if (state == null) LaunchIntro.show(container);
         // Always start the trusted workspace; never accept caller intent URLs or stored auth callbacks.
         loadWorkspace();
     }
@@ -107,7 +111,7 @@ public final class MainActivity extends Activity {
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         settings.setJavaScriptCanOpenWindowsAutomatically(false);
         settings.setSupportMultipleWindows(false);
-        settings.setUserAgentString(settings.getUserAgentString() + " BullionIQAndroid/1");
+        settings.setUserAgentString(settings.getUserAgentString() + " BullionIQAndroid/1 BullionBuild/" + BuildConfig.VERSION_CODE);
         WebView.setWebContentsDebuggingEnabled(false);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, false);
         web.setWebViewClient(new WebViewClient() {
@@ -177,6 +181,22 @@ public final class MainActivity extends Activity {
                 (view, message, sourceOrigin, isMainFrame, reply) -> {
                     if (!isMainFrame || !NavigationPolicy.allows(SITE, sourceOrigin.toString()) ||
                             !NavigationPolicy.allows(SITE, view.getUrl())) return;
+                    if (privacy.locked()) return;
+                    if ("configure-lock".equals(message.getData())) { privacy.settings(); return; }
+                    if ("open-verified-releases".equals(message.getData())) {
+                        new AlertDialog.Builder(this)
+                            .setMessage(R.string.release_confirmation)
+                            .setNegativeButton(android.R.string.cancel, null)
+                            .setPositiveButton(android.R.string.ok, (dialog, which) -> {
+                                try {
+                                    startActivity(new Intent(Intent.ACTION_VIEW,
+                                        Uri.parse("https://github.com/rajeevp727/BullionIQ/releases/latest")));
+                                } catch (ActivityNotFoundException error) {
+                                    Toast.makeText(this, R.string.download_unavailable, Toast.LENGTH_LONG).show();
+                                }
+                            }).show();
+                        return;
+                    }
                     receiveExport(message.getData());
                 });
         }
@@ -220,7 +240,8 @@ public final class MainActivity extends Activity {
                 resetExport();
                 if (pendingExport != null) throw new IllegalStateException();
                 String name = message.getString("name");
-                if (!name.equals("bullioniq-purchases.csv") && !name.equals("bullioniq-private-account.json") &&
+                if (!name.equals("bullioniq-purchases.pdf") && !name.equals("bullioniq-purchases.xlsx") &&
+                    !name.equals("bullioniq-purchases.csv") && !name.equals("bullioniq-private-account.json") &&
                     !name.equals("bullioniq-private-cache-recovery.json")) throw new IllegalArgumentException();
                 exportName = name;
                 exportText = new StringBuilder();
@@ -231,11 +252,15 @@ public final class MainActivity extends Activity {
                 exportText.append(chunk);
             } else if ("finish".equals(action) && exportText != null && pendingExport == null) {
                 String name = exportName;
-                pendingExport = exportText.toString().getBytes(StandardCharsets.UTF_8);
+                boolean binary = name.endsWith(".pdf") || name.endsWith(".xlsx");
+                pendingExport = binary ? android.util.Base64.decode(exportText.toString(), android.util.Base64.NO_WRAP)
+                    : exportText.toString().getBytes(StandardCharsets.UTF_8);
                 resetExport();
                 Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
                 intent.addCategory(Intent.CATEGORY_OPENABLE);
-                intent.setType(name.endsWith(".csv") ? "text/csv" : "application/json");
+                intent.setType(name.endsWith(".pdf") ? "application/pdf" :
+                    name.endsWith(".xlsx") ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" :
+                    name.endsWith(".csv") ? "text/csv" : "application/json");
                 intent.putExtra(Intent.EXTRA_TITLE, name);
                 try { startActivityForResult(intent, SAVE_EXPORT); }
                 catch (ActivityNotFoundException error) { pendingExport = null; throw error; }
@@ -248,6 +273,7 @@ public final class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (request == WorkspaceLock.CONFIRM) { privacy.result(result); return; }
         Uri uri = result == RESULT_OK && data != null ? data.getData() : null;
         if (request == PICK_JSON && fileCallback != null) {
             fileCallback.onReceiveValue(uri != null && "content".equals(uri.getScheme()) ? new Uri[]{uri} : null);
@@ -278,11 +304,15 @@ public final class MainActivity extends Activity {
 
     @SuppressWarnings("deprecation")
     @Override public void onBackPressed() {
+        if (privacy.locked()) { finish(); return; }
         if (!failed && web != null && web.canGoBack() && NavigationPolicy.allows(SITE, web.getUrl())) web.goBack();
         else new AlertDialog.Builder(this).setMessage(R.string.close_app)
             .setPositiveButton(android.R.string.ok, (dialog, which) -> finish())
             .setNegativeButton(android.R.string.cancel, null).show();
     }
+
+    @Override protected void onStart() { super.onStart(); privacy.start(); }
+    @Override protected void onStop() { privacy.stop(); super.onStop(); }
 
     @Override protected void onDestroy() {
         resetExport();

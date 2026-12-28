@@ -36,6 +36,9 @@ tasks.register('verifySiteUrlPolicy') {
         }
     }
 }
+// Release builds never fall back to a runner's disposable debug key.
+def signingPath = System.getenv('BULLION_KEYSTORE')
+def releaseNumber = providers.gradleProperty('releaseNumber').orElse('4').get().toInteger()
 android {
     namespace 'in.rajeevstech.bullioniq'
     compileSdk 35
@@ -43,10 +46,25 @@ android {
         applicationId 'in.rajeevstech.bullioniq'
         minSdk 23
         targetSdk 35
-        versionCode 3
-        versionName '0.3.0'
+        versionCode releaseNumber
+        versionName "0.${releaseNumber}.0"
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
         buildConfigField 'String', 'SITE_URL', '"' + site + '"'
+    }
+    signingConfigs {
+        if (signingPath) {
+            release {
+                storeFile file(signingPath)
+                storePassword System.getenv('BULLION_STORE_PASSWORD')
+                keyAlias System.getenv('BULLION_KEY_ALIAS')
+                keyPassword System.getenv('BULLION_KEY_PASSWORD')
+            }
+        }
+    }
+    buildTypes {
+        release {
+            if (signingPath) signingConfig signingConfigs.release
+        }
     }
     buildFeatures { buildConfig true }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
@@ -58,3 +76,15 @@ dependencies {
     androidTestImplementation 'androidx.test:core:1.6.1'
     androidTestImplementation 'androidx.test.ext:junit:1.2.1'
 }
+
+tasks.register('requireReleaseIdentity') {
+    doLast {
+        if (!signingPath || !file(signingPath).isFile() ||
+            file(signingPath).canonicalFile.toPath().startsWith(rootDir.parentFile.parentFile.canonicalFile.toPath()) ||
+            !['BULLION_STORE_PASSWORD','BULLION_KEY_ALIAS','BULLION_KEY_PASSWORD'].every { System.getenv(it) } ||
+            releaseNumber < 4) {
+            throw new GradleException('Supply the existing external BullionIQ signing key and release number.')
+        }
+    }
+}
+tasks.matching { it.name == 'preReleaseBuild' }.configureEach { dependsOn 'requireReleaseIdentity' }

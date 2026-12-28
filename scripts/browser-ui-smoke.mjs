@@ -13,16 +13,17 @@ const base=resolve('apps/web/dist');
 const profile=await mkdtemp(join(tmpdir(),'bullioniq-ui-'));
 const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.json':'application/json','.webmanifest':'application/manifest+json','.png':'image/png'};
 let server, web, failNextHistory = false;
-let historyRequests = 0;
+let historyRequests = 0, simulateOffline = false;
 let child, socket, spawnError, closed;
 try{
   if(live)web=httpsOrigin(process.argv[3]);
   else{
     const config=JSON.parse(await readFile(join(base,'staticwebapp.config.json'),'utf8'));
     const assets=await readdir(join(base,'assets'));
-    const allowed=new Set(['index.html','manifest.webmanifest','data/report.json','data/observations.json','icons/bullion-180.png','icons/bullion-192.png','icons/bullion-512.png',...assets.map(p=>'assets/'+p)]);
+    const allowed=new Set(['index.html','offline.js','manifest.webmanifest','data/report.json','data/observations.json','icons/bullion-180.png','icons/bullion-192.png','icons/bullion-512.png',...assets.map(p=>'assets/'+p)]);
     server=createServer(async(req,res)=>{
       const p=new URL(req.url,'http://localhost').pathname.slice(1)||'index.html';
+      if (simulateOffline) {req.socket.destroy();return;}
       if (p === 'data/observations.json') {
         historyRequests++;
         if (failNextHistory) {
@@ -130,7 +131,7 @@ try{
     }
     await waitFor(visible('.price-chart-grid'),'price charts '+mode);
     if (!live && historyRequests !== 2) throw new Error('Unexpected number of history requests');
-    const snapshotDate=await evaluate(`(async()=>{const r=await fetch('./data/report.json',{cache:'no-store'});return (await r.json()).asOfDate})()`);
+    const snapshotDate=await evaluate(`document.querySelector('[aria-label="Prices page"]').dataset.reportDate`);
     const today=await evaluate(`(()=>{const p=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());const get=k=>p.find(x=>x.type===k).value;return get('year')+'-'+get('month')+'-'+get('day')})()`);
     if(snapshotDate!==today){
       await waitFor(visible('.market-historical')+' && !document.querySelector(".signal.buy")','historical report suppresses current BUY '+mode);
@@ -168,6 +169,13 @@ try{
     await waitFor(visible('[aria-label="Settings page"]'),'legacy settings link '+mode);
     groups.push(mode+' sign-in settings and lazy purchase form');
     if(exceptions.length)throw new Error('UI runtime exception: '+exceptions[0]);
+  }
+  if (!live) {
+    await waitFor('!!navigator.serviceWorker?.controller','public cache activation');
+    simulateOffline=true;
+    await call('Page.navigate',{url:web+'/'});
+    await waitFor(visible('.overview-summary')+' && document.body.innerText.includes("Offline snapshot")','offline dashboard');
+    if(await evaluate('!!document.querySelector(".signal.buy")')) throw new Error('Offline signal shown');
   }
   if(groups.length!==UI_GROUPS.length||UI_GROUPS.some((name,i)=>name!==groups[i]))throw new Error('Incomplete UI scope');
   console.log(JSON.stringify({status:'passed_rendered_ui',groups,liveDeploymentVerified:live,liveAuthVerified:false}));

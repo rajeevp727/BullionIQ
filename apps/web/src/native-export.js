@@ -3,7 +3,7 @@
 export function saveInAndroid(name, text, context = globalThis) {
   const bridge = context.BullionIQFiles;
   if (!bridge || typeof bridge.postMessage !== 'function') return false;
-  if (!['bullioniq-purchases.csv', 'bullioniq-private-account.json', 'bullioniq-private-cache-recovery.json'].includes(name) ||
+  if (!['bullioniq-purchases.csv','bullioniq-purchases.xlsx','bullioniq-purchases.pdf', 'bullioniq-private-account.json', 'bullioniq-private-cache-recovery.json'].includes(name) ||
       typeof text !== 'string' || text.length > 64000000) throw new Error('Unsupported export.');
   bridge.postMessage(JSON.stringify({ action: 'begin', name }));
   for (let offset = 0; offset < text.length; offset += 24000) {

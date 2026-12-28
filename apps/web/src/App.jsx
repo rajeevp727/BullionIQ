@@ -20,6 +20,7 @@ const BackupPanel = lazy(() => import('./BackupPanel.jsx'));
 const PurchaseTracker = lazy(() => import('./PurchaseTracker.jsx'));
 import { watchIdle, watchSync } from './session-lifecycle.js';
 const PriceHistoryChart=lazy(()=>import('./PriceHistoryChart.jsx'));
+const MarketInsights=lazy(()=>import("./MarketInsights.jsx"));
 import { isIsoDate, marketReportView, sourceLabel } from './market-metadata.js';
 import { applyPurchaseOperation, applyPurchaseChanges, createAccountSyncQueue, DEFAULT_USER_DATA, loadAnonymousUserData, assertAnonymousWritable, saveAnonymousUserData } from './cloud-data.js';
 import { initializeAccount, transactAccount, changeLedger, restoreLedger, changeAlerts, alertView, collectLocalAlerts, indiaToday, downloadAccount, readAccountRaw, downloadRawAccount, combineImportedAccount } from './account-json.js';
@@ -182,12 +183,14 @@ export default function App() {
   const oauthCallbackRef = useRef(null);
   const [accountReady,setAccountReady]=useState(false);
   const repositoryRef=useRef(null);
+  const [lastSync,setLastSync]=useState(null);
+  const [syncAttempt,retrySync]=useState(0);
   const [sharedSync,setSharedSync]=useState(false);
   const [repositoryRequired,setRepositoryRequired]=useState(false);
   const [repositoryConnecting,setRepositoryConnecting]=useState(false);
   const connectingRef=useRef(false);
   const resetRepository=()=>{
-    repositoryRef.current?.close();repositoryRef.current=null;
+    repositoryRef.current?.close();repositoryRef.current=null;setLastSync(null);
     connectingRef.current=false;setSharedSync(false);setRepositoryRequired(false);setRepositoryConnecting(false);
   };
   async function connectSharedRepository(credentials) {
@@ -240,7 +243,7 @@ export default function App() {
         if(!guard())throw new Error('Account changed.');
         await requireRepositoryMode(userId,false);
         if(!guard())throw new Error('Account changed.');
-        repositoryRef.current?.close();repositoryRef.current=null;
+        repositoryRef.current?.close();repositoryRef.current=null;setLastSync(null);
         setSharedSync(false);setRepositoryRequired(false);setAccountReady(false);setUserData(DEFAULT_USER_DATA);
       });
       if(guard())await syncUserData(session);
@@ -351,11 +354,13 @@ export default function App() {
     let current=true;
     const stop=watchSync(window,async()=>{
       const result=await accountOperation(authSession,doc=>collectLocalAlerts(doc,report,indiaToday()));
-      if(current && activeSessionRef.current===authSession)
+      if(current && activeSessionRef.current===authSession) {
+        if(sharedSync)setLastSync(new Date());
         setUserData(old=>old.revision===result.ledger.revision?old:result.ledger);
+      }
     },setRefreshError,sharedSync);
     return ()=>{current=false;stop();};
-  },[authSession,accountReady,report,sharedSync,repositoryConnecting]);
+  },[authSession,accountReady,report,sharedSync,repositoryConnecting,syncAttempt]);
   const rawTrisendBase = import.meta.env.VITE_TRISEND_API_URL || '';
   const trisendBase = rawTrisendBase.endsWith('/') ? rawTrisendBase.slice(0, -1) : rawTrisendBase;
   async function loadAuthSession(session, isCurrent = () => true) {
@@ -407,7 +412,11 @@ export default function App() {
       const response = await fetch('./data/report.json', { cache: 'no-store', signal: request.signal });
       if (!response.ok) throw new Error();
       const next = await response.json();
-      if (!request.signal.aborted) setReport(next);
+      if (request.signal.aborted) return;
+      setReport(response.headers.get('X-BullionIQ-Offline')==='true'
+        ? {...next,offline:true,gold:{...next.gold,status:'STALE_DATA'},silver:{...next.silver,status:'STALE_DATA'}}
+        : next);
+      setObservations(null);
     } catch {
       if (request.signal.aborted) return;
       setError('Daily market data is unavailable. Please retry.');
@@ -420,6 +429,35 @@ export default function App() {
     loadData();
     return () => reportRequest.current?.abort();
   }, []);
+  // The scheduled collector publishes data to main, independently of app releases.
+  useEffect(() => {
+    if (loading || (report?.asOfDate === marketDay && !report.offline) || !import.meta.env.PROD ||
+        location.hostname !== 'zealous-glacier-0da209200.4.azurestaticapps.net') return;
+    let active=true, pending=false;
+    const controller=new AbortController();
+    async function refreshMarket() {
+      if (!active || pending || document.hidden || !navigator.onLine) return;
+      pending=true;
+      try {
+        const {dailySnapshot}=await import('./public-market.js');
+        const result=await dailySnapshot(marketDay,controller.signal);
+        if (active && result && marketDay===indiaToday()) {
+          setReport(result.report);
+          setObservations(result.rows);
+          setHistoryFailed(false);
+          setError('');
+        }
+      } catch { /* Keep the dated snapshot and withhold stale signals. */ }
+      finally { pending=false; }
+    }
+    refreshMarket();
+    const timer=setInterval(refreshMarket, 10*60*1000);
+    window.addEventListener('online',refreshMarket);
+    document.addEventListener('visibilitychange',refreshMarket);
+    return ()=>{active=false;controller.abort();clearInterval(timer);
+      window.removeEventListener('online',refreshMarket);
+      document.removeEventListener('visibilitychange',refreshMarket);};
+  }, [loading,report,marketDay]);
   useEffect(() => {
     if (!showHistory || loading || !report || observations || historyFailed) return;
     const request = new AbortController();
@@ -429,7 +467,7 @@ export default function App() {
         if (!response.ok) throw new Error();
         const rows = await response.json();
         if (!Array.isArray(rows)) throw new Error();
-        if (!request.signal.aborted) setObservations(rows);
+        if (!request.signal.aborted) setObservations(current=>current ?? rows);
       } catch {
         if (!request.signal.aborted) setHistoryFailed(true);
       }
@@ -502,14 +540,15 @@ export default function App() {
         </div>
         <div className="page-title"><h1 aria-live="polite">{title}</h1><p className="subheading">{description}</p></div>
       </header>
+      {report?.offline && <p className="notice" role="status">Offline snapshot · {formatDate(report.asOfDate)}. Live signals and valuations paused.</p>}
       {expired && !authSession && <p role="status" className="notice">Signed out after 10 minutes of inactivity. Sign in again in Settings.</p>}
-      {authSession && refreshError && <p role="status" className="notice">{refreshError}</p>}
+      {authSession && refreshError && <p role="status" className="notice">{refreshError}<button className="text-button" onClick={()=>retrySync(n=>n+1)}>Retry sync</button></p>}
       {section === 'home' && <section aria-label="Home page">
         <section className="mini-panel overview-summary"><div className="eyebrow">LATEST SNAPSHOT</div><div className="overview-prices">{['gold','silver'].map(metal=><article key={metal}><span>{metal === 'gold' ? 'Gold · 24K' : 'Silver · 999'}</span><strong>{loading ? 'Loading…' : formatINR(marketView?.[metal]?.priceInrPerGram)}</strong><small>per gram · {marketView?.[metal]?.asOf ? formatDate(marketView[metal].asOf) : 'No verified observation'}</small>{marketView && <small className={`freshness-label ${marketView[metal].freshness.status}`}>{marketView[metal].freshness.label}</small>}</article>)}</div>{marketView && marketView.reportStatus !== 'CURRENT_REPORT' && <p className="hint market-historical" role="status">Historical report only — current buying signals and invoice benchmarks are withheld.</p>}{error && <p className="hint" role="status">Prices unavailable. Use Refresh to retry.</p>}<a className="page-link" href="#prices">View prices and history <span aria-hidden="true">→</span></a></section>
       <section className="mini-panel" aria-label="Recorded portfolio"><div className="eyebrow">YOUR PORTFOLIO</div><div className="history-stats"><div><span>Total invoice spend</span><strong>{formatINR(holdings.spend)}</strong></div><div><span>Gold weight</span><strong>{holdings.gold.toFixed(3)} g</strong></div><div><span>Silver weight</span><strong>{holdings.silver.toFixed(3)} g</strong></div><div><span>Records</span><strong>{userData.purchases?.length || 0}</strong></div></div><p className="hint">Based on invoice costs and gross weights.</p></section>
         <article className="mini-panel overview-targets"><div className="eyebrow">MONTHLY TARGETS</div><div className="target-row"><span>Gold</span><strong>{userData.targets.gold} g / month</strong></div><div className="target-row"><span>Silver</span><strong>{userData.targets.silver} g / month</strong></div></article>
       </section>}
-      {section === 'prices' && <section aria-label="Prices page">
+      {section === 'prices' && <section aria-label="Prices page" data-report-date={marketView?.asOfDate}>
       <section className="notice" role="status"><div className="notice-icon"><Gauge size={19}/></div><div><strong>{loading ? 'Loading verified market data' : error ? 'Market data not available' : report ? (report.source || 'Verified benchmark data') : 'Market data connection pending'}</strong><p>{error || (report ? `Latest published analysis for ${formatDate(marketView?.asOfDate)}. Rates are benchmark values excluding GST and making charges. Report generated: ${lastUpdated || 'unknown'}.` : 'BullionIQ only issues BUY or WAIT signals after receiving and validating market prices. No sample prices or fabricated recommendations are shown.')}</p></div></section>
       {marketView && marketView.reportStatus !== 'CURRENT_REPORT' && <p className="mini-panel market-historical" role="status">Historical report only. Today's report is unavailable; no current BUY signal or invoice comparison is shown.</p>}
       <section id="market-details" className="section-heading"><div><div className="eyebrow">LATEST SNAPSHOT</div><h2>Metal watchlist</h2></div><span className="asof">{report ? `As of ${formatDate(report.asOfDate)}` : 'No verified observation yet'}</span></section>
@@ -523,7 +562,7 @@ export default function App() {
           : <Suspense fallback={<p role="status">Loading charts…</p>}><div className="price-chart-grid">
           <PriceHistoryChart metal="gold" observations={observations} period={period} asOfDate={marketView?.asOfDate}/>
           <PriceHistoryChart metal="silver" observations={observations} period={period} asOfDate={marketView?.asOfDate}/>
-        </div></Suspense>}
+        </div><MarketInsights observations={observations} period={period} market={marketView}/></Suspense>}
       </section>
 
       </section>}
@@ -542,7 +581,7 @@ export default function App() {
       {section === 'settings' && <section className="more-page" aria-label="Settings page">
         <button className="more-action" onClick={()=>authUser ? signOut() : setPanel('auth')}><UserRound size={22}/><span><strong>{authUser ? 'Sign out' : 'Sign in / account'}</strong><small>Manage your private account</small></span></button>
         <button className="more-action" onClick={()=>setPanel(authSession?.accessToken ? 'backups' : 'auth')}><ShieldCheck size={22}/><span><strong>Backups</strong><small>Export or restore private records</small></span></button>
-        {authSession?.accessToken && <WorkspaceBoundary inline key={authUser?.id} onClose={returnHome}><Suspense fallback={<p role="status">Loading repository settings…</p>}><RepositorySyncPanel connected={sharedSync} required={repositoryRequired} connecting={repositoryConnecting} onConnect={connectSharedRepository} onDeviceOnly={useDeviceOnly}/></Suspense></WorkspaceBoundary>}
+        {authSession?.accessToken && <WorkspaceBoundary inline key={authUser?.id} onClose={returnHome}><Suspense fallback={<p role="status">Loading repository settings…</p>}><RepositorySyncPanel lastSync={lastSync} onRefresh={()=>retrySync(n=>n+1)} connected={sharedSync} required={repositoryRequired} connecting={repositoryConnecting} onConnect={connectSharedRepository} onDeviceOnly={useDeviceOnly}/></Suspense></WorkspaceBoundary>}
         <WorkspaceBoundary inline onClose={returnHome}>
           <Suspense fallback={<p role="status">Loading preferences…</p>}>
             <SettingsPanel key={String(authUser?.id || 'anonymous') + ':' + accountReady + ':' + sharedSync} userData={userData} syncError={syncError} onSave={updateUserData} sharedSync={sharedSync} onExportHistorical={authSession?.user?.id ? viewGuard=>downloadCacheRecovery(String(authSession.user.id),undefined,undefined,undefined,()=>viewGuard()&&activeSessionRef.current===authSession) : undefined} onExportLocal={repositoryRequired && authSession?.user?.id ? async(viewGuard)=>{const session=authSession;const id=String(session.user.id);const raw=await readAccountRaw(id,{guard:()=>viewGuard()&&activeSessionRef.current===session});if(raw!==undefined)return downloadRawAccount(raw,id,()=>viewGuard()&&activeSessionRef.current===session);return downloadCacheRecovery(id,undefined,undefined,undefined,()=>viewGuard()&&activeSessionRef.current===session);} : undefined} onExportRecovery={async(viewGuard)=>{if (activeSessionRef.current !== authSession) throw new Error('Account changed. Reopen settings.'); if(accountReady) return downloadAccount(await accountOperation(authSession,null),()=>viewGuard()&&activeSessionRef.current===authSession); else if(authSession?.user?.id){const raw=await readAccountRaw(String(authSession.user.id),{guard:()=>viewGuard()&&activeSessionRef.current===authSession}); if(raw!==undefined)return downloadRawAccount(raw,String(authSession.user.id),()=>viewGuard()&&activeSessionRef.current===authSession);return downloadCacheRecovery(authSession.user.id,undefined,undefined,undefined,()=>viewGuard()&&activeSessionRef.current===authSession);}else return downloadCacheRecovery(null,undefined,undefined,undefined,()=>viewGuard()&&activeSessionRef.current===authSession);}} onOpenRepair={!repositoryRequired && authSession?.user?.id && !accountReady ? ()=>{if(activeSessionRef.current!==authSession) throw new Error('Account changed.');return openAccountRepair(String(authSession.user.id));} : undefined} onApplyRepair={async(snapshot, corrected)=>{const session=authSession;const id=String(session?.user?.id ?? '');return enqueueAccountSync(id,()=>{if(!id || activeSessionRef.current!==session) throw new Error('Account changed.');const next=applyAccountRepair(id,snapshot,corrected);setUserData(next);setSyncError('Local cache repaired. Sign out and sign back in to resume synchronization.');return next;});}}/>
