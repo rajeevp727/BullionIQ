@@ -48,3 +48,8 @@ async function upsertCore(incoming) {
 export async function saveReport(report) {
   await writeJsonIfChanged(reportPath,report);
 }
+
+export async function readPriorCities() {
+  try { return JSON.parse(await readFile(reportPath,'utf8')).cities; }
+  catch { return {}; }
+}
