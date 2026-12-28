@@ -31,6 +31,7 @@ export async function connectRepositoryStore({accountId, token, recoveryKey, gua
   const endpoint=path=>repo+'/contents/'+path;
   async function request(path,method='GET',body) {
     check();
+    if(globalThis.navigator?.onLine===false)throw new Error('Offline. Reconnect before saving shared changes.');
     let response;
     try {
       response=await fetchImpl(api+path,{method,credentials:'omit',redirect:'error',cache:'no-store',

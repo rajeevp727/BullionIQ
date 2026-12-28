@@ -22,6 +22,7 @@ export default function PurchaseTracker({ userData, onUserDataChange, syncError,
   const savingRef = useRef(false);
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState(null);
+  const draftId=useRef(null);
   const editBaseline=useRef(null);
   const deleteBaseline=useRef(null);
   const [query, setQuery] = useState('');
@@ -44,7 +45,8 @@ export default function PurchaseTracker({ userData, onUserDataChange, syncError,
     if (savingRef.current) return;
     savingRef.current = true; setSaving(true);
     try {
-      const record = validatePurchase({...form, id: editingId || undefined});
+      const record = validatePurchase({...form, id: editingId || draftId.current || undefined});
+      if(!editingId)draftId.current=record.id;
       const next = [record, ...purchases.filter(p => p.id !== editingId)].sort((a, b) => b.date.localeCompare(a.date));
       if (onUserDataChange) await onUserDataChange({ purchaseOperation: { upsert: record } },{purchases:editingId?[editBaseline.current]:[]}); else { if (!isSignedIn) savePurchases(next); setPurchases(next); }
       setForm({ date: today(), metal: 'gold', purity: '999', weightGrams: '', ratePerGram: '', gstPercent: '3', makingCharges: '0', jeweller: '', notes: '' });
@@ -72,11 +74,11 @@ export default function PurchaseTracker({ userData, onUserDataChange, syncError,
 
   return <div className="purchase-workspace" aria-label="Purchase tracker"><section className="purchase-page">
     <div className="purchase-heading"><div><div className="eyebrow">PERSONAL LEDGER</div><h2>Purchase tracker</h2><p>Record jeweller invoices and track monthly accumulation.</p></div></div>
-    <div className="notice"><div><strong>{isSignedIn ? (sharedSync ? "Shared account storage" : "Account-scoped device storage") : "Device storage mode"}</strong><p>{isSignedIn ? (sharedSync ? "Every saved purchase updates the shared private account JSON. Other signed-in devices refresh within 30 seconds or when the app regains focus." : "Every saved purchase updates your private account JSON on this browser. Export a backup before changing devices or clearing browser storage.") : "Sign in to use account-scoped storage. Signed-out drafts remain in this browser on this device."} {syncError}</p></div></div>
+    <div className="notice"><div><strong>{isSignedIn ? (sharedSync ? "Shared account storage" : "Account-scoped device storage") : "Device storage mode"}</strong><p>{isSignedIn ? (sharedSync ? "Every saved purchase updates the shared private account JSON. Connected devices check every 30 seconds while visible and refresh on reconnect." : "Every saved purchase updates your private account JSON on this browser. Export a backup before changing devices or clearing browser storage.") : "Sign in to use account-scoped storage. Signed-out drafts remain in this browser on this device."} {syncError}</p></div></div>
     <div className="purchase-summary"><article><span>Total recorded spend</span><strong>{inr(totals.spend)}</strong></article><article><span>Total gold accumulated</span><strong>{totals.gold.toFixed(3)} g</strong></article><article><span>Total silver accumulated</span><strong>{totals.silver.toFixed(3)} g</strong></article></div>
     <div className="section-heading"><div><div className="eyebrow">MONTHLY TARGETS</div><h2>Accumulation progress</h2></div><span className="asof">{currentMonth()}</span></div>
     <div className="purchase-summary target-summary">{['gold','silver'].map(metal => <article key={metal}><span>{metal === 'gold' ? `Gold · target ${userData?.targets?.gold ?? 2}g` : `Silver · target ${userData?.targets?.silver ?? 200}g`}</span><strong>{monthly[metal].grams} / {monthly[metal].target} g</strong><div className="progress-track"><div style={{ width: Math.min(100, monthly[metal].percent) + '%' }}/></div><small>{monthly[metal].percent.toFixed(1)}% achieved</small></article>)}</div>
-    <div className="section-heading purchase-list-heading"><div><div className="eyebrow">INVOICE HISTORY</div><h2>Recorded purchases ({purchases.length})</h2></div><div className="purchase-actions"><button className="refresh" onClick={exportCsv} disabled={!purchases.length}><Download size={15}/> Export all CSV</button><button className="refresh" onClick={()=>{setEditingId(null);setForm({ date: today(), metal: 'gold', purity: '999', weightGrams: '', ratePerGram: '', gstPercent: '3', makingCharges: '0', jeweller: '', notes: '' });setShowForm(true);setError('')}}><Plus size={15}/> Add purchase</button></div></div>
+    <div className="section-heading purchase-list-heading"><div><div className="eyebrow">INVOICE HISTORY</div><h2>Recorded purchases ({purchases.length})</h2></div><div className="purchase-actions"><button className="refresh" onClick={exportCsv} disabled={!purchases.length}><Download size={15}/> Export all CSV</button><button className="refresh" onClick={()=>{draftId.current=null;setEditingId(null);setForm({ date: today(), metal: 'gold', purity: '999', weightGrams: '', ratePerGram: '', gstPercent: '3', makingCharges: '0', jeweller: '', notes: '' });setShowForm(true);setError('')}}><Plus size={15}/> Add purchase</button></div></div>
     {showForm && <form className="purchase-form" onSubmit={addPurchase}>
       <label>Date<input type="date" required value={form.date} onChange={e=>update('date',e.target.value)}/></label>
       <label>Metal<select value={form.metal} onChange={e=>update('metal',e.target.value)}><option value="gold">Gold</option><option value="silver">Silver</option></select></label>

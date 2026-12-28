@@ -18,7 +18,8 @@ const RepositorySyncPanel = lazy(() => import('./RepositorySyncPanel.jsx'));
 const AlertPanel = lazy(() => import('./AlertPanel.jsx'));
 const BackupPanel = lazy(() => import('./BackupPanel.jsx'));
 const PurchaseTracker = lazy(() => import('./PurchaseTracker.jsx'));
-import PriceHistoryChart from './PriceHistoryChart.jsx';
+import { watchIdle, watchSync } from './session-lifecycle.js';
+const PriceHistoryChart=lazy(()=>import('./PriceHistoryChart.jsx'));
 import { isIsoDate, marketReportView, sourceLabel } from './market-metadata.js';
 import { applyPurchaseOperation, applyPurchaseChanges, createAccountSyncQueue, DEFAULT_USER_DATA, loadAnonymousUserData, assertAnonymousWritable, saveAnonymousUserData } from './cloud-data.js';
 import { initializeAccount, transactAccount, changeLedger, restoreLedger, changeAlerts, alertView, collectLocalAlerts, indiaToday, downloadAccount, readAccountRaw, downloadRawAccount, combineImportedAccount } from './account-json.js';
@@ -379,16 +380,27 @@ export default function App() {
     const document=await accountOperation(authSession,payload?doc=>changeAlerts(doc,payload):doc=>collectLocalAlerts(doc,report,indiaToday()));
     return resource==='history'?document.alerts.history:alertView(document);
   }
+  const [refreshError,setRefreshError]=useState('');
+  const [expired,setExpired]=useState(false);
   useEffect(()=>{
-    if(!accountReady || !authSession)return;
-    const refresh=()=>accountOperation(authSession,doc=>collectLocalAlerts(doc,report,indiaToday()))
-      .then(document=>{if(activeSessionRef.current===authSession)setUserData(document.ledger);})
-      .catch(error=>{if(activeSessionRef.current===authSession)setSyncError(error.message);});
-    refresh();
-    const timer=setInterval(refresh,sharedSync?30000:60000);
-    if(sharedSync)window.addEventListener('focus',refresh);
-    return ()=>{clearInterval(timer);if(sharedSync)window.removeEventListener('focus',refresh);};
-  },[authSession,accountReady,report,sharedSync]);
+    if(!authSession)return;
+    return watchIdle(window,()=>{
+      if(activeSessionRef.current!==authSession)return;
+      setExpired(true);
+      void signOut();
+    });
+  },[authSession]);
+  useEffect(()=>{
+    setRefreshError('');
+    if(!accountReady || !authSession || repositoryConnecting)return;
+    let current=true;
+    const stop=watchSync(window,async()=>{
+      const result=await accountOperation(authSession,doc=>collectLocalAlerts(doc,report,indiaToday()));
+      if(current && activeSessionRef.current===authSession)
+        setUserData(old=>old.revision===result.ledger.revision?old:result.ledger);
+    },setRefreshError,sharedSync);
+    return ()=>{current=false;stop();};
+  },[authSession,accountReady,report,sharedSync,repositoryConnecting]);
   const rawTrisendBase = import.meta.env.VITE_TRISEND_API_URL || '';
   const trisendBase = rawTrisendBase.endsWith('/') ? rawTrisendBase.slice(0, -1) : rawTrisendBase;
   async function loadAuthSession(session, isCurrent = () => true) {
@@ -402,7 +414,7 @@ export default function App() {
       setUserData(DEFAULT_USER_DATA); setAccountReady(false); setSyncError(''); setPanel('');
       resetRepository();
       activeSessionRef.current = activeSession;
-      setAuthSession(activeSession); setAuthUser(user);
+      setExpired(false);setAuthSession(activeSession); setAuthUser(user);
       await syncUserData(activeSession);
     } catch (error) {
       if (!isCurrent()) return;
@@ -492,6 +504,8 @@ export default function App() {
     </aside>
     <main className="main" id="workspace-content" tabIndex={-1}>
       <header className="header"><div><div className="eyebrow">BULLIONIQ · INDIA / INR</div><h1>{pageHeading[section]}</h1><p className="subheading">{pageDescription[section]}</p></div><div className="header-actions"><button className="icon-button theme-toggle" aria-label={`Switch to ${nextTheme(theme)} theme`} onClick={()=>setTheme(nextTheme(theme))}>{theme === 'dark' ? '☀' : '☾'}</button><button className="icon-button" onClick={()=>{window.location.hash="settings";setSection("settings");}} aria-label="Open settings"><Settings size={17}/></button>{['home','prices'].includes(section) && <button className="refresh" onClick={loadData} disabled={loading}><RefreshCw size={16}/> {loading ? 'Loading…' : 'Refresh'}</button>}</div></header>
+      {expired && !authSession && <p role="status" className="notice">Signed out after 10 minutes of inactivity. Sign in again in Settings.</p>}
+      {authSession && refreshError && <p role="status" className="notice">{refreshError}</p>}
       {section === 'home' && <section aria-label="Home page">
         <section className="mini-panel overview-summary"><div className="eyebrow">LATEST SNAPSHOT</div><div className="overview-prices">{['gold','silver'].map(metal=><article key={metal}><span>{metal === 'gold' ? 'Gold · 24K' : 'Silver · 999'}</span><strong>{loading ? 'Loading…' : formatINR(marketView?.[metal]?.priceInrPerGram)}</strong><small>per gram · {marketView?.[metal]?.asOf ? formatDate(marketView[metal].asOf) : 'No verified observation'}</small>{marketView && <small className={`freshness-label ${marketView[metal].freshness.status}`}>{marketView[metal].freshness.label}</small>}</article>)}</div>{marketView && marketView.reportStatus !== 'CURRENT_REPORT' && <p className="hint market-historical" role="status">Historical report only — current buying signals and invoice benchmarks are withheld.</p>}{error && <p className="hint" role="status">Market data unavailable. Open Prices to retry.</p>}<a className="page-link" href="#prices" onClick={()=>setSection('prices')}>View prices and history</a></section>
       <section className="mini-panel" aria-label="Recorded portfolio"><div className="eyebrow">YOUR RECORDED PORTFOLIO</div><div className="history-stats"><div><span>Total invoice spend</span><strong>{formatINR(holdings.spend)}</strong></div><div><span>Gold weight</span><strong>{holdings.gold.toFixed(3)} g</strong></div><div><span>Silver weight</span><strong>{holdings.silver.toFixed(3)} g</strong></div><div><span>Records</span><strong>{userData.purchases?.length || 0}</strong></div></div><p className="hint">Recorded gross weights and invoice costs, not current market valuation.</p></section>
@@ -505,10 +519,10 @@ export default function App() {
 <article className="mini-panel"><div className="eyebrow">SIGNAL RULES</div><h3>Independent decisions</h3><p className="rule"><span className="dot gold"></span> Gold gets its own BUY / WAIT assessment.</p><p className="rule"><span className="dot silver"></span> Silver gets its own BUY / WAIT assessment.</p><p className="hint">Stale or missing data always suppresses a BUY signal. Benchmark prices exclude GST and jeweller charges.</p></article>
       <section id="history-details" className="analysis-panel"><div className="section-heading"><div><div className="eyebrow">PRICE INTELLIGENCE</div><h2>Historical analysis</h2></div><div className="periods">{['7D','30D','90D','1Y'].map(p=><button key={p} aria-pressed={period===p} className={period===p?'selected':''} onClick={()=>setPeriod(p)}>{p}</button>)}</div></div>
         <div className="history-stats"><div><span>Gold observations</span><strong>{goldCount}</strong></div><div><span>Silver observations</span><strong>{silverCount}</strong></div><div><span>Gold 30-day avg.</span><strong>{formatINR(report?.gold?.average30d)}</strong></div><div><span>Silver 30-day avg.</span><strong>{formatINR(report?.silver?.average30d)}</strong></div></div>
-        {loading ? <div className="dashboard-state" role="status">Loading price history…</div> : error ? <div className="dashboard-state">Price history unavailable.</div> : <div className="price-chart-grid">
+        {loading ? <div className="dashboard-state" role="status">Loading price history…</div> : error ? <div className="dashboard-state">Price history unavailable.</div> : <Suspense fallback={<p role="status">Loading charts…</p>}><div className="price-chart-grid">
           <PriceHistoryChart metal="gold" observations={observations} period={period} asOfDate={marketView?.asOfDate}/>
           <PriceHistoryChart metal="silver" observations={observations} period={period} asOfDate={marketView?.asOfDate}/>
-        </div>}
+        </div></Suspense>}
       </section>
 
       </section>}
