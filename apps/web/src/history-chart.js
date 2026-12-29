@@ -49,3 +49,11 @@ export function buildChartPath(points) {
     `${index === 0 ? 'M' : 'L'} ${point.x.toFixed(2)} ${point.y.toFixed(2)}`
   ).join(' ');
 }
+
+// Find the actual observation closest to the pointer, never interpolate a price.
+export function nearestChartPoint(points, x) {
+  if (!Array.isArray(points) || !points.length || !Number.isFinite(x)) return -1;
+  let index=0;
+  for(let i=1;i<points.length;i++) if(Math.abs(points[i].x-x)<Math.abs(points[index].x-x)) index=i;
+  return index;
+}
