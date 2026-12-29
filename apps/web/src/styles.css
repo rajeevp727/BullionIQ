@@ -175,11 +175,10 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
 [data-theme="light"] .daily-movement :is(.rate-down),[data-theme="light"] .daily-movement.rate-down{color:#b42318}
 
 /* Color the live rate values only, leaving the surrounding card and selector unchanged. */
-.city-rate-viewport{overflow:hidden;border-radius:12px;margin-top:12px;touch-action:pan-y pinch-zoom;min-width:0}
-.city-rate-track{display:flex;transition:transform 260ms cubic-bezier(.2,.75,.25,1)}
-.city-rate-track.dragging{transition:none;user-select:none}
-.city-rate-card{flex:0 0 100%;min-width:0;box-sizing:border-box;background:var(--surface);border-radius:12px;padding:14px}
-@media(prefers-reduced-motion:reduce){.city-rate-track{transition:none}}
+.city-rate-viewport{overflow:hidden;border-radius:12px;margin-top:12px;touch-action:pan-y pinch-zoom}
+.city-rate-track{display:flex;transition:transform .26s ease-out}
+.city-rate-track.dragging{transition:none}
+.city-rate-card{flex:0 0 100%;min-width:0;background:var(--surface);border-radius:12px;padding:14px}
 .city-rate-card[data-metal="gold"]{--surface:linear-gradient(110deg,#f2d479,#d4af37,#edca6a);--ink:#302304;--muted:#4d3810;--border:#98772b;color:var(--ink)}
 .city-rate-card[data-metal="silver"]{--surface:#343b46;--muted:#d0d8e3;--border:#5d6b7c}
 [data-theme="light"] .city-rate-card[data-metal="gold"]{--surface:linear-gradient(110deg,#ffe9a0,#eccb70,#f8dfa0)}
