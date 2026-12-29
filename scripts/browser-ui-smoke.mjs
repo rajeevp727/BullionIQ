@@ -131,6 +131,13 @@ try{
     if (!live && historyRequests !== 0) throw new Error('Home fetched price history');
     await waitFor(visible(".city-rates select")+` && !document.querySelector('[aria-label="Recorded portfolio"]')`,"city panel "+mode);
     if (!await evaluate(`document.querySelectorAll(".city-rates option").length===51 && document.querySelectorAll(".city-rates optgroup").length===29 && !document.querySelector("footer,.page-link") && document.body.innerText.includes("Your bullion dashboard")`)) throw Error("Home city groups or copy mismatch");
+    // Desktop and mobile share a browser profile. A manual city survives a reload.
+    if(!await evaluate('document.querySelector(".city-rates select").value==='+JSON.stringify(mode==='desktop'?'hyderabad':'delhi')))
+      throw Error('Default or remembered city mismatch '+mode);
+    if(mode==='mobile') {
+      await evaluate(`(()=>{const c=document.querySelector('.city-rates select');c.value='hyderabad';c.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
+      await waitFor('document.querySelector(".city-rates select").value==="hyderabad"','manual city override');
+    }
     if (!live) {
       movementFixture=true;
       await evaluate('document.querySelector(".header .refresh").click(); true');
@@ -205,14 +212,25 @@ try{
     if(exceptions.length)throw new Error('UI runtime exception: '+exceptions[0]);
   }
   if (!live) {
-    // Synthetic bridge: withhold acknowledgement to prove private content cannot render early.
+    // Synthetic Android first launch: only the city identifier crosses the existing bridge.
+    await evaluate('localStorage.removeItem("bullioniq.market-city"); true');
+    // Withhold acknowledgement to prove private content cannot render early.
     const captureMock=await call('Page.addScriptToEvaluateOnNewDocument',{source:`
-      Object.defineProperty(navigator,'userAgent',{value:navigator.userAgent+' BullionIQAndroid/1 BullionCapture/1'});
+      Object.defineProperty(navigator,'userAgent',{value:navigator.userAgent+' BullionIQAndroid/1 BullionCapture/1 BullionBuild/8'});
       window.captureRequests=[];
       window.BullionIQFiles={postMessage:value=>window.captureRequests.push(value),onmessage:null};
     `});
     await call('Page.navigate',{url:web+'/?smoke=capture'});
-    await waitFor('window.captureRequests?.at(-1)?.startsWith("capture:public:")','public capture handshake');
+    await waitFor('window.captureRequests?.some(v=>v.startsWith("capture:public:"))','public capture handshake');
+    await waitFor('document.querySelector(".city-rates select")?.value==="hyderabad"','first-open Hyderabad fallback');
+    await waitFor('window.captureRequests.includes("initial-city")','first-open location request');
+    await evaluate('window.BullionIQFiles.onmessage({data:"market-city:warangal"}); true');
+    await waitFor('document.querySelector(".city-rates select")?.value==="warangal"','automatic GPS market selection');
+    await call('Page.navigate',{url:web+'/?smoke=capture-reopen'});
+    await waitFor('document.querySelector(".city-rates select")?.value==="warangal"','remembered GPS city on reopen');
+    await delay(6000);
+    if(await evaluate('window.captureRequests.includes("initial-city")'))throw Error('Repeated first-open location request');
+    await waitFor('window.captureRequests?.at(-1)?.startsWith("capture:public:")','public capture handshake after reopen');
     if(await evaluate('!!document.querySelector(".overview-targets")'))throw new Error('Private targets visible on public Android Home');
     await evaluate('window.BullionIQFiles.onmessage({data:window.captureRequests.at(-1)}); true');
     await click('(()=>{[...document.querySelectorAll(".workspace-nav a")].find(a=>a.hash==="#portfolio").click();return true})()');

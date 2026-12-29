@@ -51,12 +51,14 @@ public final class MainActivity extends Activity {
     private byte[] pendingExport;
     private boolean failed;
     private WorkspaceLock privacy;
+    private FirstLaunchLocation initialLocation;
     private long captureGeneration;
     private void resetCapture() { captureGeneration++; privacy.capture(false); }
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         setVolumeControlStream(AudioManager.STREAM_MUSIC);
+        initialLocation = new FirstLaunchLocation(this);
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.rgb(24, 40, 28));
         root.setOnApplyWindowInsetsListener((view, insets) -> {
@@ -205,6 +207,15 @@ public final class MainActivity extends Activity {
                         return;
                     }
                     if (privacy.locked()) return;
+                    if ("initial-city".equals(command)) {
+                        if (!isFinishing() && web == view && view.getWindowVisibility() == View.VISIBLE) {
+                            initialLocation.initialCity(city -> {
+                                if (web == view && !privacy.locked() && NavigationPolicy.allows(SITE, view.getUrl()))
+                                    reply.postMessage("market-city:" + city);
+                            });
+                        }
+                        return;
+                    }
                     if ("configure-lock".equals(message.getData())) { privacy.settings(); return; }
                     if ("open-verified-releases".equals(message.getData())) {
                         new AlertDialog.Builder(this)
@@ -341,7 +352,13 @@ public final class MainActivity extends Activity {
     @Override protected void onPause() { privacy.pauseCapture(); super.onPause(); }
     @Override protected void onStop() { privacy.stop(); super.onStop(); }
 
+    @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(request, permissions, results);
+        if (request == FirstLaunchLocation.PERMISSION_REQUEST) initialLocation.permissionResult();
+    }
+
     @Override protected void onDestroy() {
+        initialLocation.destroy();
         resetExport();
         pendingExport = null;
         if (fileCallback != null) { fileCallback.onReceiveValue(null); fileCallback = null; }

@@ -1,11 +1,12 @@
 import {rateExtremes} from './lower-rates.js';
+import {defaultCity, storedCity, rememberCity} from './market-city.js';
 import {cityDailyDifference} from '../../worker/src/city-history.js';
 import {cities,groups,validRate} from '../../worker/src/cities.js';
 import { openBackup } from './account-crypto.js';
 import { repositoryModeRequired, requireRepositoryMode } from './repository-mode.js';
 import { useCapturePolicy } from './capture-policy.js';
 import { isAndroidWorkspace } from './native-export.js';
-import { useEffect, useRef, useState, useMemo, lazy, Suspense, Component } from 'react';
+import { useEffect, useRef, useState, useMemo, useCallback, lazy, Suspense, Component } from 'react';
 import { buildOAuthLoginUrl, exchangeAuthCode, logoutAuthSession, startOAuthCallbackAttempt, recordOAuthIntent, consumeOAuthIntent, requestEmailOtp, signInWithEmailOtp, validateAuthSession } from './auth-client.js';
 import { readTheme, persistTheme, nextTheme, installDialogKeyboard, workspacePageFromHash } from './workspace-ui.js';
 
@@ -152,7 +153,27 @@ export default function App() {
   useEffect(() => { document.documentElement.dataset.theme = theme; persistTheme(window, theme); }, [theme]);
   const [period, setPeriod] = useState('30D');
   const [report, setReport] = useState(null);
-  const [place,setPlace] = useState('hyderabad');
+  const [place,setPlace] = useState(() => storedCity() || defaultCity);
+  const cityChosen = useRef(Boolean(storedCity()));
+  const acceptMarketCity = useCallback(id => {
+    if (!cityChosen.current && rememberCity(id)) {
+      cityChosen.current = true;
+      setPlace(id);
+    }
+  }, []);
+  useEffect(() => {
+    const bridge = globalThis.BullionIQFiles;
+    const build = Number(navigator.userAgent.match(/\bBullionBuild\/(\d+)\b/)?.[1]);
+    if (cityChosen.current || !bridge?.postMessage || !(build >= 8)) return;
+    // Start after the native splash; only the native app can request GPS.
+    const timer = setTimeout(() => {
+      if (!cityChosen.current) bridge.postMessage('initial-city');
+    }, 5500);
+    return () => clearTimeout(timer);
+  }, []);
+  function chooseCity(id) {
+    if (rememberCity(id)) { cityChosen.current = true; setPlace(id); }
+  }
   const [metal,setMetal] = useState('gold');
   const gold = metal === 'gold';
   const [marketDay, setMarketDay] = useState(() => indiaToday());
@@ -170,7 +191,7 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [panel, setPanel] = useState('');
-  const {supported:captureEnabled,privateReady} = useCapturePolicy(section,panel);
+  const {supported:captureEnabled,privateReady} = useCapturePolicy(section,panel,acceptMarketCity);
   useEffect(() => {
     if (!panel) return;
     let cleanup, current;
@@ -539,7 +560,7 @@ export default function App() {
   const current = validCity && quoteDate === marketDay && !report.offline;
   const rates = <section className={'mini-panel city-rates '+(section==='home'?'overview-summary':'')} aria-label="City rates">
     <h2>{current ? city.indicative ? 'Indicative rates for ' : 'Current rates in ' : 'Rates in '}{cities[place]}</h2>
-    <select aria-label="Choose city" value={place} onChange={e=>setPlace(e.target.value)}>
+    <select aria-label="Choose city" value={place} onChange={e=>chooseCity(e.target.value)}>
       {Object.entries(groups).map(([state,ids])=><optgroup key={state} label={state}>
         {ids.map(id=><option key={id} value={id}>{cities[id].split(',')[0]}{lower.has(id) ? ' (less)' : higher.has(id) ? ' (more)' : ''}</option>)}
       </optgroup>)}
