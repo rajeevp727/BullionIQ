@@ -176,15 +176,29 @@ export default function App() {
   }
   const [metal,setMetal] = useState('gold');
   const metalSwipe = useRef(null);
+  const [metalDrag,setMetalDrag] = useState(null);
+  function cancelMetalSwipe() {
+    metalSwipe.current=null;setMetalDrag(null);
+  }
   function startMetalSwipe(event) {
-    metalSwipe.current = event.pointerType === 'touch' && event.isPrimary ? {id:event.pointerId,x:event.clientX,y:event.clientY} : null;
+    if(event.pointerType!=='touch'||!event.isPrimary)return;
+    metalSwipe.current={id:event.pointerId,x:event.clientX,y:event.clientY,axis:null,width:event.currentTarget.clientWidth};
+  }
+  function moveMetalSwipe(event) {
+    const start=metalSwipe.current;
+    if(!start||start.id!==event.pointerId)return;
+    const dx=event.clientX-start.x,dy=event.clientY-start.y;
+    if(!start.axis && Math.max(Math.abs(dx),Math.abs(dy))>=8)start.axis=Math.abs(dx)>Math.abs(dy)*1.4?'x':'y';
+    if(start.axis!=='x')return;
+    const limit=start.width;
+    setMetalDrag(metal==='gold'?Math.max(-limit,Math.min(0,dx)):Math.min(limit,Math.max(0,dx)));
   }
   function finishMetalSwipe(event) {
-    const start = metalSwipe.current;
-    metalSwipe.current = null;
-    if (!start || start.id !== event.pointerId) return;
-    const dx=event.clientX-start.x, dy=event.clientY-start.y;
-    if (Math.abs(dx) >= 48 && Math.abs(dx) > Math.abs(dy)*1.4) setMetal(dx < 0 ? 'silver' : 'gold');
+    const start=metalSwipe.current;
+    if(!start||start.id!==event.pointerId)return;
+    cancelMetalSwipe();
+    const dx=event.clientX-start.x,dy=event.clientY-start.y;
+    if(start.axis!=='y' && Math.abs(dx)>=48 && Math.abs(dx)>Math.abs(dy)*1.4)setMetal(dx<0?'silver':'gold');
   }
   const gold = metal === 'gold';
   const [marketDay, setMarketDay] = useState(() => indiaToday());
@@ -592,18 +606,21 @@ export default function App() {
     </select>
     <div className="periods" role="group" aria-label="Select metal">
       {['Gold','Silver'].map(name=><button key={name} aria-pressed={metal===name.toLowerCase()}
-        className={metal===name.toLowerCase()?'selected':''} onClick={()=>setMetal(name.toLowerCase())}>{name}</button>)}
+        className={metal===name.toLowerCase()?'selected':''} onClick={()=>{cancelMetalSwipe();setMetal(name.toLowerCase());}}>{name}</button>)}
     </div>
     {(lower.size>0 || higher.size>0) && <p className="hint">{lower.size>0 && '(less) = lowest'}{lower.size>0 && higher.size>0 && '; '}{higher.size>0 && '(more) = highest'} {gold ? "24K gold" : "silver"} price per gram among listed cities in that state today.</p>}
-    <div className="city-rate-data" data-metal={metal} aria-live="polite" role="region"
-      aria-label={validCity ? `${current?'':report.offline?'Offline · ':'Historical rates · '}${formatDate(quoteDate)} · ${city.indicative?'JustGoldRates · Indicative regional rates':'Goodreturns'}` : `${metal} rates`}
-      title={validCity ? `${current?'':report.offline?'Offline · ':'Historical rates · '}${formatDate(quoteDate)} · ${city.indicative?'JustGoldRates · Indicative regional rates':'Goodreturns'}` : undefined}
-      onPointerDown={startMetalSwipe} onPointerUp={finishMetalSwipe} onPointerCancel={()=>{metalSwipe.current=null}}>
-      {loading ? 'Loading rates…' : validCity ? <>
-        {(gold ? [['24K / g','gold24',1],['22K / g','gold22',1],['18K / g','gold18',1]]
-          : [['Silver / g','silver',1],['Silver / kg','silver',1000]]).filter(([,field])=>city[field]!=null).map(([unit,field,multiplier])=>
-          <div className="target-row" key={unit}><span>{unit}</span><div className="rate-value"><strong>{formatINR(city[field]*multiplier)}</strong><DailyMovement difference={cityDailyDifference(report,marketDay,place,field,multiplier)}/></div></div>)}
-      </> : <p>Rates unavailable for {cities[place]}.</p>}
+    <div className="city-rate-viewport" onPointerDown={startMetalSwipe} onPointerMove={moveMetalSwipe} onPointerUp={finishMetalSwipe} onPointerCancel={cancelMetalSwipe} onLostPointerCapture={cancelMetalSwipe}>
+      <div className={'city-rate-track'+(metalDrag!==null?' dragging':'')} style={{transform:`translateX(calc(${gold?0:-100}% + ${metalDrag??0}px))`}}>
+        {['gold','silver'].map(kind=>{
+          const active=kind===metal,isGold=kind==='gold',date=isGold?city?.date:city?.silverDate??city?.date;
+          const fresh=validCity&&date===marketDay&&!report.offline;
+          const label=validCity?`${fresh?'':report.offline?'Offline · ':'Historical rates · '}${formatDate(date)} · ${city.indicative?'JustGoldRates · Indicative regional rates':'Goodreturns'}`:`${kind} rates`;
+          return <div key={kind} className={'city-rate-card'+(active?' city-rate-data':'')} data-metal={kind} aria-hidden={!active} aria-live={active?'polite':undefined} role={active?'region':undefined} aria-label={active?label:undefined} title={validCity?label:undefined}>
+            {loading?'Loading rates…':validCity?(isGold?[['24K / g','gold24',1],['22K / g','gold22',1],['18K / g','gold18',1]]:[['Silver / g','silver',1],['Silver / kg','silver',1000]]).filter(([,field])=>city[field]!=null).map(([unit,field,multiplier])=>
+              <div className="target-row" key={unit}><span>{unit}</span><div className="rate-value"><strong>{formatINR(city[field]*multiplier)}</strong><DailyMovement difference={cityDailyDifference(report,marketDay,place,field,multiplier)}/></div></div>):<p>Rates unavailable for {cities[place]}.</p>}
+          </div>;
+        })}
+      </div>
     </div>
   </section>;
   return <div className={`shell ${isAndroidWorkspace() ? 'android-workspace' : ''}`}>
@@ -628,7 +645,7 @@ export default function App() {
               <RefreshCw size={18} aria-hidden="true"/><span>{loading ? 'Loading…' : 'Refresh'}</span>
             </button>}
         </div>
-        <div className="page-title"><h1 aria-live="polite">{title}</h1>{section==='home' && authSession && accountReady && userData.profile.name && <p className="subheading" style={{overflowWrap:'anywhere'}}><strong>Hi {userData.profile.name},</strong></p>}<p className="subheading">{description}</p></div>
+        <div className="page-title"><h1 aria-live="polite">{title}</h1>{section==='home' && privateReady && (!authSession || accountReady) && userData.profile.name && <p className="subheading" style={{overflowWrap:'anywhere'}}><strong>Hi {userData.profile.name},</strong></p>}<p className="subheading">{description}</p></div>
       </header>
       {captureEnabled && !privateReady && (panel || !['home','prices'].includes(section)) && <p role="status">Opening workspace…</p>}
       {report?.offline && <p className="notice" role="status">Offline snapshot · {formatDate(report.asOfDate)}. Live signals and valuations paused.</p>}
