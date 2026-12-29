@@ -52,6 +52,8 @@ public final class MainActivity extends Activity {
     private boolean failed;
     private WorkspaceLock privacy;
     private FirstLaunchLocation initialLocation;
+    private LaunchIntro launchIntro;
+    private boolean firstLaunchGate, introElapsed, locationStarted, locationResolved, resumed;
     private long captureGeneration;
     private void resetCapture() { captureGeneration++; privacy.capture(false); }
 
@@ -99,9 +101,38 @@ public final class MainActivity extends Activity {
             return;
         }
         configureWorkspace();
-        if (state == null && !privacy.locked()) LaunchIntro.show(container);
-        // Always start the trusted workspace; never accept caller intent URLs or stored auth callbacks.
-        loadWorkspace();
+        // A fresh installation must finish the native permission step before loading the workspace.
+        firstLaunchGate = !initialLocation.attempted() && !privacy.locked();
+        if (firstLaunchGate || (state == null && !privacy.locked())) {
+            launchIntro = LaunchIntro.show(container, () -> {
+                introElapsed = true;
+                advanceLaunch();
+            });
+        }
+        // Subsequent launches retain the faster preloaded workspace behind the splash.
+        if (!firstLaunchGate) loadWorkspace();
+    }
+
+    private void advanceLaunch() {
+        if (!introElapsed || !resumed || isFinishing() || launchIntro == null) return;
+        if (firstLaunchGate && !locationResolved) {
+            if (!locationStarted && !privacy.locked()) {
+                locationStarted = true;
+                launchIntro.locating();
+                initialLocation.initialCity(city -> {
+                    locationResolved = true;
+                    advanceLaunch();
+                });
+            }
+            return;
+        }
+        LaunchIntro completed = launchIntro;
+        launchIntro = null;
+        completed.complete();
+        if (firstLaunchGate) {
+            firstLaunchGate = false;
+            loadWorkspace();
+        }
     }
 
     @android.annotation.SuppressLint("SetJavaScriptEnabled")
@@ -200,6 +231,8 @@ public final class MainActivity extends Activity {
                                     if (requestId == captureGeneration && !failed && web == view) {
                                         privacy.capture(command.startsWith("capture:public:"));
                                         reply.postMessage(command);
+                                        if (command.startsWith("capture:public:") && !privacy.locked())
+                                            reply.postMessage("market-city:" + initialLocation.savedCity());
                                     }
                                 }));
                             }
@@ -208,12 +241,8 @@ public final class MainActivity extends Activity {
                     }
                     if (privacy.locked()) return;
                     if ("initial-city".equals(command)) {
-                        if (!isFinishing() && web == view && view.getWindowVisibility() == View.VISIBLE) {
-                            initialLocation.initialCity(city -> {
-                                if (web == view && !privacy.locked() && NavigationPolicy.allows(SITE, view.getUrl()))
-                                    reply.postMessage("market-city:" + city);
-                            });
-                        }
+                        // Web requests can only read the city; they can never trigger OS permission UI.
+                        reply.postMessage("market-city:" + initialLocation.savedCity());
                         return;
                     }
                     if ("configure-lock".equals(message.getData())) { privacy.settings(); return; }
@@ -348,9 +377,9 @@ public final class MainActivity extends Activity {
     }
 
     @Override protected void onStart() { super.onStart(); privacy.start(); }
-    @Override protected void onResume() { super.onResume(); privacy.resumeCapture(); }
-    @Override protected void onPause() { privacy.pauseCapture(); super.onPause(); }
-    @Override protected void onStop() { privacy.stop(); super.onStop(); }
+    @Override protected void onResume() { super.onResume(); resumed = true; privacy.resumeCapture(); advanceLaunch(); }
+    @Override protected void onPause() { resumed = false; privacy.pauseCapture(); super.onPause(); }
+    @Override protected void onStop() { resumed = false; initialLocation.stop(); privacy.stop(); super.onStop(); }
 
     @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(request, permissions, results);

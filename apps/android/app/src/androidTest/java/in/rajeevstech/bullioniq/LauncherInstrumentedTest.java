@@ -1,6 +1,11 @@
 package in.rajeevstech.bullioniq;
 
+import android.Manifest;
+import android.app.UiAutomation;
 import android.content.Context;
+import android.content.pm.PackageManager;
+import android.view.accessibility.AccessibilityNodeInfo;
+import androidx.test.platform.app.InstrumentationRegistry;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.SystemClock;
@@ -41,7 +46,59 @@ public class LauncherInstrumentedTest {
         awaitExpression(scenario, "Boolean(document.body && (document.body.innerText.includes('Metal watchlist') || document.querySelector('.overview-summary')))", 90_000);
     }
 
+    private static void markExistingLaunch() {
+        Context context = ApplicationProvider.getApplicationContext();
+        context.getSharedPreferences("market-city", 0).edit()
+            .putBoolean("attempted", true).putString("city", "hyderabad").commit();
+    }
+
+    private static boolean denyLocationPrompt() {
+        UiAutomation automation = InstrumentationRegistry.getInstrumentation().getUiAutomation();
+        long deadline = SystemClock.elapsedRealtime() + 15000;
+        while (SystemClock.elapsedRealtime() < deadline) {
+            AccessibilityNodeInfo root = automation.getRootInActiveWindow();
+            if (root != null) {
+                for (String id : new String[]{"com.android.permissioncontroller:id/permission_deny_button",
+                        "com.google.android.permissioncontroller:id/permission_deny_button"}) {
+                    for (AccessibilityNodeInfo node : root.findAccessibilityNodeInfosByViewId(id)) {
+                        if (node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true;
+                    }
+                }
+                for (AccessibilityNodeInfo node : root.findAccessibilityNodeInfosByText("Don't allow")) {
+                    if (node.isClickable() && node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true;
+                }
+            }
+            SystemClock.sleep(250);
+        }
+        return false;
+    }
+
+    @Test public void freshLaunchKeepsWorkspaceUnloadedUntilLocationSetupCompletes() throws Exception {
+        if (!SiteUrl.isValid(BuildConfig.SITE_URL)) return;
+        Context context = ApplicationProvider.getApplicationContext();
+        context.getSharedPreferences("market-city", 0).edit().clear().commit();
+        boolean alreadyGranted = context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+            context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+            scenario.onActivity(activity -> {
+                assertNotNull(activity.findViewById(R.id.bullion_intro_view));
+                WebView view = activity.findViewById(R.id.bullion_workspace);
+                assertNull("Workspace loaded before first-launch permission", view.getUrl());
+                assertFalse(context.getSharedPreferences("market-city", 0).getBoolean("attempted", false));
+            });
+            if (!alreadyGranted) assertTrue("Expected native location permission after splash", denyLocationPrompt());
+            awaitDashboard(scenario);
+            scenario.onActivity(activity -> {
+                assertNull(activity.findViewById(R.id.bullion_intro_view));
+                assertTrue(context.getSharedPreferences("market-city", 0).getBoolean("attempted", false));
+                if (!alreadyGranted)
+                    assertEquals("hyderabad", context.getSharedPreferences("market-city", 0).getString("city", ""));
+            });
+        }
+    }
+
     @Test public void workspaceOpensDirectlyWithDashboardAndSecureSettings() throws Exception {
+        markExistingLaunch();
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
             scenario.onActivity(activity -> {
                 WebView view = activity.findViewById(R.id.bullion_workspace);
@@ -79,6 +136,7 @@ public class LauncherInstrumentedTest {
     }
 
     @Test public void callerIntentCannotReplaceTrustedOrigin() throws Exception {
+        markExistingLaunch();
         Context context = ApplicationProvider.getApplicationContext();
         Intent intent = new Intent(context, MainActivity.class);
         intent.setData(Uri.parse("https://untrusted.example.test"));

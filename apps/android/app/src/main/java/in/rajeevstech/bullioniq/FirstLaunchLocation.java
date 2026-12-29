@@ -30,14 +30,17 @@ final class FirstLaunchLocation {
         prefs = host.getSharedPreferences("market-city", Activity.MODE_PRIVATE);
     }
 
+    boolean attempted() { return prefs.getBoolean("attempted", false); }
+    String savedCity() { return prefs.getString("city", MarketCity.DEFAULT); }
+
     private boolean permitted(String permission) {
         return host.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED;
     }
 
     void initialCity(Result callback) {
         if (pending) return;
-        if (prefs.getBoolean("attempted", false)) {
-            callback.accept(prefs.getString("city", MarketCity.DEFAULT));
+        if (attempted()) {
+            callback.accept(savedCity());
             return;
         }
         // Persist before the OS prompt, even if the user cancels or the process is killed.
@@ -114,6 +117,9 @@ final class FirstLaunchLocation {
         reply = null;
         if (callback != null) callback.accept(city);
     }
+
+    // Permission UI may pause the host; only cancel an active provider request if it stops.
+    void stop() { if (pending && manager != null) finish(MarketCity.DEFAULT); }
 
     void destroy() {
         pending = false;

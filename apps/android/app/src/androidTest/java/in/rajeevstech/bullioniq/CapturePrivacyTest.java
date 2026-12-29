@@ -16,6 +16,8 @@ public class CapturePrivacyTest {
     }
 
     @Test public void publicCaptureRequiresForegroundAndPrivateDefaultsSecure() {
+        androidx.test.core.app.ApplicationProvider.getApplicationContext()
+            .getSharedPreferences("market-city", 0).edit().putBoolean("attempted", true).commit();
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
             scenario.onActivity(activity -> {
                 activity.getSharedPreferences("privacy", 0).edit().clear().commit();
