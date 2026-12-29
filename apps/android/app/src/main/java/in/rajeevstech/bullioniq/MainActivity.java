@@ -183,19 +183,6 @@ public final class MainActivity extends Activity {
             }
         });
         if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
-            WebViewCompat.addWebMessageListener(web, "BullionIQLocation",
-                Collections.singleton(NavigationPolicy.origin(SITE)),
-                (view, message, sourceOrigin, isMainFrame, reply) -> {
-                    if (!isMainFrame || !"initial-city".equals(message.getData()) ||
-                            privacy.locked() || isFinishing() || web != view ||
-                            view.getWindowVisibility() != View.VISIBLE ||
-                            !NavigationPolicy.allows(SITE, sourceOrigin.toString()) ||
-                            !NavigationPolicy.allows(SITE, view.getUrl())) return;
-                    initialLocation.initialCity(city -> {
-                        if (web == view && !privacy.locked() && NavigationPolicy.allows(SITE, view.getUrl()))
-                            reply.postMessage(city);
-                    });
-                });
             WebViewCompat.addWebMessageListener(web, "BullionIQFiles",
                 Collections.singleton(NavigationPolicy.origin(SITE)),
                 (view, message, sourceOrigin, isMainFrame, reply) -> {
@@ -220,6 +207,15 @@ public final class MainActivity extends Activity {
                         return;
                     }
                     if (privacy.locked()) return;
+                    if ("initial-city".equals(command)) {
+                        if (!isFinishing() && web == view && view.getWindowVisibility() == View.VISIBLE) {
+                            initialLocation.initialCity(city -> {
+                                if (web == view && !privacy.locked() && NavigationPolicy.allows(SITE, view.getUrl()))
+                                    reply.postMessage("market-city:" + city);
+                            });
+                        }
+                        return;
+                    }
                     if ("configure-lock".equals(message.getData())) { privacy.settings(); return; }
                     if ("open-verified-releases".equals(message.getData())) {
                         new AlertDialog.Builder(this)

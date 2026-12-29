@@ -6,7 +6,7 @@ import { openBackup } from './account-crypto.js';
 import { repositoryModeRequired, requireRepositoryMode } from './repository-mode.js';
 import { useCapturePolicy } from './capture-policy.js';
 import { isAndroidWorkspace } from './native-export.js';
-import { useEffect, useRef, useState, useMemo, lazy, Suspense, Component } from 'react';
+import { useEffect, useRef, useState, useMemo, useCallback, lazy, Suspense, Component } from 'react';
 import { buildOAuthLoginUrl, exchangeAuthCode, logoutAuthSession, startOAuthCallbackAttempt, recordOAuthIntent, consumeOAuthIntent, requestEmailOtp, signInWithEmailOtp, validateAuthSession } from './auth-client.js';
 import { readTheme, persistTheme, nextTheme, installDialogKeyboard, workspacePageFromHash } from './workspace-ui.js';
 
@@ -155,21 +155,21 @@ export default function App() {
   const [report, setReport] = useState(null);
   const [place,setPlace] = useState(() => storedCity() || defaultCity);
   const cityChosen = useRef(Boolean(storedCity()));
+  const acceptMarketCity = useCallback(id => {
+    if (!cityChosen.current && rememberCity(id)) {
+      cityChosen.current = true;
+      setPlace(id);
+    }
+  }, []);
   useEffect(() => {
-    const bridge = globalThis.BullionIQLocation;
-    if (cityChosen.current || !bridge?.postMessage) return;
-    // Start after the native splash, so the OS permission prompt is visible.
-    const receive = event => {
-      if (!cityChosen.current && rememberCity(event.data)) {
-        cityChosen.current = true;
-        setPlace(event.data);
-      }
-    };
-    bridge.onmessage = receive;
+    const bridge = globalThis.BullionIQFiles;
+    const build = Number(navigator.userAgent.match(/\bBullionBuild\/(\d+)\b/)?.[1]);
+    if (cityChosen.current || !bridge?.postMessage || !(build >= 8)) return;
+    // Start after the native splash; only the native app can request GPS.
     const timer = setTimeout(() => {
       if (!cityChosen.current) bridge.postMessage('initial-city');
     }, 5500);
-    return () => { clearTimeout(timer); bridge.onmessage = null; };
+    return () => clearTimeout(timer);
   }, []);
   function chooseCity(id) {
     if (rememberCity(id)) { cityChosen.current = true; setPlace(id); }
@@ -191,7 +191,7 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [panel, setPanel] = useState('');
-  const {supported:captureEnabled,privateReady} = useCapturePolicy(section,panel);
+  const {supported:captureEnabled,privateReady} = useCapturePolicy(section,panel,acceptMarketCity);
   useEffect(() => {
     if (!panel) return;
     let cleanup, current;
