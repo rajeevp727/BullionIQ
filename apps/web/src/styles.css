@@ -177,10 +177,13 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
 
 /* Color the live rate values only, leaving the surrounding card and selector unchanged. */
 .city-rate-data{background:var(--surface);border-radius:8px;margin-top:12px;padding:12px}
-.city-rate-data[data-metal="gold"]{--surface:#443316;--muted:#e0cca2;--border:#79613a}
+.city-rate-data[data-metal="gold"]{--surface:linear-gradient(110deg,#f2d479,#d4af37,#edca6a);--ink:#302304;--muted:#4d3810;--border:#98772b;color:var(--ink)}
 .city-rate-data[data-metal="silver"]{--surface:#343b46;--muted:#d0d8e3;--border:#5d6b7c}
-[data-theme="light"] .city-rate-data[data-metal="gold"]{--surface:#fff2d1;--muted:#665022;--border:#b89a54}
+[data-theme="light"] .city-rate-data[data-metal="gold"]{--surface:linear-gradient(110deg,#ffe9a0,#eccb70,#f8dfa0)}
 [data-theme="light"] .city-rate-data[data-metal="silver"]{--surface:#edf0f4;--muted:#485666;--border:#9ca9b8}
 .city-rate-data .target-row{color:var(--muted);border-color:var(--border)}
 .city-rate-data .hint{margin-top:0}
 .city-rate-data .target-row:last-child{border-bottom:0;padding-bottom:0}
+
+.city-rate-data[data-metal="gold"] .rate-up{color:#174a2c}
+.city-rate-data[data-metal="gold"] .rate-down{color:#791b17}
