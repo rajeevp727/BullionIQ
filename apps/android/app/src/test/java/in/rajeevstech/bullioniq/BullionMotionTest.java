@@ -25,4 +25,14 @@ public class BullionMotionTest {
         assertTrue(BullionMotion.nameOpacity(1400) > 0f);
         assertEquals(1f, BullionMotion.nameOpacity(2050), .001f);
     }
+    @Test public void logoEchoStartsAtImpactExpandsAndFades() {
+        assertEquals(0, BullionMotion.echoAlpha(1199));
+        assertEquals(1f, BullionMotion.echoScale(1200), .001f);
+        assertEquals(180, BullionMotion.echoAlpha(1200));
+        assertTrue(BullionMotion.echoScale(1500) > 1f);
+        assertTrue(BullionMotion.echoScale(1500) < BullionMotion.echoScale(1800));
+        assertTrue(BullionMotion.echoAlpha(1500) < BullionMotion.echoAlpha(1200));
+        assertEquals(0, BullionMotion.echoAlpha(1800));
+        assertEquals(0, BullionMotion.echoAlpha(2050));
+    }
 }

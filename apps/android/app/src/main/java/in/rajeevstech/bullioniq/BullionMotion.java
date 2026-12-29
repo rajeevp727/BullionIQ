@@ -22,5 +22,15 @@ final class BullionMotion {
     static boolean isImpactFrame(long elapsed) { return elapsed >= IMPACT_MS && elapsed < IMPACT_MS + 500; }
 
     static float pulse(long elapsed) { return clamp((elapsed - IMPACT_MS) / 600f); }
+
+    static float echoScale(long elapsed) {
+        float p = pulse(elapsed);
+        return 1f + 1.35f * (1f - (1f - p) * (1f - p));
+    }
+
+    static int echoAlpha(long elapsed) {
+        if (elapsed < IMPACT_MS) return 0;
+        return Math.round(180f * (1f - pulse(elapsed)));
+    }
     private static float clamp(float value) { return Math.max(0, Math.min(1, value)); }
 }
