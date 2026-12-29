@@ -628,7 +628,7 @@ export default function App() {
               <RefreshCw size={18} aria-hidden="true"/><span>{loading ? 'Loading…' : 'Refresh'}</span>
             </button>}
         </div>
-        <div className="page-title"><h1 aria-live="polite">{title}</h1><p className="subheading">{description}</p></div>
+        <div className="page-title"><h1 aria-live="polite">{title}</h1>{section==='home' && authSession && accountReady && userData.profile.name && <p className="subheading" style={{overflowWrap:'anywhere'}}><strong>Hi {userData.profile.name},</strong></p>}<p className="subheading">{description}</p></div>
       </header>
       {captureEnabled && !privateReady && (panel || !['home','prices'].includes(section)) && <p role="status">Opening workspace…</p>}
       {report?.offline && <p className="notice" role="status">Offline snapshot · {formatDate(report.asOfDate)}. Live signals and valuations paused.</p>}
