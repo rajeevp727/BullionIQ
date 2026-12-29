@@ -29,7 +29,7 @@ const MarketInsights=lazy(()=>import("./MarketInsights.jsx"));
 import { isIsoDate, marketReportView, sourceLabel } from './market-metadata.js';
 import { applyPurchaseOperation, applyPurchaseChanges, createAccountSyncQueue, DEFAULT_USER_DATA, loadAnonymousUserData, assertAnonymousWritable, saveAnonymousUserData } from './cloud-data.js';
 import { initializeAccount, transactAccount, changeLedger, restoreLedger, changeAlerts, alertView, collectLocalAlerts, indiaToday, downloadAccount, readAccountRaw, downloadRawAccount, combineImportedAccount } from './account-json.js';
-import { Activity, Bell, Coins, Gauge, LayoutDashboard, RefreshCw, Settings, ShieldCheck, TrendingUp, X, UserRound, Chrome, Building2, Wallet } from 'lucide-react';
+import { Activity, Bell, Coins, LayoutDashboard, RefreshCw, Settings, ShieldCheck, TrendingUp, X, UserRound, Chrome, Building2, Wallet } from 'lucide-react';
 
 const currencyFormatter = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 });
 const formatINR = value => value == null ? '—' : currencyFormatter.format(value);
@@ -37,7 +37,7 @@ const dateFormatter = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', ti
 const formatDate = value => isIsoDate(value) ? dateFormatter.format(new Date(`${value}T00:00:00+05:30`)) : 'No verified observation';
 
 function DailyMovement({difference}) {
-  if (difference === null) return <span className="daily-movement unavailable">Yesterday unavailable</span>;
+  if (difference === null) return <span className="daily-movement unavailable" aria-label="Yesterday’s rate unavailable" title="Yesterday’s rate unavailable">N/A</span>;
   const value = formatINR(Math.abs(difference));
   if (difference === 0) return <span className="daily-movement" aria-label="No change from yesterday"><span className="rate-up" aria-hidden="true">▲</span><span className="rate-down" aria-hidden="true">▼</span>{' '}{value}</span>;
   return <span className={'daily-movement '+(difference>0?'rate-up':'rate-down')} aria-label={`${difference>0?'Increase':'Decrease'} of ${value} from yesterday`}>{difference>0?'▲':'▼'} {value}</span>;
@@ -175,6 +175,17 @@ export default function App() {
     if (rememberCity(id)) { cityChosen.current = true; setPlace(id); }
   }
   const [metal,setMetal] = useState('gold');
+  const metalSwipe = useRef(null);
+  function startMetalSwipe(event) {
+    metalSwipe.current = event.pointerType === 'touch' && event.isPrimary ? {id:event.pointerId,x:event.clientX,y:event.clientY} : null;
+  }
+  function finishMetalSwipe(event) {
+    const start = metalSwipe.current;
+    metalSwipe.current = null;
+    if (!start || start.id !== event.pointerId) return;
+    const dx=event.clientX-start.x, dy=event.clientY-start.y;
+    if (Math.abs(dx) >= 48 && Math.abs(dx) > Math.abs(dy)*1.4) setMetal(dx < 0 ? 'silver' : 'gold');
+  }
   const gold = metal === 'gold';
   const [marketDay, setMarketDay] = useState(() => indiaToday());
   useEffect(() => {
@@ -551,7 +562,6 @@ export default function App() {
     for (const item of observations || []) { if (item.metal === 'gold') goldCount++; else if (item.metal === 'silver') silverCount++; }
     return { goldCount, silverCount };
   }, [observations]);
-  const lastUpdated = Number.isFinite(Date.parse(report?.generatedAt)) ? new Date(report.generatedAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) : null;
   const [, title, , description] = workspacePages.find(([id]) => id === section);
   const {lower,higher} = useMemo(()=>rateExtremes(report,marketDay,metal),[report,marketDay,metal]);
   const city = report?.cities?.[place];
@@ -570,9 +580,11 @@ export default function App() {
         className={metal===name.toLowerCase()?'selected':''} onClick={()=>setMetal(name.toLowerCase())}>{name}</button>)}
     </div>
     {(lower.size>0 || higher.size>0) && <p className="hint">{lower.size>0 && '(less) = lowest'}{lower.size>0 && higher.size>0 && '; '}{higher.size>0 && '(more) = highest'} {gold ? "24K gold" : "silver"} price per gram among listed cities in that state today.</p>}
-    <div className="city-rate-data" data-metal={metal} aria-live="polite">
+    <div className="city-rate-data" data-metal={metal} aria-live="polite" role="region"
+      aria-label={validCity ? `${current?'':report.offline?'Offline · ':'Historical rates · '}${formatDate(quoteDate)} · ${city.indicative?'JustGoldRates · Indicative regional rates':'Goodreturns'}` : `${metal} rates`}
+      title={validCity ? `${current?'':report.offline?'Offline · ':'Historical rates · '}${formatDate(quoteDate)} · ${city.indicative?'JustGoldRates · Indicative regional rates':'Goodreturns'}` : undefined}
+      onPointerDown={startMetalSwipe} onPointerUp={finishMetalSwipe} onPointerCancel={()=>{metalSwipe.current=null}}>
       {loading ? 'Loading rates…' : validCity ? <>
-        <p className="hint">{current?'':report.offline?'Offline · ':'Historical rates · '}{formatDate(quoteDate)} · {city.indicative?'JustGoldRates · Indicative regional rates':'Goodreturns'}</p>
         {(gold ? [['24K / g','gold24',1],['22K / g','gold22',1],['18K / g','gold18',1]]
           : [['Silver / g','silver',1],['Silver / kg','silver',1000]]).filter(([,field])=>city[field]!=null).map(([unit,field,multiplier])=>
           <div className="target-row" key={unit}><span>{unit}</span><div className="rate-value"><strong>{formatINR(city[field]*multiplier)}</strong><DailyMovement difference={cityDailyDifference(report,marketDay,place,field,multiplier)}/></div></div>)}
@@ -614,9 +626,8 @@ export default function App() {
       </section>}
       {section === 'prices' && <section aria-label="Prices page" data-report-date={marketView?.asOfDate}>
       {rates}
-      <section className="notice" role="status"><div className="notice-icon"><Gauge size={19}/></div><div><strong>{loading ? 'Loading verified market data' : error ? 'Market data not available' : report ? (report.source || 'Verified benchmark data') : 'Market data connection pending'}</strong><p>{error || (report ? `Latest published analysis for ${formatDate(marketView?.asOfDate)}. Rates are benchmark values excluding GST and making charges. Report generated: ${lastUpdated || 'unknown'}.` : 'BullionIQ only issues BUY or WAIT signals after receiving and validating market prices. No sample prices or fabricated recommendations are shown.')}</p></div></section>
       {marketView && marketView.reportStatus !== 'CURRENT_REPORT' && <p className="mini-panel market-historical" role="status">Historical report only. Today's report is unavailable; no current BUY signal or invoice comparison is shown.</p>}
-      <section id="market-details" className="section-heading"><div><div className="eyebrow">INDIA · IBJA</div><h2>{gold ? "Gold" : "Silver"} benchmark</h2></div><span className="asof">{report ? `As of ${formatDate(report.asOfDate)}` : 'No verified observation yet'}</span></section>
+      <section id="market-details" className="section-heading"><div><h2>{gold ? "Gold" : "Silver"} benchmark</h2></div><span className="asof">{report ? `As of ${formatDate(report.asOfDate)}` : 'No verified observation yet'}</span></section>
 
       {loading ? <div className="dashboard-state" role="status">Loading benchmark prices…</div> : error ? <div className="dashboard-state" role="alert"><p>Market data could not be loaded. No buying signal is available.</p><button className="refresh" onClick={loadData}>Retry market data</button></div> : <div className="metal-grid single-rate">{gold ? <MetalCard name="Gold" purity="24K · 999" unit="INR / gram" data={marketView?.gold} source={report?.source} icon={Coins}/> : <MetalCard name="Silver" purity="999" unit="INR / gram" data={marketView?.silver} source={report?.source} icon={Activity}/>}</div>}
 
@@ -628,7 +639,7 @@ export default function App() {
           : !observations ? <div className="dashboard-state" role="status">Loading price history…</div>
           : <Suspense fallback={<p role="status">Loading charts…</p>}><div className="price-chart-grid single-rate">
 
-          <PriceHistoryChart metal={metal} observations={observations} period={period} asOfDate={marketView?.asOfDate}/>
+          <PriceHistoryChart key={`${metal}-${period}-${marketView?.asOfDate}`} metal={metal} observations={observations} period={period} asOfDate={marketView?.asOfDate}/>
 
 
         </div><MarketInsights metal={metal} observations={observations} period={period} market={marketView}/></Suspense>}
