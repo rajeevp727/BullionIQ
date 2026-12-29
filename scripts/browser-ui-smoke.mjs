@@ -212,14 +212,25 @@ try{
     if(exceptions.length)throw new Error('UI runtime exception: '+exceptions[0]);
   }
   if (!live) {
-    // Synthetic bridge: withhold acknowledgement to prove private content cannot render early.
+    // Synthetic Android first launch: only the city identifier crosses the existing bridge.
+    await evaluate('localStorage.removeItem("bullioniq.market-city"); true');
+    // Withhold acknowledgement to prove private content cannot render early.
     const captureMock=await call('Page.addScriptToEvaluateOnNewDocument',{source:`
-      Object.defineProperty(navigator,'userAgent',{value:navigator.userAgent+' BullionIQAndroid/1 BullionCapture/1'});
+      Object.defineProperty(navigator,'userAgent',{value:navigator.userAgent+' BullionIQAndroid/1 BullionCapture/1 BullionBuild/8'});
       window.captureRequests=[];
       window.BullionIQFiles={postMessage:value=>window.captureRequests.push(value),onmessage:null};
     `});
     await call('Page.navigate',{url:web+'/?smoke=capture'});
-    await waitFor('window.captureRequests?.at(-1)?.startsWith("capture:public:")','public capture handshake');
+    await waitFor('window.captureRequests?.some(v=>v.startsWith("capture:public:"))','public capture handshake');
+    await waitFor('document.querySelector(".city-rates select")?.value==="hyderabad"','first-open Hyderabad fallback');
+    await waitFor('window.captureRequests.includes("initial-city")','first-open location request');
+    await evaluate('window.BullionIQFiles.onmessage({data:"market-city:warangal"}); true');
+    await waitFor('document.querySelector(".city-rates select")?.value==="warangal"','automatic GPS market selection');
+    await call('Page.navigate',{url:web+'/?smoke=capture-reopen'});
+    await waitFor('document.querySelector(".city-rates select")?.value==="warangal"','remembered GPS city on reopen');
+    await delay(6000);
+    if(await evaluate('window.captureRequests.includes("initial-city")'))throw Error('Repeated first-open location request');
+    await waitFor('window.captureRequests?.at(-1)?.startsWith("capture:public:")','public capture handshake after reopen');
     if(await evaluate('!!document.querySelector(".overview-targets")'))throw new Error('Private targets visible on public Android Home');
     await evaluate('window.BullionIQFiles.onmessage({data:window.captureRequests.at(-1)}); true');
     await click('(()=>{[...document.querySelectorAll(".workspace-nav a")].find(a=>a.hash==="#portfolio").click();return true})()');
