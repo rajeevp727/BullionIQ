@@ -8,7 +8,7 @@ test -s "$apk"
 mkdir -p "$out"
 "$tools/apksigner" verify --verbose --print-certs "$apk" > "$out/signature.txt"
 badging="$("$tools/aapt" dump badging "$apk")"
-grep -F "package: name='in.rajeevstech.bullioniq' versionCode='6' versionName='0.6.0'" <<< "$badging" > /dev/null
+grep -F "package: name='in.rajeevstech.bullioniq' versionCode='7' versionName='0.7.0'" <<< "$badging" > /dev/null
 grep -F "sdkVersion:'23'" <<< "$badging" > /dev/null
 grep -F "targetSdkVersion:'35'" <<< "$badging" > /dev/null
 # Verify the configured HTTPS endpoint is actually present in application DEX.
@@ -22,7 +22,7 @@ cp "$apk" "$out/BullionIQ-debug.apk"
 )
 {
   printf 'commit=%s\n' "$(git rev-parse HEAD)"
-  printf 'package=in.rajeevstech.bullioniq\nversion=0.6.0\nbuildType=debug\n'
+  printf 'package=in.rajeevstech.bullioniq\nversion=0.7.0\nbuildType=debug\n'
   if [[ -n "${SITE_URL:-}" ]]; then printf 'websiteConfigured=true\nwebsiteUrl=%s\n' "$SITE_URL"; else printf 'websiteConfigured=false\n'; fi
   printf 'minSdk=23\ntargetSdk=35\n'
 } > "$out/build-info.txt"
