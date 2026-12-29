@@ -21,7 +21,7 @@ final class BullionMotion {
 
     static boolean isImpactFrame(long elapsed) { return elapsed >= IMPACT_MS && elapsed < IMPACT_MS + 500; }
 
-    private static float pulse(long elapsed) { return clamp((elapsed - IMPACT_MS) / 600f); }
+    static float pulse(long elapsed) { return clamp((elapsed - IMPACT_MS) / 600f); }
 
     static float echoScale(long elapsed) {
         float p = pulse(elapsed);
