@@ -63,10 +63,11 @@ final class FirstLaunchLocation {
 
     @SuppressWarnings("deprecation")
     private void locate() {
-        boolean precise = permitted(Manifest.permission.ACCESS_FINE_LOCATION);
-        if (!precise && !permitted(Manifest.permission.ACCESS_COARSE_LOCATION)) {
+        if (host.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED &&
+                host.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
             finish(MarketCity.DEFAULT); return;
         }
+        boolean precise = permitted(Manifest.permission.ACCESS_FINE_LOCATION);
         try {
             manager = host.getSystemService(LocationManager.class);
             String provider = precise ? LocationManager.GPS_PROVIDER : LocationManager.NETWORK_PROVIDER;
@@ -86,7 +87,8 @@ final class FirstLaunchLocation {
             };
             handler.postDelayed(timedOut, 25000);
             manager.requestSingleUpdate(provider, listener, Looper.getMainLooper());
-        } catch (RuntimeException failure) { finish(MarketCity.DEFAULT); }
+        } catch (SecurityException revoked) { finish(MarketCity.DEFAULT); }
+          catch (RuntimeException failure) { finish(MarketCity.DEFAULT); }
     }
 
     private void resolved(Location location) {
