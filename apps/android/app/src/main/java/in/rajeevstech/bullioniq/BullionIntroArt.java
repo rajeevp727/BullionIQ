@@ -111,14 +111,16 @@ final class BullionIntroArt extends View {
         float outside = cx + size;
         float offset = BullionMotion.offset(elapsed, outside, size);
         playImpact(elapsed, animate);
-        if (elapsed >= BullionMotion.IMPACT_MS && elapsed < BullionMotion.IMPACT_MS + 600 && animate) {
-            float p = BullionMotion.pulse(elapsed);
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(Math.max(density, 2 * density * (1-p)));
-            paint.setColor(0xFFFFDF77);
-            paint.setAlpha((int) (170 * (1-p)));
-            canvas.drawCircle(cx, cy, size * (.33f + .35f * p), paint);
-            paint.setStyle(Paint.Style.FILL);
+        // The impact expands a translucent copy of the assembled brand mark,
+        // not a generic ring. Keep it behind the original moving pieces.
+        int echoAlpha = animate ? BullionMotion.echoAlpha(elapsed) : 0;
+        if (echoAlpha > 0) {
+            float echoSize = size * BullionMotion.echoScale(elapsed);
+            int layer = canvas.saveLayerAlpha(cx - echoSize / 2, cy - echoSize / 2,
+                    cx + echoSize / 2, cy + echoSize / 2, echoAlpha);
+            drawPiece(canvas, gold, cx, cy, echoSize);
+            drawPiece(canvas, silver, cx, cy, echoSize);
+            canvas.restoreToCount(layer);
         }
         drawPiece(canvas, gold, cx - offset, cy, size);
         drawPiece(canvas, silver, cx + offset, cy, size);
