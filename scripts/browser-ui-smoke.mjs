@@ -102,6 +102,11 @@ try{
   }
   const visible=selector=>`(() => {const e=document.querySelector(${JSON.stringify(selector)});return !!e && e.getBoundingClientRect().width>0 && e.getBoundingClientRect().height>0 && getComputedStyle(e).visibility!=='hidden'})()`;
   const click=async expression=>{if(!await evaluate(expression))throw new Error('Expected UI control unavailable');};
+  const swipeRateCard=async(dx,dy)=>{
+    await evaluate(`(()=>{const el=document.querySelector('.city-rate-data');
+      for(const [type,x,y] of [['pointerdown',160,100],['pointerup',160+${dx},100+${dy}]])
+        el.dispatchEvent(new PointerEvent(type,{bubbles:true,pointerType:'touch',pointerId:1,isPrimary:true,clientX:x,clientY:y}));return true})()`);
+  };
   const groups=[];
   for(const [width,height,mode] of [[1280,800,'desktop'],[390,844,'mobile']]){
     await call('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:mode==='mobile'});
@@ -149,11 +154,18 @@ try{
           items[2].children[0].classList.contains("rate-up") && items[2].children[1].classList.contains("rate-down") &&
           items.every(e=>e.getBoundingClientRect().top>=e.previousElementSibling.getBoundingClientRect().bottom);
       })()`)) throw new Error('Daily price indicator layout or colour mismatch '+mode);
-      await evaluate('document.querySelector(".city-rates button:last-child").click();true');
+      if(await evaluate('!!document.querySelector(".city-rate-data > .hint")'))throw Error('Rate provenance still occupies the data card');
+      await swipeRateCard(0,100);
+      if(!await evaluate('document.querySelector(".city-rate-data").dataset.metal==="gold"'))throw Error('Vertical swipe switched metal');
+      await swipeRateCard(-100,5);
       await waitFor('document.querySelector(".city-rates .daily-movement")?.textContent==="▼ ₹3.00"','daily silver movement '+mode);
       if (!await evaluate(`document.querySelector('option[value="hyderabad"]').textContent==='Hyderabad (less)' && document.querySelector('option[value="warangal"]').textContent==='Warangal'`)) throw new Error('Two-city silver labels mismatch');
       if(!await evaluate('[...document.querySelectorAll(".city-rates .daily-movement")].map(e=>e.textContent).join("|")==="▼ ₹3.00|▼ ₹3,000.00"')) throw new Error('Silver kilogram movement mismatch');
-      await evaluate('document.querySelector(".city-rates button:first-child").click();true');
+      await evaluate(`(()=>{const c=document.querySelector('.city-rates select');c.value='warangal';c.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
+      await waitFor('[...document.querySelectorAll(".city-rate-data .daily-movement")].length===2 && [...document.querySelectorAll(".city-rate-data .daily-movement")].every(el=>el.textContent==="N/A")','missing silver comparison');
+      await swipeRateCard(100,5);
+      await waitFor('[...document.querySelectorAll(".city-rate-data .daily-movement")].length===3 && [...document.querySelectorAll(".city-rate-data .daily-movement")].every(el=>el.textContent==="N/A")','missing gold comparison');
+      await evaluate(`(()=>{const c=document.querySelector('.city-rates select');c.value='hyderabad';c.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
       movementFixture=false;
       await evaluate('document.querySelector(".header .refresh").click();true');
       await waitFor('!document.querySelector(".header .refresh").disabled','restore real market report '+mode);
@@ -164,6 +176,7 @@ try{
     await navigate('Prices');
     await waitFor(visible('#market-details')+' && '+visible('#history-details')+' && !document.querySelector(".overview-summary")','prices and history '+mode);
     await waitFor(visible('.metal-grid'),'market prices loaded '+mode);
+    if(await evaluate('!!document.querySelector("[aria-label=\\"Prices page\\"] .notice-icon")'))throw Error('Benchmark notice not removed');
     if (!live) {
       await waitFor(visible('#history-details button.refresh'),'history retry '+mode);
       if (!await evaluate(visible('.metal-grid'))) throw new Error('History failure hid the price cards');
@@ -171,6 +184,26 @@ try{
     }
     await waitFor(visible('.price-chart-grid'),'price charts '+mode);
     await waitFor(visible('.silver-chart')+' && document.querySelector(".city-rates select").value==="delhi"','retain metal and city '+mode);
+    if(await evaluate('!!document.querySelector(".chart-explorer")')) {
+      await evaluate(`(()=>{const e=document.querySelector('.chart-explorer');e.scrollIntoView({block:'center'});e.focus();e.dispatchEvent(new KeyboardEvent('keydown',{key:'Home',bubbles:true}));return true})()`);
+      await waitFor('document.querySelector(".chart-explorer").getAttribute("aria-valuenow")==="1" && !!document.querySelector(".chart-tooltip")','first historical tooltip');
+      const first=await evaluate('document.querySelector(".chart-tooltip").textContent');
+      if(mode==='mobile'){
+        await call('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});
+        const r=await evaluate(`(()=>{const r=document.querySelector('.chart-explorer').getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height}})()`);
+        const y=Math.round(r.y+r.height*.7),left=Math.round(r.x+r.width*.07),right=Math.round(r.x+r.width*.97);
+        await call('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:left,y}]});
+        await call('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:Math.round((left+right)/2),y}]});
+        await call('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:right,y}]});
+        await call('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+        await call('Emulation.setTouchEmulationEnabled',{enabled:false});
+      } else {
+        await evaluate(`(()=>{const e=document.querySelector('.chart-explorer'),r=e.getBoundingClientRect();e.dispatchEvent(new PointerEvent('pointermove',{pointerType:'mouse',bubbles:true,clientX:r.right-1,clientY:r.top+10}));return true})()`);
+      }
+      await waitFor('document.querySelector(".chart-explorer").getAttribute("aria-valuenow")===document.querySelector(".chart-explorer").getAttribute("aria-valuemax") && !!document.querySelector(".chart-tooltip")','last historical tooltip');
+      if(first===await evaluate('document.querySelector(".chart-tooltip").textContent'))throw Error('Chart exploration did not change the observation');
+      if(!await evaluate('document.querySelector(".chart-tooltip").textContent.includes("₹") && document.querySelector(".chart-tooltip").textContent.includes(" / g")'))throw Error('Missing tooltip rate');
+    }
     if (!live && historyRequests !== 2) throw new Error('Unexpected number of history requests');
     const snapshotDate=await evaluate(`document.querySelector('[aria-label="Prices page"]').dataset.reportDate`);
     const today=await evaluate(`(()=>{const p=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());const get=k=>p.find(x=>x.type===k).value;return get('year')+'-'+get('month')+'-'+get('day')})()`);
