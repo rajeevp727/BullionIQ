@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildChartPath, buildChartPoints, selectHistory, nearestChartPoint } from './history-chart.js';
+import { buildChartPath, buildChartPoints, selectHistory, nearestChartPoint, historyRupeeChange } from './history-chart.js';
 
 const dateAt = day => new Date(Date.UTC(2026, 11, day)).toISOString().slice(0, 10);
 
@@ -89,4 +89,23 @@ test('all eight controls use inclusive daily windows, with All retaining older r
   }
   assert.deepEqual(selectHistory(history,'gold','constructor',asOf),[]);
   assert.deepEqual(selectHistory(rows.slice(1),'gold','1D',asOf),[]);
+});
+
+test('history change compares actual per-gram endpoints across every range for each metal',()=>{
+  const asOf='2026-12-12', end=Date.parse(asOf);
+  const dates=Array.from({length:400},(_,i)=>new Date(end-i*86400000).toISOString().slice(0,10));
+  const rows=dates.flatMap((date,i)=>[{date,metal:'gold',priceInrPerGram:10000-i*2},{date,metal:'silver',priceInrPerGram:100+i*.1}]);
+  for(const [period,offset] of Object.entries({'1D':1,'7D':6,'1M':29,'3M':89,'6M':179,'9M':269,'1Y':364,All:399})){
+    assert.deepEqual(historyRupeeChange(rows,'gold',period,asOf),{difference:offset*2,from:dates[offset],to:asOf});
+    assert.deepEqual(historyRupeeChange(rows,'silver',period,asOf),{difference:-offset/10,from:dates[offset],to:asOf});
+  }
+});
+test('missing yesterday, missing observations and single-point ranges are unavailable, not zero',()=>{
+  const row={date:dateAt(12),metal:'gold',priceInrPerGram:7000};
+  const old={...row,date:dateAt(10)},previous={...row,date:dateAt(11)};
+  assert.equal(historyRupeeChange([row,old],'gold','1D',row.date),null);
+  assert.equal(historyRupeeChange([previous],'gold','1D',row.date),null);
+  assert.equal(historyRupeeChange([row],'gold','7D',row.date),null);
+  assert.equal(historyRupeeChange([row,previous],'gold','1D',row.date).difference,0);
+  assert.equal(historyRupeeChange([row,{...previous,priceInrPerGram:7000.01}],'gold','1D',row.date).difference,-.01);
 });

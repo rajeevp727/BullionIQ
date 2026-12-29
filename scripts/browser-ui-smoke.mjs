@@ -6,6 +6,7 @@ import { join, extname, resolve } from 'node:path';
 import { spawn } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { origin as httpsOrigin } from './verify-deployment.mjs';
+import { historyRupeeChange } from '../apps/web/src/history-chart.js';
 import { UI_GROUPS } from './repository-certification.mjs';
 
 const live=process.argv[2]=== '--live';
@@ -199,11 +200,27 @@ try{
     await waitFor(visible('.silver-chart')+' && document.querySelector(".city-rates select").value==="delhi"','retain metal and city '+mode);
     const rangeSelector='[aria-label="History range"]';
     if(!await evaluate(`(()=>{const g=document.querySelector('${rangeSelector}'),chart=document.querySelector('.price-chart-card'),b=[...g.querySelectorAll('button')];return b.map(x=>x.textContent).join(',')==='1D,7D,1M,3M,6M,9M,1Y,All'&&g.getBoundingClientRect().top>=chart.getBoundingClientRect().bottom&&b.at(-1).getBoundingClientRect().right<=g.getBoundingClientRect().right+1})()`))throw Error('History range selector labels, order or layout mismatch '+mode);
+    const recorded=live?null:JSON.parse(await readFile(join(base,'data/observations.json'),'utf8'));
+    const reportDate=await evaluate('document.querySelector("[aria-label=\\"Prices page\\"]").dataset.reportDate');
+    async function checkChange(metal,range){
+      await waitFor(visible('.history-change')+' && document.querySelector(".history-change").getAttribute("aria-label").startsWith('+JSON.stringify(range+' change')+')','history change '+metal+' '+range);
+      if(recorded){
+        const change=historyRupeeChange(recorded,metal,range,reportDate);
+        const expected=change?(change.difference>0?'▲ ':change.difference<0?'▼ ':'▲▼ ')+new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',maximumFractionDigits:2}).format(Math.abs(change.difference)):'N/A';
+        if(await evaluate('document.querySelector(".history-change").textContent')!==expected)throw Error('Wrong rupee history change '+metal+' '+range);
+      }
+    }
     for(const range of ['1D','7D','3M','6M','9M','1Y','All','1M']){
       await click(`(()=>{const b=[...document.querySelectorAll('${rangeSelector} button')].find(b=>b.textContent===${JSON.stringify(range)});if(!b)return false;b.click();return true})()`);
       await waitFor(`document.querySelector('${rangeSelector} button[aria-pressed="true"]')?.textContent===${JSON.stringify(range)}`,'history range '+range);
+      await checkChange('silver',range);
       if(range==='1D'&&!await evaluate('document.querySelectorAll(".price-chart-point").length<=1 && !document.querySelector(".price-chart-line")'))throw Error('1D rendered invented intraday data');
     }
+    await click('(()=>{document.querySelector(".city-rates .periods button:first-child").click();return true})()');
+    await waitFor(visible('.gold-chart'),'gold history change');
+    await checkChange('gold','1M');
+    await click('(()=>{document.querySelector(".city-rates .periods button:last-child").click();return true})()');
+    await waitFor(visible('.silver-chart'),'restore silver history');
     if(await evaluate('!!document.querySelector(".chart-explorer")')) {
       await evaluate(`(()=>{const e=document.querySelector('.chart-explorer');e.scrollIntoView({block:'center'});e.focus();e.dispatchEvent(new KeyboardEvent('keydown',{key:'Home',bubbles:true}));return true})()`);
       await waitFor('document.querySelector(".chart-explorer").getAttribute("aria-valuenow")==="1" && !!document.querySelector(".chart-tooltip")','first historical tooltip');

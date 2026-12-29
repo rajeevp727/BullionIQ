@@ -24,6 +24,19 @@ export function selectHistory(observations, metal, period, asOfDate) {
   return [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
 }
 
+// Compare actual observations, not chart interpolation. A one-day change
+// requires both today's selected observation and the preceding calendar day.
+export function historyRupeeChange(observations,metal,period,asOfDate,rows=selectHistory(observations,metal,period,asOfDate)) {
+  const latest=rows.at(-1);
+  if(!latest)return null;
+  const previous=period==='1D'
+    ? selectHistory(observations,metal,'7D',asOfDate).find(row=>Date.parse(row.date)===Date.parse(asOfDate)-86400000)
+    : rows.length>1?rows[0]:null;
+  if(!previous)return null;
+  const difference=Math.round((latest.priceInrPerGram-previous.priceInrPerGram)*100)/100||0;
+  return {difference,from:previous.date,to:latest.date};
+}
+
 export function buildChartPoints(rows, width = 640, height = 180, padding = 18) {
   if (!Array.isArray(rows) || rows.length < 1 ||
       !Number.isFinite(width) || !Number.isFinite(height) ||
