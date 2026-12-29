@@ -24,5 +24,8 @@ test('editing and deletion keep the original reviewed invoice baseline even afte
  assert.match(tracker,/purchases:editingId\?\[editBaseline.current\]:\[\]/);
  assert.match(tracker,/purchases:\[deleteBaseline.current\]/);
  const settings=readFileSync(new URL('./SettingsPanel.jsx',import.meta.url),'utf8');
- assert.match(settings,/settingsBaseline.current=await onSave\(validateSettings\(profile, targets\),settingsBaseline.current\)/);
+ assert.match(settings,/previous\?\?\{profile:userData.profile,targets:userData.targets,baseline:userData\}/);
+ assert.match(settings,/await onSave\(validateSettings\(profile, targets\),draft\?\.baseline\?\?userData\);\s*setDraft\(null\)/);
+ assert.match(settings,/draft\?\.profile\?\?userData.profile/);
+ assert.match(app,/saveAnonymousUserData\(next\);\s*local=loadAnonymousUserData\(\)/);
 });

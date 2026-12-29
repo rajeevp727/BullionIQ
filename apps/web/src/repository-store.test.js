@@ -203,3 +203,15 @@ test('reauthenticated second device restores encrypted export and rejects cross-
   assert.deepEqual(restored.ledger.purchases,[purchase]);
   assert.deepEqual(restored.backup.purchases,[]);
 });
+
+
+test('profile and monthly targets are saved in encrypted repository JSON and fetched on reconnect',async()=>{
+ const f=fixture(),key=createRepositoryRecoveryKey(),one=await connect(f,key);
+ const start=await one.create(()=>initialAccount('private-user'));
+ const patch={profile:{name:'Synthetic settings owner',dob:'2000-02-29'},targets:{gold:0,silver:225.5}};
+ await one.transact(d=>changeLedger(d,patch,start.ledger));
+ const two=await connect(f,key),loaded=await two.connect();
+ assert.deepEqual(loaded.ledger.profile,patch.profile);assert.deepEqual(loaded.ledger.targets,patch.targets);
+ const raw=[...f.files.values()].at(-1);
+ assert.ok(!raw.includes(patch.profile.name)&&!raw.includes(patch.profile.dob));
+});

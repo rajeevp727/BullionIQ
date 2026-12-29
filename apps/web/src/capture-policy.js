@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 
 let sequence = 0;
-export const captureMode = (section, panel) => !panel && ['home','prices'].includes(section) ? 'public' : 'private';
+// The native biometric curtain and background state still force FLAG_SECURE.
+// The trusted, unlocked workspace may be captured on every route.
+export const captureMode = () => 'public';
 export const captureSupported = (context = globalThis) => /(?:^|\s)BullionCapture\/1(?:\s|$)/.test(context.navigator?.userAgent || '');
 export function useCapturePolicy(section, panel, onMarketCity) {
   const supported = captureSupported();
@@ -21,5 +23,5 @@ export function useCapturePolicy(section, panel, onMarketCity) {
     bridge.postMessage(command);
     return ()=>{ bridge.onmessage = null; };
   },[supported,mode,onMarketCity]);
-  return { supported, privateReady: !supported || (mode === 'private' && gate.mode === mode && gate.confirmed) };
+  return { supported, privateReady: !supported || (gate.mode === mode && gate.confirmed) };
 }

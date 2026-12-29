@@ -218,6 +218,17 @@ try{
     await waitFor('!document.querySelector(".auth-modal")','sign-in closed');
     await navigate('Settings');
     await waitFor(visible('[aria-label="Settings page"]')+' && '+visible('#settings-title')+` && !document.querySelector('[role="dialog"]')`,'inline settings '+mode);
+    if(!live){
+      await evaluate(`(()=>{const form=document.querySelector('[aria-labelledby="settings-title"] form');const inputs=form.querySelectorAll('input');
+        for(const [i,value] of [[0,'Synthetic JSON profile'],[1,'2000-02-29'],[2,'0'],[3,'225.5']]){
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(inputs[i],value);
+          inputs[i].dispatchEvent(new Event('input',{bubbles:true}));
+        }return true})()`);
+      await click(`(()=>{document.querySelector('[aria-labelledby="settings-title"] form .primary-button').click();return true})()`);
+      await waitFor(`(()=>{const d=JSON.parse(localStorage.getItem('bullioniq:user-data:v1'));return d?.profile?.name==='Synthetic JSON profile'&&d.profile.dob==='2000-02-29'&&d.targets.gold===0&&d.targets.silver===225.5})()`,'stored profile and monthly targets '+mode);
+      await navigate('Home');await navigate('Settings');
+      await waitFor(`(()=>{const inputs=document.querySelectorAll('[aria-labelledby="settings-title"] form input');return inputs.length===4&&inputs[0].value==='Synthetic JSON profile'&&inputs[1].value==='2000-02-29'&&inputs[2].value==='0'&&inputs[3].value==='225.5'})()`,'reloaded profile and targets from JSON '+mode);
+    }
     await click('(() => {const b=document.querySelector(".theme-toggle");if(!b)return false;window.__previousTheme=document.documentElement.dataset.theme;b.click();return true})()');
     await waitFor('document.documentElement.dataset.theme!==window.__previousTheme','theme toggle '+mode);
     await click('(() => {document.querySelector(".theme-toggle").click();return true})()');
@@ -247,11 +258,13 @@ try{
   if (!live) {
     // Synthetic Android first launch: only the city identifier crosses the existing bridge.
     await evaluate('localStorage.removeItem("bullioniq.market-city"); true');
-    // Withhold acknowledgement to prove private content cannot render early.
+    // The native screenshot handshake is universal after unlock; withhold acknowledgement until the bridge is ready.
     const captureMock=await call('Page.addScriptToEvaluateOnNewDocument',{source:`
       Object.defineProperty(navigator,'userAgent',{value:navigator.userAgent+' BullionIQAndroid/1 BullionCapture/1 BullionBuild/8'});
       window.captureRequests=[];
       window.BullionIQFiles={postMessage:value=>window.captureRequests.push(value),onmessage:null};
+      const realFetch=window.fetch.bind(window);
+      window.fetch=(url,options)=>String(url).startsWith('https://api.github.com/repos/rajeevp727/BullionIQ/releases/latest')?Promise.resolve(new Response('',{status:404})):window.mockWebUpdate&&String(url).includes('bullioniq-update=')?Promise.resolve(new Response('<script type="module" src="/assets/index-FAKE1234.js"></script><link rel="stylesheet" href="/assets/index-FAKE1234.css">',{status:200})):realFetch(url,options);
     `});
     await call('Page.navigate',{url:web+'/?smoke=capture'});
     await waitFor('window.captureRequests?.some(v=>v.startsWith("capture:public:"))','public capture handshake');
@@ -265,16 +278,21 @@ try{
     if(await evaluate('window.captureRequests.includes("initial-city")'))throw Error('Repeated first-open location request');
     await waitFor('window.captureRequests?.at(-1)?.startsWith("capture:public:")','public capture handshake after reopen');
     if(await evaluate('!!document.querySelector(".overview-targets")'))throw new Error('Private targets visible on public Android Home');
-    await evaluate('window.BullionIQFiles.onmessage({data:window.captureRequests.at(-1)}); true');
     await click('(()=>{[...document.querySelectorAll(".workspace-nav a")].find(a=>a.hash==="#portfolio").click();return true})()');
-    await waitFor('window.captureRequests.at(-1).startsWith("capture:private:")','private capture handshake');
-    if(await evaluate(visible('[aria-label="Portfolio page"]')))throw new Error('Private portfolio rendered before protection acknowledgement');
-    await evaluate('window.BullionIQFiles.onmessage({data:window.captureRequests[0]}); true');
-    if(await evaluate(visible('[aria-label="Portfolio page"]')))throw new Error('Stale capture acknowledgement exposed portfolio');
+    if(await evaluate(visible('[aria-label="Portfolio page"]')))throw new Error('Portfolio rendered before bridge acknowledgement');
     await evaluate('window.BullionIQFiles.onmessage({data:window.captureRequests.at(-1)}); true');
-    await waitFor(visible('[aria-label="Portfolio page"]')+' && '+visible('.overview-targets'),'protected portfolio and targets');
-    await click('(()=>{[...document.querySelectorAll(".workspace-nav a")].find(a=>a.hash==="#home").click();return true})()');
-    await waitFor('window.captureRequests.at(-1).startsWith("capture:public:") && !'+visible('[aria-label="Portfolio page"]'),'return to public Home');
+    await waitFor(visible('[aria-label="Portfolio page"]')+' && '+visible('.overview-targets'),'capture-ready portfolio and targets');
+    for(const page of ['alerts','settings','home','prices','settings']){
+      await click(`(()=>{[...document.querySelectorAll(".workspace-nav a")].find(a=>a.hash==="#${page}").click();return true})()`);
+      await waitFor(visible('[aria-label="'+page[0].toUpperCase()+page.slice(1)+' page"]'),'capture-ready '+page);
+      if(await evaluate('window.captureRequests.some(v=>v.startsWith("capture:private:"))'))throw Error('Unlocked route blocked screenshots');
+    }
+    await waitFor(visible('#settings-title'),'Android settings');
+    await click(`(()=>{[...document.querySelectorAll('button')].find(b=>b.textContent==='Check for updates').click();return true})()`);
+    await waitFor('document.body.innerText.includes("Web app is up to date.") && document.body.innerText.includes("No verified APK release published.")','independent web and APK version check');
+    await evaluate('window.mockWebUpdate=true;true');
+    await click(`(()=>{[...document.querySelectorAll('button')].find(b=>b.textContent==='Check for updates').click();return true})()`);
+    await waitFor('document.body.innerText.includes("Web update available.") && [...document.querySelectorAll("button")].some(b=>b.textContent==="Apply web update")','web update action');
     await call('Page.removeScriptToEvaluateOnNewDocument',{identifier:captureMock.identifier});
     await call('Page.navigate',{url:web+'/?smoke=postcapture'});
     await waitFor('!!navigator.serviceWorker?.controller','public cache activation');
