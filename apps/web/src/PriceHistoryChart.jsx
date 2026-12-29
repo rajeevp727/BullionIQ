@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import { buildChartPath, buildChartPoints, selectHistory, nearestChartPoint } from './history-chart.js';
+import { buildChartPath, buildChartPoints, selectHistory, nearestChartPoint, historyRupeeChange } from './history-chart.js';
 
 const formatter = new Intl.NumberFormat('en-IN', {
   style: 'currency', currency: 'INR', maximumFractionDigits: 2
@@ -9,10 +9,10 @@ const dateFormatter = new Intl.DateTimeFormat('en-IN',{dateStyle:'medium',timeZo
 const formatDate = date => dateFormatter.format(new Date(date+'T00:00:00Z'));
 
 export default function PriceHistoryChart({ metal, observations, period, asOfDate }) {
-  const {rows,points,path} = useMemo(()=>{
+  const {rows,points,path,change} = useMemo(()=>{
     const rows=selectHistory(observations,metal,period,asOfDate);
     const points=buildChartPoints(rows);
-    return {rows,points,path:buildChartPath(points)};
+    return {rows,points,path:buildChartPath(points),change:historyRupeeChange(observations,metal,period,asOfDate,rows)};
   },[observations,metal,period,asOfDate]);
   const [activeIndex,setActiveIndex] = useState(null);
   const drag=useRef(null);
@@ -48,8 +48,9 @@ export default function PriceHistoryChart({ metal, observations, period, asOfDat
   return <article className={`price-chart-card ${isGold ? 'gold-chart' : 'silver-chart'}`}>
     <div className="price-chart-heading">
       <div><div className="eyebrow">{label}</div><strong>{rows.length ? formatINR(rows.at(-1).priceInrPerGram) : '—'}</strong></div>
-      <span>{rows.length} observations</span>
+      <span>{rows.length} {rows.length===1?'observation':'observations'}</span>
     </div>
+    <div className="chart-range-summary"><span>{period} change / g</span><span className={'daily-movement history-change '+(!change?'unavailable':change.difference>0?'rate-up':change.difference<0?'rate-down':'')} title={change?`${change.from} to ${change.to}`:'Not enough verified observations to compare'} aria-label={change?`${period} change from ${change.from} to ${change.to}: ${change.difference<0?'decrease':change.difference>0?'increase':'unchanged'} ${formatINR(Math.abs(change.difference))} per gram`:`${period} change unavailable`}>{change? <>{change.difference>0?'▲ ':change.difference<0?'▼ ':<><span className="rate-up">▲</span><span className="rate-down">▼</span>{' '}</>}{formatINR(Math.abs(change.difference))}</>:'N/A'}</span></div>
     {rows.length > 0 && <div className="chart-range-summary"><span>{period} low: {formatINR(rows.reduce((min,row)=>Math.min(min,row.priceInrPerGram),Infinity))}</span><span>{period} high: {formatINR(rows.reduce((max,row)=>Math.max(max,row.priceInrPerGram),0))}</span><span>INR / gram</span></div>}
     {points.length ? <>
       <div className="chart-explorer" role="slider" tabIndex={0} aria-label={`${label} price history for ${period}. Use arrow keys to explore observations.`}
@@ -68,7 +69,7 @@ export default function PriceHistoryChart({ metal, observations, period, asOfDat
       {active && <div className="chart-tooltip" role="tooltip" style={{'--tooltip-position':`${active.x/640*100}%`}}><span>{formatDate(active.date)}</span><strong>{formatINR(active.priceInrPerGram)} / g</strong></div>}
       </div>
       <div className="price-chart-dates"><span>{rows[0].date}</span>{rows.length>1 && <span>{rows.at(-1).date}</span>}</div>
-      {period==='1D' && <p className="hint">Daily observation only; intraday history unavailable.</p>}
+      {period==='1D' && <p className="hint">Daily observation only; change compared with yesterday when available.</p>}
     </> : <div className="chart-empty-state">
       <strong>{rows.length ? 'Not enough observations to draw a trend' : 'No verified observations in this range'}</strong>
       <span>Only validated benchmark records are plotted.</span>
