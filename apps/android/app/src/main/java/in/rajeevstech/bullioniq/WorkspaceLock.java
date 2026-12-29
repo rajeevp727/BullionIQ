@@ -9,6 +9,8 @@ import android.hardware.biometrics.BiometricPrompt;
 import android.os.Build;
 import android.os.CancellationSignal;
 import android.view.View;
+import android.view.Gravity;
+import android.content.res.ColorStateList;
 import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.FrameLayout;
@@ -20,7 +22,8 @@ final class WorkspaceLock {
     private final Activity host;
     private final SharedPreferences prefs;
     private final View content;
-    private final Button curtain;
+    private final FrameLayout curtain;
+    private final BullionIntroArt art;
     private CancellationSignal pending;
     private boolean confirming;
     private boolean toggle;
@@ -40,11 +43,22 @@ final class WorkspaceLock {
         this.host = host;
         this.content = content;
         prefs = host.getSharedPreferences("privacy", Activity.MODE_PRIVATE);
-        curtain = new Button(host);
-        curtain.setText(R.string.unlock);
+        curtain = new FrameLayout(host);
         curtain.setBackgroundResource(R.color.brand_green);
-        curtain.setTextColor(android.graphics.Color.WHITE);
-        curtain.setOnClickListener(v -> authenticate(false));
+        curtain.setClickable(true);
+        art = new BullionIntroArt(host);
+        int densityMargin = Math.round(96 * host.getResources().getDisplayMetrics().density);
+        FrameLayout.LayoutParams artwork = new FrameLayout.LayoutParams(-1, -1);
+        artwork.bottomMargin = densityMargin;
+        curtain.addView(art, artwork);
+        Button unlock = new Button(host);
+        unlock.setText(R.string.unlock);
+        unlock.setTextColor(0xFF302304);
+        unlock.setBackgroundTintList(ColorStateList.valueOf(0xFFFFDF77));
+        unlock.setOnClickListener(v -> authenticate(false));
+        FrameLayout.LayoutParams button = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        button.bottomMargin = Math.round(32 * host.getResources().getDisplayMetrics().density);
+        curtain.addView(unlock, button);
         parent.addView(curtain, new FrameLayout.LayoutParams(-1, -1));
         cover(enabled());
     }
@@ -56,13 +70,21 @@ final class WorkspaceLock {
         host.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         content.setVisibility(hide ? View.INVISIBLE : View.VISIBLE);
         curtain.setVisibility(hide ? View.VISIBLE : View.GONE);
+        if (hide) {
+            curtain.bringToFront();
+            curtain.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
+            art.restart();
+        }
         applyCapture();
     }
 
     void start() {
         foreground = true;
         applyCapture();
-        if (locked()) authenticate(false);
+        if (locked()) {
+            art.restart();
+            authenticate(false);
+        }
     }
 
     void stop() {
