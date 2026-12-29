@@ -343,10 +343,12 @@ export default function App() {
         } else {
           assertAnonymousWritable();
           const current=loadAnonymousUserData();
+          for(const key of ['profile','targets'])if(Object.hasOwn(patch,key)&&JSON.stringify(baseline[key])!==JSON.stringify(current[key]))throw new Error('Settings changed. Reopen settings and retry.');
           const next={...current,...patch};
           if(patch.purchaseOperation) {next.purchases=applyPurchaseOperation(current.purchases,patch.purchaseOperation);delete next.purchaseOperation;}
           else if(patch.purchases) next.purchases=applyPurchaseChanges(baseline.purchases,patch.purchases,current.purchases);
-          local=saveAnonymousUserData(next);
+          saveAnonymousUserData(next);
+          local=loadAnonymousUserData();
         }
         publishData(local);
         if(activeSessionRef.current===session)setSyncError('');
@@ -367,6 +369,19 @@ export default function App() {
       return document;
     });
   }
+  // Refresh the canonical ledger when Settings opens; do not replace unsaved form drafts.
+  useEffect(()=>{
+    if(section!=='settings')return;
+    if(!authSession){
+      try{setUserData(loadAnonymousUserData());}catch(error){setSyncError(error.message);}
+      return;
+    }
+    if(!accountReady || repositoryConnecting)return;
+    let active=true;
+    accountOperation(authSession,null).then(document=>{if(active&&activeSessionRef.current===authSession)setUserData(document.ledger);})
+      .catch(error=>{if(active&&activeSessionRef.current===authSession)setSyncError(error.message);});
+    return ()=>{active=false;};
+  },[section,authSession,accountReady,sharedSync,repositoryConnecting]);
   async function runBackupAction(preview) {
     const session=authSession;
     const document=await accountOperation(session,preview?doc=>restoreLedger(doc,preview):null);
@@ -615,7 +630,7 @@ export default function App() {
         </div>
         <div className="page-title"><h1 aria-live="polite">{title}</h1><p className="subheading">{description}</p></div>
       </header>
-      {captureEnabled && !privateReady && (panel || !['home','prices'].includes(section)) && <p role="status">Securing private workspace…</p>}
+      {captureEnabled && !privateReady && (panel || !['home','prices'].includes(section)) && <p role="status">Opening workspace…</p>}
       {report?.offline && <p className="notice" role="status">Offline snapshot · {formatDate(report.asOfDate)}. Live signals and valuations paused.</p>}
       {privateReady && expired && !authSession && <p role="status" className="notice">Signed out after 10 minutes of inactivity. Sign in again in Settings.</p>}
       {privateReady && authSession && refreshError && <p role="status" className="notice">{refreshError}<button className="text-button" onClick={()=>retrySync(n=>n+1)}>Retry sync</button></p>}
