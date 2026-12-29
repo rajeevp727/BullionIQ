@@ -537,7 +537,7 @@ export default function App() {
   const validCity = validRate(city,report?.asOfDate) && isIsoDate(city.date) && city.date <= marketDay;
   const quoteDate = gold ? city?.date : city?.silverDate ?? city?.date;
   const current = validCity && quoteDate === marketDay && !report.offline;
-  const rates = <section className={'mini-panel city-rates '+(section==='home'?'overview-summary':'')} aria-label="City rates">
+  const rates = <section className={'mini-panel city-rates '+(section==='home'?'overview-summary':'')} aria-label="City rates" data-metal={metal}>
     <h2>{current ? city.indicative ? 'Indicative rates for ' : 'Current rates in ' : 'Rates in '}{cities[place]}</h2>
     <select aria-label="Choose city" value={place} onChange={e=>setPlace(e.target.value)}>
       {Object.entries(groups).map(([state,ids])=><optgroup key={state} label={state}>
