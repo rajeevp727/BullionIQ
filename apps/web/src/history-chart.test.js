@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildChartPath, buildChartPoints, selectHistory } from './history-chart.js';
+import { buildChartPath, buildChartPoints, selectHistory, nearestChartPoint } from './history-chart.js';
 
 const dateAt = day => new Date(Date.UTC(2026, 11, day)).toISOString().slice(0, 10);
 
@@ -60,4 +60,14 @@ test('flat prices stay centered and fewer than two points have no path', () => {
   assert.equal(points[1].y, 90);
   assert.deepEqual(buildChartPoints([{ priceInrPerGram: 7000 }]), []);
   assert.equal(buildChartPath(points.slice(0, 1)), '');
+});
+
+
+test('pointer exploration snaps to the nearest real observation and clamps chart edges',()=>{
+  const p=buildChartPoints([7000,7100,7050].map((value,i)=>({date:dateAt(10+i),priceInrPerGram:value})));
+  assert.equal(nearestChartPoint(p,-10),0);
+  assert.equal(nearestChartPoint(p,300),1);
+  assert.equal(nearestChartPoint(p,640),2);
+  assert.equal(nearestChartPoint(p,NaN),-1);
+  assert.equal(nearestChartPoint([],50),-1);
 });
