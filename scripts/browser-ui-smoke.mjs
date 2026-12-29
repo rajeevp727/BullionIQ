@@ -102,10 +102,19 @@ try{
   }
   const visible=selector=>`(() => {const e=document.querySelector(${JSON.stringify(selector)});return !!e && e.getBoundingClientRect().width>0 && e.getBoundingClientRect().height>0 && getComputedStyle(e).visibility!=='hidden'})()`;
   const click=async expression=>{if(!await evaluate(expression))throw new Error('Expected UI control unavailable');};
-  const swipeRateCard=async(dx,dy)=>{
-    await evaluate(`(()=>{const el=document.querySelector('.city-rate-data');
-      for(const [type,x,y] of [['pointerdown',160,100],['pointerup',160+${dx},100+${dy}]])
-        el.dispatchEvent(new PointerEvent(type,{bubbles:true,pointerType:'touch',pointerId:1,isPrimary:true,clientX:x,clientY:y}));return true})()`);
+  const swipeRateCard=async(dx,dy,cancel=false)=>{
+    await evaluate(`(()=>{const el=document.querySelector('.city-rate-viewport');
+      window.rateGesture=(type,x,y)=>el.dispatchEvent(new PointerEvent(type,{bubbles:true,pointerType:'touch',pointerId:1,isPrimary:true,clientX:x,clientY:y}));
+      window.rateGesture('pointerdown',160,100);window.rateGesture('pointermove',160+${dx},100+${dy});return true})()`);
+    if(Math.abs(dx)>=8 && Math.abs(dx)>Math.abs(dy)*1.4){
+      await waitFor('document.querySelector(".city-rate-track").classList.contains("dragging")','finger follows swipe');
+      const tracked=await evaluate(`(()=>{const t=document.querySelector('.city-rate-track'),gold=document.querySelector('.city-rate-data').dataset.metal==='gold';
+        const base=gold?0:-t.clientWidth,offset=gold?Math.max(-t.clientWidth,Math.min(0,${dx})):Math.min(t.clientWidth,Math.max(0,${dx}));
+        return Math.abs(new DOMMatrixReadOnly(getComputedStyle(t).transform).m41-(base+offset))<2})()`);
+      if(!tracked)throw Error('Rate card did not track finger position');
+    }
+    await evaluate(`(()=>{window.rateGesture('${cancel?'pointercancel':'pointerup'}',160+${dx},100+${dy});delete window.rateGesture;return true})()`);
+    await waitFor('!document.querySelector(".city-rate-track").classList.contains("dragging")','swipe release');
   };
   const groups=[];
   for(const [width,height,mode] of [[1280,800,'desktop'],[390,844,'mobile']]){
@@ -146,9 +155,9 @@ try{
     if (!live) {
       movementFixture=true;
       await evaluate('document.querySelector(".header .refresh").click(); true');
-      await waitFor('document.querySelector(".city-rates .daily-movement")?.textContent==="▲ ₹125.00"','daily gold movements '+mode);
+      await waitFor('document.querySelector(".city-rate-data .daily-movement")?.textContent==="▲ ₹125.00"','daily gold movements '+mode);
       if (!await evaluate(`document.querySelector('option[value="warangal"]').textContent==='Warangal (less)' && document.querySelector('option[value="hyderabad"]').textContent==='Hyderabad'`)) throw new Error('Two-city gold labels mismatch');
-      if (!await evaluate(`(()=>{const items=[...document.querySelectorAll(".city-rates .daily-movement")];
+      if (!await evaluate(`(()=>{const items=[...document.querySelectorAll(".city-rate-data .daily-movement")];
         return items.length===3 && items[0].classList.contains("rate-up") && items[1].textContent==="▼ ₹5.00" && items[1].classList.contains("rate-down") &&
           items[2].textContent==="▲▼ ₹0.00" && getComputedStyle(items[2].children[0]).color!==getComputedStyle(items[2].children[1]).color &&
           items[2].children[0].classList.contains("rate-up") && items[2].children[1].classList.contains("rate-down") &&
@@ -157,10 +166,14 @@ try{
       if(await evaluate('!!document.querySelector(".city-rate-data > .hint")'))throw Error('Rate provenance still occupies the data card');
       await swipeRateCard(0,100);
       if(!await evaluate('document.querySelector(".city-rate-data").dataset.metal==="gold"'))throw Error('Vertical swipe switched metal');
+      await swipeRateCard(-24,1);
+      if(!await evaluate('document.querySelector(".city-rate-data").dataset.metal==="gold"'))throw Error('Short swipe changed metal');
+      await swipeRateCard(-100,5,true);
+      if(!await evaluate('document.querySelector(".city-rate-data").dataset.metal==="gold"'))throw Error('Cancelled swipe changed metal');
       await swipeRateCard(-100,5);
-      await waitFor('document.querySelector(".city-rates .daily-movement")?.textContent==="▼ ₹3.00"','daily silver movement '+mode);
+      await waitFor('document.querySelector(".city-rate-data .daily-movement")?.textContent==="▼ ₹3.00"','daily silver movement '+mode);
       if (!await evaluate(`document.querySelector('option[value="hyderabad"]').textContent==='Hyderabad (less)' && document.querySelector('option[value="warangal"]').textContent==='Warangal'`)) throw new Error('Two-city silver labels mismatch');
-      if(!await evaluate('[...document.querySelectorAll(".city-rates .daily-movement")].map(e=>e.textContent).join("|")==="▼ ₹3.00|▼ ₹3,000.00"')) throw new Error('Silver kilogram movement mismatch');
+      if(!await evaluate('[...document.querySelectorAll(".city-rate-data .daily-movement")].map(e=>e.textContent).join("|")==="▼ ₹3.00|▼ ₹3,000.00"')) throw new Error('Silver kilogram movement mismatch');
       await evaluate(`(()=>{const c=document.querySelector('.city-rates select');c.value='warangal';c.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
       await waitFor('[...document.querySelectorAll(".city-rate-data .daily-movement")].length===2 && [...document.querySelectorAll(".city-rate-data .daily-movement")].every(el=>el.textContent==="N/A")','missing silver comparison');
       await swipeRateCard(100,5);
@@ -226,7 +239,11 @@ try{
         }return true})()`);
       await click(`(()=>{document.querySelector('[aria-labelledby="settings-title"] form .primary-button').click();return true})()`);
       await waitFor(`(()=>{const d=JSON.parse(localStorage.getItem('bullioniq:user-data:v1'));return d?.profile?.name==='Synthetic JSON profile'&&d.profile.dob==='2000-02-29'&&d.targets.gold===0&&d.targets.silver===225.5})()`,'stored profile and monthly targets '+mode);
-      await navigate('Home');await navigate('Settings');
+      await navigate('Home');
+      await waitFor('document.querySelector(".header .subheading strong")?.textContent==="Hi Synthetic JSON profile,"','saved device profile greeting '+mode);
+      await call('Page.navigate',{url:web+'/?smoke=profile-'+mode+'#home'});
+      await waitFor('document.querySelector(".header .subheading strong")?.textContent==="Hi Synthetic JSON profile,"','profile greeting after reopen '+mode);
+      await navigate('Settings');
       await waitFor(`(()=>{const inputs=document.querySelectorAll('[aria-labelledby="settings-title"] form input');return inputs.length===4&&inputs[0].value==='Synthetic JSON profile'&&inputs[1].value==='2000-02-29'&&inputs[2].value==='0'&&inputs[3].value==='225.5'})()`,'reloaded profile and targets from JSON '+mode);
     }
     await click('(() => {const b=document.querySelector(".theme-toggle");if(!b)return false;window.__previousTheme=document.documentElement.dataset.theme;b.click();return true})()');
