@@ -10,7 +10,6 @@ import android.graphics.drawable.Drawable;
 import android.os.Build;
 import android.os.SystemClock;
 import android.media.AudioAttributes;
-import android.media.AudioManager;
 import android.media.SoundPool;
 import android.view.View;
 
@@ -57,7 +56,7 @@ final class BullionIntroArt extends View {
             collisionPool = new SoundPool.Builder()
                     .setMaxStreams(1)
                     .setAudioAttributes(new AudioAttributes.Builder()
-                            .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+                            .setUsage(AudioAttributes.USAGE_MEDIA)
                             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
                     .build();
             collisionPool.setOnLoadCompleteListener((pool, id, status) -> {
@@ -87,14 +86,18 @@ final class BullionIntroArt extends View {
 
     private void playImpact(long elapsed, boolean animate) {
         if (impactPlayed || elapsed < BullionMotion.IMPACT_MS) return;
-        impactPlayed = true;
-        if (!animate || !BullionMotion.isImpactFrame(elapsed) || !collisionReady ||
-                collisionPool == null || !isShown() || getWindowVisibility() != VISIBLE ||
-                !isSoundEffectsEnabled()) return;
-        AudioManager audio = getContext().getSystemService(AudioManager.class);
-        if (audio == null || audio.getRingerMode() != AudioManager.RINGER_MODE_NORMAL) return;
-        // Respect the device's sonification volume. Play once, in the visual impact frame.
-        collisionStream = collisionPool.play(collisionSample, .65f, .65f, 1, 0, 1f);
+        if (!animate || !BullionMotion.isImpactFrame(elapsed)) {
+            impactPlayed = true;
+            return;
+        }
+        if (!collisionReady || collisionPool == null || !isShown() ||
+                getWindowVisibility() != VISIBLE) return;
+        // This is a short media effect, not a system notification or touch sound.
+        // Follow the user's media volume (including zero); do not change it or
+        // require the ringtone to be enabled. Retry only during the impact pulse
+        // if decoding or the audio service is not ready on the first frame.
+        collisionStream = collisionPool.play(collisionSample, 1f, 1f, 1, 0, 1f);
+        impactPlayed = collisionStream != 0;
     }
 
     @Override protected void onDraw(Canvas canvas) {

@@ -46,6 +46,7 @@ public class LauncherInstrumentedTest {
             scenario.onActivity(activity -> {
                 WebView view = activity.findViewById(R.id.bullion_workspace);
                 assertNotNull(view);
+                assertEquals(android.media.AudioManager.STREAM_MUSIC, activity.getVolumeControlStream());
                 assertTrue(view.getSettings().getJavaScriptEnabled());
                 assertTrue(view.getSettings().getDomStorageEnabled());
                 assertFalse(view.getSettings().getAllowFileAccess());
