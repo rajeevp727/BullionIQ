@@ -72,7 +72,7 @@ Each successful authenticated mutation updates one encrypted JSON envelope and a
 
 ## Daily city-price movement
 
-The public report retains yesterday's date-matched city quotes separately for gold and silver. Home and Prices compare the same city, source, purity and unit to the previous India calendar day. Same-day collection retries retain the previous-day baseline. A missing yesterday quote (including on initial rollout), stale current rate, offline snapshot or source change shows “Yesterday unavailable”, not zero. No benchmark substitution or private data is used.
+The public report retains yesterday's date-matched city quotes separately for gold and silver. Home and Prices compare the same city, source, purity and unit to the previous India calendar day. Same-day collection retries retain the previous-day baseline. A missing yesterday quote (including on initial rollout), stale current rate, offline snapshot or source change shows “N/A”, not zero. No benchmark substitution or private data is used.
 
 ## Production release control
 
