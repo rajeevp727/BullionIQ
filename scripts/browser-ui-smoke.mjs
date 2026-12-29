@@ -131,6 +131,13 @@ try{
     if (!live && historyRequests !== 0) throw new Error('Home fetched price history');
     await waitFor(visible(".city-rates select")+` && !document.querySelector('[aria-label="Recorded portfolio"]')`,"city panel "+mode);
     if (!await evaluate(`document.querySelectorAll(".city-rates option").length===51 && document.querySelectorAll(".city-rates optgroup").length===29 && !document.querySelector("footer,.page-link") && document.body.innerText.includes("Your bullion dashboard")`)) throw Error("Home city groups or copy mismatch");
+    // Desktop and mobile share a browser profile. A manual city survives a reload.
+    if(!await evaluate('document.querySelector(".city-rates select").value==='+JSON.stringify(mode==='desktop'?'hyderabad':'delhi')))
+      throw Error('Default or remembered city mismatch '+mode);
+    if(mode==='mobile') {
+      await evaluate(`(()=>{const c=document.querySelector('.city-rates select');c.value='hyderabad';c.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
+      await waitFor('document.querySelector(".city-rates select").value==="hyderabad"','manual city override');
+    }
     if (!live) {
       movementFixture=true;
       await evaluate('document.querySelector(".header .refresh").click(); true');
