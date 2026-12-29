@@ -1,4 +1,4 @@
-const PERIOD_DAYS = Object.freeze({ '7D': 7, '30D': 30, '90D': 90, '1Y': 365 });
+const PERIOD_DAYS = Object.freeze({ '1D': 1, '7D': 7, '1M': 30, '3M': 90, '6M': 180, '9M': 270, '1Y': 365, All: Infinity, '30D': 30, '90D': 90 });
 
 function validIsoDate(value) {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
@@ -8,7 +8,7 @@ function validIsoDate(value) {
 
 export function selectHistory(observations, metal, period, asOfDate) {
   const days = PERIOD_DAYS[period];
-  if (!days || !validIsoDate(asOfDate) || !Array.isArray(observations)) return [];
+  if (!Object.hasOwn(PERIOD_DAYS,period) || !validIsoDate(asOfDate) || !Array.isArray(observations)) return [];
   const end = Date.parse(`${asOfDate}T00:00:00Z`);
   const start = end - (days - 1) * 86400000;
   const byDate = new Map();
@@ -25,7 +25,7 @@ export function selectHistory(observations, metal, period, asOfDate) {
 }
 
 export function buildChartPoints(rows, width = 640, height = 180, padding = 18) {
-  if (!Array.isArray(rows) || rows.length < 2 ||
+  if (!Array.isArray(rows) || rows.length < 1 ||
       !Number.isFinite(width) || !Number.isFinite(height) ||
       width <= padding * 2 || height <= padding * 2) return [];
 
@@ -38,7 +38,7 @@ export function buildChartPoints(rows, width = 640, height = 180, padding = 18) 
   return rows.map((row, index) => ({
     date: row.date,
     priceInrPerGram: row.priceInrPerGram,
-    x: padding + (index / (rows.length - 1)) * (width - padding * 2),
+    x: rows.length === 1 ? width / 2 : padding + (index / (rows.length - 1)) * (width - padding * 2),
     y: maximum === minimum ? height / 2 : height - padding - ((row.priceInrPerGram - minimum) / range) * (height - padding * 2)
   }));
 }
