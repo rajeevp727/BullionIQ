@@ -176,9 +176,9 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
 
 /* Color the live rate values only, leaving the surrounding card and selector unchanged. */
 .city-rate-viewport{overflow:hidden;border-radius:12px;margin-top:12px;touch-action:pan-y pinch-zoom}
-.city-rate-track{display:flex;transition:transform .26s ease-out}
+.city-rate-track{display:flex;transition:transform .25s}
 .city-rate-track.dragging{transition:none}
-.city-rate-card{flex:0 0 100%;min-width:0;background:var(--surface);border-radius:12px;padding:14px}
+.city-rate-card{flex:0 0 100%;min-width:0;background:var(--surface);padding:14px}
 .city-rate-card[data-metal="gold"]{--surface:linear-gradient(110deg,#f2d479,#d4af37,#edca6a);--ink:#302304;--muted:#4d3810;--border:#98772b;color:var(--ink)}
 .city-rate-card[data-metal="silver"]{--surface:#343b46;--muted:#d0d8e3;--border:#5d6b7c}
 [data-theme="light"] .city-rate-card[data-metal="gold"]{--surface:linear-gradient(110deg,#ffe9a0,#eccb70,#f8dfa0)}
@@ -194,6 +194,6 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
 .chart-explorer{position:relative;margin-top:14px;touch-action:pan-y pinch-zoom;cursor:crosshair;user-select:none}
 .chart-selection line{stroke:currentColor;stroke-width:1.5;stroke-dasharray:4 4}
 .chart-selection circle{fill:currentColor;stroke:var(--ink);stroke-width:2}
-.chart-tooltip{position:absolute;top:0;left:clamp(66px,var(--tooltip-position),calc(100% - 66px));transform:translateX(-50%);width:132px;max-width:100%;display:grid;gap:4px;background:var(--raised);color:var(--ink);border:1px solid var(--border);border-radius:9px;padding:8px;pointer-events:none;text-align:center;font-size:11px;z-index:1;box-sizing:border-box}
+.chart-tooltip{position:absolute;top:0;left:clamp(66px,var(--tooltip-position),calc(100% - 66px));transform:translateX(-50%);width:132px;max-width:100%;display:grid;gap:4px;background:var(--raised);color:var(--ink);border:1px solid var(--border);border-radius:9px;padding:8px;pointer-events:none;text-align:center;font-size:11px;z-index:1}
 .chart-tooltip span{color:var(--muted)}
 .chart-tooltip strong{font-size:13px;white-space:nowrap}
