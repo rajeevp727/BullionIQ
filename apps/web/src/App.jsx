@@ -151,7 +151,7 @@ export default function App() {
     window.scrollTo(0, 0);
   }, [section]);
   useEffect(() => { document.documentElement.dataset.theme = theme; persistTheme(window, theme); }, [theme]);
-  const [period, setPeriod] = useState('30D');
+  const [period, setPeriod] = useState('1M');
   const [report, setReport] = useState(null);
   const [place,setPlace] = useState(() => storedCity() || defaultCity);
   const cityChosen = useRef(Boolean(storedCity()));
@@ -664,7 +664,7 @@ export default function App() {
       {loading ? <div className="dashboard-state" role="status">Loading benchmark prices…</div> : error ? <div className="dashboard-state" role="alert"><p>Market data could not be loaded. No buying signal is available.</p><button className="refresh" onClick={loadData}>Retry market data</button></div> : <div className="metal-grid single-rate">{gold ? <MetalCard name="Gold" purity="24K · 999" unit="INR / gram" data={marketView?.gold} source={report?.source} icon={Coins}/> : <MetalCard name="Silver" purity="999" unit="INR / gram" data={marketView?.silver} source={report?.source} icon={Activity}/>}</div>}
 
 <article className="mini-panel"><div className="eyebrow">SIGNAL RULES</div><h3>Independent decisions</h3><p className="rule"><span className="dot gold"></span> Gold gets its own BUY / WAIT assessment.</p><p className="rule"><span className="dot silver"></span> Silver gets its own BUY / WAIT assessment.</p><p className="hint">Stale or missing data always suppresses a BUY signal. Benchmark prices exclude GST and jeweller charges.</p></article>
-      <section id="history-details" className="analysis-panel"><div className="section-heading"><div><div className="eyebrow">PRICE INTELLIGENCE</div><h2>Historical analysis</h2></div><div className="periods">{['7D','30D','90D','1Y'].map(p=><button key={p} aria-pressed={period===p} className={period===p?'selected':''} onClick={()=>setPeriod(p)}>{p}</button>)}</div></div>
+      <section id="history-details" className="analysis-panel"><div className="section-heading"><div><div className="eyebrow">PRICE INTELLIGENCE</div><h2>Historical analysis</h2></div></div>
         <div className="history-stats"><div><span>Observations</span><strong>{observations ? (gold ? goldCount : silverCount) : "—"}</strong></div><div><span>30-day average</span><strong>{formatINR(report?.[metal]?.average30d)}</strong></div></div>
         {error ? <div className="dashboard-state">Price history unavailable.</div>
           : historyFailed ? <div className="dashboard-state" role="alert">History unavailable.<button className="refresh" onClick={()=>setHistoryFailed(false)}>Retry history</button></div>
@@ -674,7 +674,7 @@ export default function App() {
           <PriceHistoryChart key={`${metal}-${period}-${marketView?.asOfDate}`} metal={metal} observations={observations} period={period} asOfDate={marketView?.asOfDate}/>
 
 
-        </div><MarketInsights metal={metal} observations={observations} period={period} market={marketView}/></Suspense>}
+        </div><div className="periods" role="group" aria-label="History range" style={{marginTop:8,gap:0}}>{['1D','7D','1M','3M','6M','9M','1Y','All'].map(p=><button key={p} aria-pressed={period===p} className={period===p?'selected':''} onClick={()=>setPeriod(p)} style={{flex:1,paddingInline:0}}>{p}</button>)}</div><MarketInsights metal={metal} observations={observations} period={period} market={marketView}/></Suspense>}
 
       </section>
 

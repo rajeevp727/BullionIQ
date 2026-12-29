@@ -197,6 +197,13 @@ try{
     }
     await waitFor(visible('.price-chart-grid'),'price charts '+mode);
     await waitFor(visible('.silver-chart')+' && document.querySelector(".city-rates select").value==="delhi"','retain metal and city '+mode);
+    const rangeSelector='[aria-label="History range"]';
+    if(!await evaluate(`(()=>{const g=document.querySelector('${rangeSelector}'),chart=document.querySelector('.price-chart-card'),b=[...g.querySelectorAll('button')];return b.map(x=>x.textContent).join(',')==='1D,7D,1M,3M,6M,9M,1Y,All'&&g.getBoundingClientRect().top>=chart.getBoundingClientRect().bottom&&b.at(-1).getBoundingClientRect().right<=g.getBoundingClientRect().right+1})()`))throw Error('History range selector labels, order or layout mismatch '+mode);
+    for(const range of ['1D','7D','3M','6M','9M','1Y','All','1M']){
+      await click(`(()=>{const b=[...document.querySelectorAll('${rangeSelector} button')].find(b=>b.textContent===${JSON.stringify(range)});if(!b)return false;b.click();return true})()`);
+      await waitFor(`document.querySelector('${rangeSelector} button[aria-pressed="true"]')?.textContent===${JSON.stringify(range)}`,'history range '+range);
+      if(range==='1D'&&!await evaluate('document.querySelectorAll(".price-chart-point").length<=1 && !document.querySelector(".price-chart-line")'))throw Error('1D rendered invented intraday data');
+    }
     if(await evaluate('!!document.querySelector(".chart-explorer")')) {
       await evaluate(`(()=>{const e=document.querySelector('.chart-explorer');e.scrollIntoView({block:'center'});e.focus();e.dispatchEvent(new KeyboardEvent('keydown',{key:'Home',bubbles:true}));return true})()`);
       await waitFor('document.querySelector(".chart-explorer").getAttribute("aria-valuenow")==="1" && !!document.querySelector(".chart-tooltip")','first historical tooltip');

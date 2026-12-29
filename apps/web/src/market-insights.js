@@ -5,7 +5,7 @@ import { selectHistory } from './history-chart.js';
 // dispersion use the selected window; signals can warm up from earlier data.
 export function insights(observations,metal,period,date) {
   const rows=selectHistory(observations,metal,period,date);
-  const history=selectHistory(observations,metal,'1Y',date);
+  const history=selectHistory(observations,metal,'All',date);
   const prices=rows.map(r=>r.priceInrPerGram);
   const moves=prices.slice(1).map((price,i)=>100*(price/prices[i]-1));
   const avg=moves.reduce((s,n)=>s+n,0)/moves.length;
