@@ -33,3 +33,11 @@ test('price targets fire independently, deduplicate and survive backup decode',(
  input.preferences.silver.targetPrice=-1;
  assert.throws(()=>changeAlerts(a,input));
 });
+
+test('all-history insights include genuine decisions older than one year',()=>{
+ const end=Date.parse(today);
+ const rows=Array.from({length:400},(_,i)=>({metal:'gold',priceInrPerGram:i===20?90:100,date:new Date(end-(399-i)*86400000).toISOString().slice(0,10)}));
+ const result=insights(rows,'gold','All',today);
+ assert.ok(result.dips.some(d=>d.date===rows[20].date));
+ assert.equal(insights(rows,'gold','1Y',today).dips.length,0);
+});
