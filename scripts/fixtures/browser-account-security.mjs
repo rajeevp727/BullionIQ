@@ -24,7 +24,7 @@ async function access(store,mode,action,dbName=DB_NAME,version=DB_VERSION){
 try {
   if(location.pathname==='/restart') {
     const a=await read('synthetic-a'), b=await read('synthetic-b');
-    pass('browser process restart preserves exact account data',a.ledger.purchases.length===1&&a.ledger.purchases[0].id==='gold-two'&&a.alerts.history.length===1&&b.ledger.purchases.length===0);
+    pass('browser process restart preserves exact account data',a.ledger.purchases.length===1&&a.ledger.purchases[0].id==='gold-two'&&a.alerts.history.length===1&&b.ledger.purchases.length===0&&a.ledger.profile.name==='Synthetic owner'&&a.ledger.profile.dob==='2000-02-29'&&a.ledger.targets.gold===0&&a.ledger.targets.silver===225.5&&b.ledger.profile.name==='');
     pass('single JSON object per account persisted',(await rawRead()).length===2);
     const archive=await createLegacyVault().read(a.accountId);
     pass('historical archive survives browser restart',archive.entries.some(e=>e.raw==='damaged-original-sentinel')&&archive.entries.some(e=>e.raw==='interrupted-new-sentinel')&&localStorage.getItem('bullioniq:user-data:v1:account:'+a.accountId+':repair-original')===null);
@@ -61,12 +61,13 @@ try {
     pass('revision-bound restore with rollback',restored.ledger.purchases.length===2&&restored.backup.purchases.length===1);
     pass('stale restore rejected',await rejects(()=>transactAccount(a.accountId,d=>restoreLedger(d,{current:current.ledger,backup:current.backup}))));
     current=await transactAccount(a.accountId,d=>restoreLedger(d,{current:restored.ledger,backup:restored.backup}));
+    current=await transactAccount(a.accountId,d=>changeLedger(d,{profile:{name:'Synthetic owner',dob:'2000-02-29'},targets:{gold:0,silver:225.5}},current.ledger));
     current=await transactAccount(a.accountId,d=>changeAlerts(d,{revision:d.alerts.revision,preferences:{...d.alerts.preferences,monthlyReminder:true}}));
     current=await transactAccount(a.accountId,d=>collectLocalAlerts(d,null,'2026-12-05'));
     const repeated=await transactAccount(a.accountId,d=>collectLocalAlerts(d,null,'2026-12-05'));
     pass('local reminder and preferences atomically persisted once',repeated.alerts.history.length===1&&repeated.revision===current.revision);
     const raw=await rawRead();
-    pass('exactly two serialized JSON records and no credentials',raw.length===2&&raw.every(x=>typeof x==='string'&&parseEncrypted(x)&&!x.includes('ledger')&&!x.includes('synthetic-a'))&&(await read(a.accountId)).ledger.purchases.length===1);
+    pass('exactly two serialized JSON records and no credentials',raw.length===2&&raw.every(x=>typeof x==='string'&&parseEncrypted(x)&&!x.includes('ledger')&&!x.includes('synthetic-a')&&!x.includes('Synthetic owner'))&&(await read(a.accountId)).ledger.purchases.length===1);
     const key=await access('account-keys','readonly',s=>s.get(b.accountId));
     pass('non-extractable device key',key.extractable===false&&key.algorithm.length===256&&await rejects(()=>crypto.subtle.exportKey('raw',key)));
     const original=await access('accounts','readonly',s=>s.get(b.accountId));
