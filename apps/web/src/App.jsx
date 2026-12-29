@@ -1,4 +1,5 @@
 import {rateExtremes} from './lower-rates.js';
+import {defaultCity, storedCity, rememberCity} from './market-city.js';
 import {cityDailyDifference} from '../../worker/src/city-history.js';
 import {cities,groups,validRate} from '../../worker/src/cities.js';
 import { openBackup } from './account-crypto.js';
@@ -152,7 +153,27 @@ export default function App() {
   useEffect(() => { document.documentElement.dataset.theme = theme; persistTheme(window, theme); }, [theme]);
   const [period, setPeriod] = useState('30D');
   const [report, setReport] = useState(null);
-  const [place,setPlace] = useState('hyderabad');
+  const [place,setPlace] = useState(() => storedCity() || defaultCity);
+  const cityChosen = useRef(Boolean(storedCity()));
+  useEffect(() => {
+    const bridge = globalThis.BullionIQLocation;
+    if (cityChosen.current || !bridge?.postMessage) return;
+    // Start after the native splash, so the OS permission prompt is visible.
+    const receive = event => {
+      if (!cityChosen.current && rememberCity(event.data)) {
+        cityChosen.current = true;
+        setPlace(event.data);
+      }
+    };
+    bridge.onmessage = receive;
+    const timer = setTimeout(() => {
+      if (!cityChosen.current) bridge.postMessage('initial-city');
+    }, 5500);
+    return () => { clearTimeout(timer); bridge.onmessage = null; };
+  }, []);
+  function chooseCity(id) {
+    if (rememberCity(id)) { cityChosen.current = true; setPlace(id); }
+  }
   const [metal,setMetal] = useState('gold');
   const gold = metal === 'gold';
   const [marketDay, setMarketDay] = useState(() => indiaToday());
@@ -539,7 +560,7 @@ export default function App() {
   const current = validCity && quoteDate === marketDay && !report.offline;
   const rates = <section className={'mini-panel city-rates '+(section==='home'?'overview-summary':'')} aria-label="City rates">
     <h2>{current ? city.indicative ? 'Indicative rates for ' : 'Current rates in ' : 'Rates in '}{cities[place]}</h2>
-    <select aria-label="Choose city" value={place} onChange={e=>setPlace(e.target.value)}>
+    <select aria-label="Choose city" value={place} onChange={e=>chooseCity(e.target.value)}>
       {Object.entries(groups).map(([state,ids])=><optgroup key={state} label={state}>
         {ids.map(id=><option key={id} value={id}>{cities[id].split(',')[0]}{lower.has(id) ? ' (less)' : higher.has(id) ? ' (more)' : ''}</option>)}
       </optgroup>)}

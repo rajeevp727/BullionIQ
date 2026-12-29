@@ -51,12 +51,14 @@ public final class MainActivity extends Activity {
     private byte[] pendingExport;
     private boolean failed;
     private WorkspaceLock privacy;
+    private FirstLaunchLocation initialLocation;
     private long captureGeneration;
     private void resetCapture() { captureGeneration++; privacy.capture(false); }
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         setVolumeControlStream(AudioManager.STREAM_MUSIC);
+        initialLocation = new FirstLaunchLocation(this);
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.rgb(24, 40, 28));
         root.setOnApplyWindowInsetsListener((view, insets) -> {
@@ -181,6 +183,19 @@ public final class MainActivity extends Activity {
             }
         });
         if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+            WebViewCompat.addWebMessageListener(web, "BullionIQLocation",
+                Collections.singleton(NavigationPolicy.origin(SITE)),
+                (view, message, sourceOrigin, isMainFrame, reply) -> {
+                    if (!isMainFrame || !"initial-city".equals(message.getData()) ||
+                            privacy.locked() || isFinishing() || web != view ||
+                            view.getWindowVisibility() != View.VISIBLE ||
+                            !NavigationPolicy.allows(SITE, sourceOrigin.toString()) ||
+                            !NavigationPolicy.allows(SITE, view.getUrl())) return;
+                    initialLocation.initialCity(city -> {
+                        if (web == view && !privacy.locked() && NavigationPolicy.allows(SITE, view.getUrl()))
+                            reply.postMessage(city);
+                    });
+                });
             WebViewCompat.addWebMessageListener(web, "BullionIQFiles",
                 Collections.singleton(NavigationPolicy.origin(SITE)),
                 (view, message, sourceOrigin, isMainFrame, reply) -> {
@@ -341,7 +356,13 @@ public final class MainActivity extends Activity {
     @Override protected void onPause() { privacy.pauseCapture(); super.onPause(); }
     @Override protected void onStop() { privacy.stop(); super.onStop(); }
 
+    @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(request, permissions, results);
+        if (request == FirstLaunchLocation.PERMISSION_REQUEST) initialLocation.permissionResult();
+    }
+
     @Override protected void onDestroy() {
+        initialLocation.destroy();
         resetExport();
         pendingExport = null;
         if (fileCallback != null) { fileCallback.onReceiveValue(null); fileCallback = null; }
