@@ -1,6 +1,7 @@
 package in.rajeevstech.bullioniq;
 
 import android.view.Gravity;
+import android.view.View;
 import android.widget.TextView;
 import android.widget.FrameLayout;
 
