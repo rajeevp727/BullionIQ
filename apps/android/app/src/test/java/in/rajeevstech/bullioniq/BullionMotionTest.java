@@ -11,6 +11,13 @@ public class BullionMotionTest {
         assertTrue(BullionMotion.offset(1300, 400f, 180f) < 0f);
         assertEquals(0f, BullionMotion.offset(2050, 400f, 180f), .001f);
     }
+    @Test public void soundOnlyInCollisionFrame() {
+        assertFalse(BullionMotion.isImpactFrame(1199));
+        assertTrue(BullionMotion.isImpactFrame(1200));
+        assertTrue(BullionMotion.isImpactFrame(1250));
+        assertFalse(BullionMotion.isImpactFrame(1300));
+        assertFalse(BullionMotion.isImpactFrame(2050));
+    }
     @Test public void brandRevealsOnlyAfterImpact() {
         assertEquals(0f, BullionMotion.nameOpacity(1199), .001f);
         assertTrue(BullionMotion.nameOpacity(1400) > 0f);

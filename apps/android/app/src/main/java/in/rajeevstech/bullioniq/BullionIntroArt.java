@@ -9,6 +9,9 @@ import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.os.Build;
 import android.os.SystemClock;
+import android.media.AudioAttributes;
+import android.media.AudioManager;
+import android.media.SoundPool;
 import android.view.View;
 
 /** Shared, local animation for startup and the native privacy curtain. */
@@ -19,6 +22,11 @@ final class BullionIntroArt extends View {
     private final float density;
     private final float scaledDensity;
     private long started;
+    private SoundPool collisionPool;
+    private int collisionSample;
+    private int collisionStream;
+    private boolean collisionReady;
+    private boolean impactPlayed;
 
     BullionIntroArt(Context context) {
         super(context);
@@ -31,13 +39,62 @@ final class BullionIntroArt extends View {
     }
 
     void restart() {
+        if (collisionPool != null && collisionStream != 0) collisionPool.stop(collisionStream);
+        collisionStream = 0;
+        impactPlayed = false;
         started = SystemClock.uptimeMillis();
         invalidate();
     }
 
     @Override protected void onAttachedToWindow() {
         super.onAttachedToWindow();
+        prepareCollision();
         restart();
+    }
+
+    private void prepareCollision() {
+        try {
+            collisionPool = new SoundPool.Builder()
+                    .setMaxStreams(1)
+                    .setAudioAttributes(new AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+                    .build();
+            collisionPool.setOnLoadCompleteListener((pool, id, status) -> {
+                if (pool == collisionPool && id == collisionSample) collisionReady = status == 0;
+            });
+            collisionSample = collisionPool.load(getContext(), R.raw.bullion_collision, 1);
+        } catch (RuntimeException ignored) {
+            releaseCollision();
+        }
+    }
+
+    private void releaseCollision() {
+        if (collisionPool != null) {
+            collisionPool.setOnLoadCompleteListener(null);
+            collisionPool.release();
+        }
+        collisionPool = null;
+        collisionReady = false;
+        collisionSample = 0;
+        collisionStream = 0;
+    }
+
+    @Override protected void onDetachedFromWindow() {
+        releaseCollision();
+        super.onDetachedFromWindow();
+    }
+
+    private void playImpact(long elapsed, boolean animate) {
+        if (impactPlayed || elapsed < BullionMotion.IMPACT_MS) return;
+        impactPlayed = true;
+        if (!animate || !BullionMotion.isImpactFrame(elapsed) || !collisionReady ||
+                collisionPool == null || !isShown() || getWindowVisibility() != VISIBLE ||
+                !isSoundEffectsEnabled()) return;
+        AudioManager audio = getContext().getSystemService(AudioManager.class);
+        if (audio == null || audio.getRingerMode() != AudioManager.RINGER_MODE_NORMAL) return;
+        // Respect the device's sonification volume. Play once, in the visual impact frame.
+        collisionStream = collisionPool.play(collisionSample, .65f, .65f, 1, 0, 1f);
     }
 
     @Override protected void onDraw(Canvas canvas) {
@@ -50,6 +107,7 @@ final class BullionIntroArt extends View {
         float cy = getHeight() / 2f - size * .10f;
         float outside = cx + size;
         float offset = BullionMotion.offset(elapsed, outside, size);
+        playImpact(elapsed, animate);
         if (elapsed >= BullionMotion.IMPACT_MS && elapsed < BullionMotion.IMPACT_MS + 600 && animate) {
             float p = BullionMotion.pulse(elapsed);
             paint.setStyle(Paint.Style.STROKE);
