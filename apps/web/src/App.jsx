@@ -537,7 +537,7 @@ export default function App() {
   const validCity = validRate(city,report?.asOfDate) && isIsoDate(city.date) && city.date <= marketDay;
   const quoteDate = gold ? city?.date : city?.silverDate ?? city?.date;
   const current = validCity && quoteDate === marketDay && !report.offline;
-  const rates = <section className={'mini-panel city-rates '+(section==='home'?'overview-summary':'')} aria-label="City rates" data-metal={metal}>
+  const rates = <section className={'mini-panel city-rates '+(section==='home'?'overview-summary':'')} aria-label="City rates">
     <h2>{current ? city.indicative ? 'Indicative rates for ' : 'Current rates in ' : 'Rates in '}{cities[place]}</h2>
     <select aria-label="Choose city" value={place} onChange={e=>setPlace(e.target.value)}>
       {Object.entries(groups).map(([state,ids])=><optgroup key={state} label={state}>
@@ -549,7 +549,7 @@ export default function App() {
         className={metal===name.toLowerCase()?'selected':''} onClick={()=>setMetal(name.toLowerCase())}>{name}</button>)}
     </div>
     {(lower.size>0 || higher.size>0) && <p className="hint">{lower.size>0 && '(less) = lowest'}{lower.size>0 && higher.size>0 && '; '}{higher.size>0 && '(more) = highest'} {gold ? "24K gold" : "silver"} price per gram among listed cities in that state today.</p>}
-    <div aria-live="polite">
+    <div className="city-rate-data" data-metal={metal} aria-live="polite">
       {loading ? 'Loading rates…' : validCity ? <>
         <p className="hint">{current?'':report.offline?'Offline · ':'Historical rates · '}{formatDate(quoteDate)} · {city.indicative?'JustGoldRates · Indicative regional rates':'Goodreturns'}</p>
         {(gold ? [['24K / g','gold24',1],['22K / g','gold22',1],['18K / g','gold18',1]]
