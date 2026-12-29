@@ -175,3 +175,25 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
 .daily-movement .rate-down,.daily-movement.rate-down{color:#ff9292}
 [data-theme="light"] .daily-movement :is(.rate-up),[data-theme="light"] .daily-movement.rate-up{color:#08783c}
 [data-theme="light"] .daily-movement :is(.rate-down),[data-theme="light"] .daily-movement.rate-down{color:#b42318}
+
+/* Precious-metal palette applies only to the city rates panel, not the workspace theme. */
+.city-rates[data-metal="gold"] {
+  --surface:#332a16; --raised:#413519; --ink:#fff5d9; --muted:#d7c6a0;
+  --border:#776139; --active:#6c501b; --accent:#ffe4a0; --focus:#f2cb70;
+}
+.city-rates[data-metal="silver"] {
+  --surface:#292e35; --raised:#353c45; --ink:#f4f6fa; --muted:#c2cbd6;
+  --border:#596574; --active:#4f5e70; --accent:#f1f5ff; --focus:#c3d2e5;
+}
+[data-theme="light"] .city-rates[data-metal="gold"] {
+  --surface:#fff2d1; --raised:#ffebba; --ink:#35260d; --muted:#665022;
+  --border:#b89a54; --active:#f4d487; --accent:#513500; --focus:#825500;
+}
+[data-theme="light"] .city-rates[data-metal="silver"] {
+  --surface:#edf0f4; --raised:#e1e6ec; --ink:#222c39; --muted:#485666;
+  --border:#9ca9b8; --active:#c7d2df; --accent:#25374d; --focus:#455a73;
+}
+.city-rates[data-metal] { color:var(--ink); }
+.city-rates[data-metal] .target-row { color:var(--muted); border-color:var(--border); }
+.city-rates[data-metal] .periods button { color:var(--muted); }
+.city-rates[data-metal] .periods button.selected { color:var(--accent); background:var(--active); }
