@@ -72,3 +72,14 @@ test('partial source outage preserves only same-city metal date and tries direct
   assert.ok(calls.some(url=>url.includes('goodreturns.in/gold-rates/itanagar')));
   assert.ok(calls.some(url=>url.includes('justgoldrates.in/itanagar')));
 });
+
+test('gold calendar input date can be recovered from a corroborated latest city history row',async()=>{
+  const calendar=g.replace('28 December 2026','<input value="28 December 2026">');
+  const fetcher=async url=>({ok:true,text:async()=>url.includes('gold-rates')?calendar:s});
+  const result=await collectCitySnapshots(day,null,fetcher,['hyderabad']);
+  assert.equal(result.cities.hyderabad.date,day);
+  assert.equal(cityDailyDifference({asOfDate:day,...result},day,'hyderabad','gold24'),1);
+  assert.throws(()=>parseCity(calendar.replace('Dec 28, 2026','Dec 29, 2026'),s,day,'hyderabad'));
+  assert.throws(()=>parseCity(calendar.replace('₹12,595 (+1)','₹12,596 (+1)'),s,day,'hyderabad'));
+  assert.throws(()=>parseCity(calendar.replace('Gold Rate in Hyderabad for Last','Gold Rate in Mumbai for Last'),s,day,'hyderabad'));
+});

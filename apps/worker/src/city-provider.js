@@ -14,10 +14,31 @@ function summary(html, metal, day, city) {
   return block;
 }
 function goldQuote(html,day,city) {
-  const g=summary(html,'gold',day,city);
-  return {date:day,gold24:amount(g,/₹\s*([\d,.]+) per gram for 24 karat gold/i),
+  // Some provider pages put the date in a calendar input, which plain()
+  // removes. In that case the latest dated history row and daily table
+  // must independently agree with the city summary.
+  let g;
+  let dated = true;
+  try { g=summary(html,'gold',day,city); } catch {
+    dated=false;
+    const page=plain(html);
+    const start=page.toLowerCase().indexOf('gold price in '+city+' stands at');
+    if (start<0) throw Error('Missing gold summary');
+    g=page.slice(start,start+550);
+  }
+  const quote={date:day,gold24:amount(g,/₹\s*([\d,.]+) per gram for 24 karat gold/i),
     gold22:amount(g,/₹\s*([\d,.]+) per gram for 22 karat gold/i),
     gold18:amount(g,/₹\s*([\d,.]+) per gram for 18 karat gold/i)};
+  if (!dated) {
+    const history=table(html,'Gold Rate in '+city+' for Last 10 Days (1 gram)','Date|24K|22K');
+    const latest=uniqueRow(history,shortDate(day));
+    const daily=uniqueRow(table(html,'Today Gold Price Per Gram in '+city+' (INR)','Gram|24K|22K|18K'),'1');
+    if (history[0]?.[0]!==shortDate(day) || !latest.length ||
+        price(latest[1])!==quote.gold24 || price(latest[2])!==quote.gold22 ||
+        !['gold24','gold22','gold18'].every((field,i)=>Number.isFinite(quote[field])&&price(daily[i+1])===quote[field]))
+      throw Error('Missing independently dated gold quote');
+  }
+  return quote;
 }
 function silverQuote(html,day,city) {
   const s=summary(html,'silver',day,city);
