@@ -188,7 +188,7 @@ try{
     await waitFor(`document.querySelector('.city-rates h2').textContent.includes('Delhi') && document.querySelector('.city-rates button:last-child').getAttribute('aria-pressed')==='true'`,'switch city and metal '+mode);
     failNextHistory = !live;
     await navigate('Prices');
-    await waitFor(visible('#market-details')+' && '+visible('#history-details')+' && !document.querySelector(".overview-summary")','prices and history '+mode);
+    await waitFor(visible('#market-details')+' && '+visible('#history-details')+' && !document.querySelector(".city-rates") && '+visible('[aria-label="Select metal"]'),'prices and history '+mode);
     await waitFor(visible('.metal-grid'),'market prices loaded '+mode);
     if(await evaluate('!!document.querySelector("[aria-label=\\"Prices page\\"] .notice-icon")'))throw Error('Benchmark notice not removed');
     if (!live) {
@@ -197,7 +197,7 @@ try{
       await evaluate('document.querySelector("#history-details button.refresh").click()');
     }
     await waitFor(visible('.price-chart-grid'),'price charts '+mode);
-    await waitFor(visible('.silver-chart')+' && document.querySelector(".city-rates select").value==="delhi"','retain metal and city '+mode);
+    await waitFor(visible('.silver-chart')+' && document.querySelector(".metal-selector button:last-child").getAttribute("aria-pressed")==="true"','retain metal '+mode);
     const rangeSelector='[aria-label="History range"]';
     if(!await evaluate(`(()=>{const g=document.querySelector('${rangeSelector}'),chart=document.querySelector('.price-chart-card'),b=[...g.querySelectorAll('button')];return b.map(x=>x.textContent).join(',')==='1D,7D,1M,3M,6M,9M,1Y,All'&&g.getBoundingClientRect().top>=chart.getBoundingClientRect().bottom&&b.at(-1).getBoundingClientRect().right<=g.getBoundingClientRect().right+1})()`))throw Error('History range selector labels, order or layout mismatch '+mode);
     const recorded=live?null:JSON.parse(await readFile(join(base,'data/observations.json'),'utf8'));
@@ -216,10 +216,10 @@ try{
       await checkChange('silver',range);
       if(range==='1D'&&!await evaluate('document.querySelectorAll(".price-chart-point").length<=1 && !document.querySelector(".price-chart-line")'))throw Error('1D rendered invented intraday data');
     }
-    await click('(()=>{document.querySelector(".city-rates .periods button:first-child").click();return true})()');
+    await click('(()=>{document.querySelector(".metal-selector button:first-child").click();return true})()');
     await waitFor(visible('.gold-chart'),'gold history change');
     await checkChange('gold','1M');
-    await click('(()=>{document.querySelector(".city-rates .periods button:last-child").click();return true})()');
+    await click('(()=>{document.querySelector(".metal-selector button:last-child").click();return true})()');
     await waitFor(visible('.silver-chart'),'restore silver history');
     if(await evaluate('!!document.querySelector(".chart-explorer")')) {
       await evaluate(`(()=>{const e=document.querySelector('.chart-explorer');e.scrollIntoView({block:'center'});e.focus();e.dispatchEvent(new KeyboardEvent('keydown',{key:'Home',bubbles:true}));return true})()`);
@@ -241,6 +241,10 @@ try{
       if(first===await evaluate('document.querySelector(".chart-tooltip").textContent'))throw Error('Chart exploration did not change the observation');
       if(!await evaluate('document.querySelector(".chart-tooltip").textContent.includes("₹") && document.querySelector(".chart-tooltip").textContent.includes(" / g")'))throw Error('Missing tooltip rate');
     }
+    await navigate('Home');
+    await waitFor(visible('.city-rates select')+' && document.querySelector(".city-rates select").value==="delhi"','retain city on Home '+mode);
+    await navigate('Prices');
+    await waitFor(visible('.silver-chart')+' && !document.querySelector(".city-rates")','Prices stays free of duplicate city rates '+mode);
     if (!live && historyRequests !== 2) throw new Error('Unexpected number of history requests');
     const snapshotDate=await evaluate(`document.querySelector('[aria-label="Prices page"]').dataset.reportDate`);
     const today=await evaluate(`(()=>{const p=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());const get=k=>p.find(x=>x.type===k).value;return get('year')+'-'+get('month')+'-'+get('day')})()`);

@@ -597,6 +597,10 @@ export default function App() {
   const validCity = validRate(city,report?.asOfDate) && isIsoDate(city.date) && city.date <= marketDay;
   const quoteDate = gold ? city?.date : city?.silverDate ?? city?.date;
   const current = validCity && quoteDate === marketDay && !report.offline;
+  const metalSelector = <div className="periods metal-selector" role="group" aria-label="Select metal">
+      {['Gold','Silver'].map(name=><button key={name} aria-pressed={metal===name.toLowerCase()}
+        className={metal===name.toLowerCase()?'selected':''} onClick={()=>{cancelMetalSwipe();setMetal(name.toLowerCase());}}>{name}</button>)}
+    </div>;
   const rates = <section className={'mini-panel city-rates '+(section==='home'?'overview-summary':'')} aria-label="City rates">
     <h2>{current ? city.indicative ? 'Indicative rates for ' : 'Current rates in ' : 'Rates in '}{cities[place]}</h2>
     <select aria-label="Choose city" value={place} onChange={e=>chooseCity(e.target.value)}>
@@ -604,10 +608,7 @@ export default function App() {
         {ids.map(id=><option key={id} value={id}>{cities[id].split(',')[0]}{lower.has(id) ? ' (less)' : higher.has(id) ? ' (more)' : ''}</option>)}
       </optgroup>)}
     </select>
-    <div className="periods" role="group" aria-label="Select metal">
-      {['Gold','Silver'].map(name=><button key={name} aria-pressed={metal===name.toLowerCase()}
-        className={metal===name.toLowerCase()?'selected':''} onClick={()=>{cancelMetalSwipe();setMetal(name.toLowerCase());}}>{name}</button>)}
-    </div>
+    {metalSelector}
     {(lower.size>0 || higher.size>0) && <p className="hint">{lower.size>0 && '(less) = lowest'}{lower.size>0 && higher.size>0 && '; '}{higher.size>0 && '(more) = highest'} {gold ? "24K gold" : "silver"} price per gram among listed cities in that state today.</p>}
     <div className="city-rate-viewport" onPointerDown={startMetalSwipe} onPointerMove={moveMetalSwipe} onPointerUp={finishMetalSwipe} onPointerCancel={cancelMetalSwipe} onLostPointerCapture={cancelMetalSwipe}>
       <div className={'city-rate-track'+(metalDrag!==null?' dragging':'')} style={{transform:`translateX(calc(${gold?0:-100}% + ${metalDrag??0}px))`}}>
@@ -657,7 +658,7 @@ export default function App() {
         {!captureEnabled && <article className="mini-panel overview-targets"><div className="eyebrow">MONTHLY TARGETS</div><div className="target-row"><span>Gold</span><strong>{userData.targets.gold} g / month</strong></div><div className="target-row"><span>Silver</span><strong>{userData.targets.silver} g / month</strong></div></article>}
       </section>}
       {section === 'prices' && <section aria-label="Prices page" data-report-date={marketView?.asOfDate}>
-      {rates}
+      {metalSelector}
       {marketView && marketView.reportStatus !== 'CURRENT_REPORT' && <p className="mini-panel market-historical" role="status">Historical report only. Today's report is unavailable; no current BUY signal or invoice comparison is shown.</p>}
       <section id="market-details" className="section-heading"><div><h2>{gold ? "Gold" : "Silver"} benchmark</h2></div><span className="asof">{report ? `As of ${formatDate(report.asOfDate)}` : 'No verified observation yet'}</span></section>
 
