@@ -31,12 +31,12 @@ export function installDialogKeyboard(doc, close) {
 }
 
 // Keep previously shared workspace links working after the bottom-tab redesign.
-const workspaceTabs = ['home', 'prices', 'portfolio', 'alerts', 'settings'];
+const workspaceTabs = ['home', 'prices', 'portfolio', 'settings'];
 export function workspacePageFromHash(hash) {
   const id = String(hash || '').replace(/^#/, '');
   const legacy = { overview: 'home', market: 'prices', history: 'prices', purchases: 'portfolio', more: 'settings' };
   if (Object.hasOwn(legacy, id)) return legacy[id];
-  return workspaceTabs.includes(id) ? id : 'home';
+  return id === 'alerts' || workspaceTabs.includes(id) ? id : 'home';
 }
 
 /** Touch-only circular navigation; opt out of controls with their own gestures. */
@@ -48,7 +48,7 @@ export function installTabSwipe(root, getHash, navigate) {
     touchstart(e) {
       clear();
       if (e.touches.length !== 1 || !e.target.closest('.main, .workspace-nav') ||
-          e.target.closest('input,select,textarea,[contenteditable],[role="dialog"],.purchase-overlay,.city-rate-viewport,.chart-explorer,.purchase-table-wrap') ||
+          e.target.closest('input:focus,select,textarea,[contenteditable],[role="dialog"],.purchase-overlay,.city-rate-viewport,.chart-explorer,.purchase-table-wrap') ||
           modalOpen()) return;
       const t = e.touches[0];
       start = { id:t.identifier, x:t.clientX, y:t.clientY, page:workspacePageFromHash(getHash()) };
@@ -68,7 +68,7 @@ export function installTabSwipe(root, getHash, navigate) {
       const dx=t.clientX-s.x, dy=t.clientY-s.y;
       if (Math.abs(dx) >= 48 && Math.abs(dx) > Math.abs(dy)*1.3) {
         if (e.cancelable) e.preventDefault();
-        navigate(workspaceTabs[(workspaceTabs.indexOf(s.page)+(dx<0?1:4))%5]);
+        navigate(s.page==='alerts'?(dx<0?'settings':'portfolio'):workspaceTabs[(workspaceTabs.indexOf(s.page)+(dx<0?1:3))%4]);
       }
     },
     touchcancel:clear

@@ -83,7 +83,7 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
   .shell{display:block}
   .sidebar{position:fixed;inset:auto 0 0;z-index:12;width:100%;padding:0 max(8px,env(safe-area-inset-right)) env(safe-area-inset-bottom) max(8px,env(safe-area-inset-left));border:0;border-top:1px solid var(--border);background:var(--surface)}
   .sidebar .brand,.sidebar .nav-label,.sidebar .sidebar-bottom{display:none}
-  .workspace-nav{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;padding:6px 0}
+  .workspace-nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:6px 0}
   .workspace-nav .nav-item{height:56px;min-width:0;flex-direction:column;justify-content:center;gap:5px;padding:4px 1px;margin:0;font-size:clamp(10px,2.8vw,12px);font-weight:600;line-height:1.2}
   .workspace-nav .nav-item.active{color:var(--accent);background:var(--active)}
   .main{padding:20px 16px calc(92px + env(safe-area-inset-bottom))}
@@ -96,7 +96,7 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
 .android-workspace{display:block}
 .android-workspace .sidebar{position:fixed;inset:auto 0 0;z-index:12;width:100%;padding:0 max(8px,env(safe-area-inset-right)) env(safe-area-inset-bottom) max(8px,env(safe-area-inset-left));border:0;border-top:1px solid var(--border);background:var(--surface)}
 .android-workspace .sidebar .brand,.android-workspace .sidebar .nav-label,.android-workspace .sidebar .sidebar-bottom{display:none}
-.android-workspace .workspace-nav{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;padding:6px 0}
+.android-workspace .workspace-nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:6px 0}
 .android-workspace .workspace-nav .nav-item{height:56px;min-width:0;flex-direction:column;justify-content:center;gap:5px;padding:4px 1px;margin:0;font-size:clamp(10px,2.8vw,12px);font-weight:600;line-height:1.2}
 .android-workspace .workspace-nav .nav-item.active{color:var(--accent);background:var(--active)}
 .android-workspace .main{padding:20px 16px calc(92px + env(safe-area-inset-bottom))}
