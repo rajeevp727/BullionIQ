@@ -1,6 +1,6 @@
 {
   "asOfDate": "2026-12-30",
-  "generatedAt": "2026-12-30T07:59:24.667Z",
+  "generatedAt": "2026-12-30T08:04:48.027Z",
   "source": "IBJA benchmark rates via India API",
   "sourceUrl": "https://ibjarates.com/",
   "gold": {
@@ -10,7 +10,7 @@
     "asOf": "2026-12-29",
     "source": "IBJA via India API",
     "sourceUrl": "https://ibjarates.com/",
-    "retrievedAt": "2026-12-30T07:59:23.799Z",
+    "retrievedAt": "2026-12-30T08:04:47.264Z",
     "priceInrPerGram": 12450.5,
     "observationCount": 33,
     "previousObservation": 12474.5,
@@ -37,7 +37,7 @@
     "asOf": "2026-12-29",
     "source": "IBJA via India API",
     "sourceUrl": "https://ibjarates.com/",
-    "retrievedAt": "2026-12-30T07:59:24.663Z",
+    "retrievedAt": "2026-12-30T08:04:48.024Z",
     "priceInrPerGram": 148.03,
     "observationCount": 33,
     "previousObservation": 146.86,
@@ -58,23 +58,39 @@
     "methodology": "Rule-based indicator, not a guarantee or personalised financial advice."
   },
   "cities": {
+    "vijayawada": {
+      "date": "2026-12-30",
+      "gold24": 12529,
+      "gold22": 11485,
+      "gold18": 9397,
+      "silver": 160,
+      "silverDate": "2026-12-30"
+    },
     "guwahati": {
-      "date": "2026-12-28",
-      "gold24": 12595,
-      "gold22": 11545,
-      "gold18": 9446,
+      "date": "2026-12-30",
+      "gold24": 12529,
+      "gold22": 11485,
+      "gold18": 9397,
       "silver": 160,
       "silverDate": "2026-12-30"
     },
     "visakhapatnam": {
-      "date": "2026-12-28",
-      "gold24": 12595,
-      "gold22": 11545,
-      "gold18": 9446,
+      "date": "2026-12-30",
+      "gold24": 12529,
+      "gold22": 11485,
+      "gold18": 9397,
       "silver": 165,
       "silverDate": "2026-12-27"
     },
-    "vijayawada": {
+    "patna": {
+      "date": "2026-12-30",
+      "gold24": 12535,
+      "gold22": 11490,
+      "gold18": 9402,
+      "silver": 160,
+      "silverDate": "2026-12-28"
+    },
+    "raipur": {
       "date": "2026-12-30",
       "gold24": 12529,
       "gold22": 11485,
@@ -98,27 +114,11 @@
       "silver": 160,
       "indicative": true
     },
-    "patna": {
-      "date": "2026-12-30",
-      "gold24": 12535,
-      "gold22": 11490,
-      "gold18": 9402,
-      "silver": 160,
-      "silverDate": "2026-12-28"
-    },
     "gaya": {
       "date": "2026-12-28",
       "gold24": 12600,
       "gold22": 11550,
       "gold18": 9451,
-      "silver": 160,
-      "indicative": true
-    },
-    "bilaspur": {
-      "date": "2026-12-24",
-      "gold24": 12698,
-      "gold22": 11640,
-      "gold18": 9524,
       "silver": 160,
       "indicative": true
     },
@@ -130,19 +130,27 @@
       "silver": 160,
       "indicative": true
     },
-    "raipur": {
-      "date": "2026-12-28",
-      "gold24": 12595,
-      "gold22": 11545,
-      "gold18": 9446,
+    "ahmedabad": {
+      "date": "2026-12-30",
+      "gold24": 12535,
+      "gold22": 11490,
+      "gold18": 9402,
       "silver": 160,
-      "silverDate": "2026-12-30"
+      "silverDate": "2026-12-28"
     },
     "margao": {
       "date": "2026-12-28",
       "gold24": 12595,
       "gold22": 11545,
       "gold18": 9446,
+      "silver": 160,
+      "indicative": true
+    },
+    "bilaspur": {
+      "date": "2026-12-24",
+      "gold24": 12698,
+      "gold22": 11640,
+      "gold18": 9524,
       "silver": 160,
       "indicative": true
     },
@@ -154,45 +162,13 @@
       "silver": 160,
       "silverDate": "2026-12-30"
     },
-    "ahmedabad": {
-      "date": "2026-12-28",
-      "gold24": 12600,
-      "gold22": 11550,
-      "gold18": 9451,
-      "silver": 160,
-      "silverDate": "2026-12-28"
-    },
     "gurgaon": {
-      "date": "2026-12-28",
-      "gold24": 12610,
-      "gold22": 11560,
-      "gold18": 9461,
+      "date": "2026-12-30",
+      "gold24": 12545,
+      "gold22": 11500,
+      "gold18": 9412,
       "silver": 165,
       "silverDate": "2026-12-27"
-    },
-    "faridabad": {
-      "date": "2026-12-28",
-      "gold24": 12610,
-      "gold22": 11560,
-      "gold18": 9461,
-      "silver": 160,
-      "indicative": true
-    },
-    "shimla": {
-      "date": "2026-12-28",
-      "gold24": 12610,
-      "gold22": 11560,
-      "gold18": 9461,
-      "silver": 160,
-      "indicative": true
-    },
-    "bangalore": {
-      "date": "2026-12-28",
-      "gold24": 12595,
-      "gold22": 11545,
-      "gold18": 9446,
-      "silver": 160,
-      "silverDate": "2026-12-30"
     },
     "dharamshala": {
       "date": "2026-12-28",
@@ -210,15 +186,23 @@
       "silver": 165,
       "indicative": true
     },
-    "bhopal": {
-      "date": "2026-12-30",
-      "gold24": 12535,
-      "gold22": 11490,
-      "gold18": 9402,
+    "shimla": {
+      "date": "2026-12-28",
+      "gold24": 12610,
+      "gold22": 11560,
+      "gold18": 9461,
       "silver": 160,
-      "silverDate": "2026-12-30"
+      "indicative": true
     },
-    "kochi": {
+    "faridabad": {
+      "date": "2026-12-28",
+      "gold24": 12610,
+      "gold22": 11560,
+      "gold18": 9461,
+      "silver": 160,
+      "indicative": true
+    },
+    "bangalore": {
       "date": "2026-12-30",
       "gold24": 12529,
       "gold22": 11485,
@@ -231,6 +215,14 @@
       "gold24": 12529,
       "gold22": 11485,
       "gold18": 9397,
+      "silver": 160,
+      "silverDate": "2026-12-30"
+    },
+    "bhopal": {
+      "date": "2026-12-30",
+      "gold24": 12535,
+      "gold22": 11490,
+      "gold18": 9402,
       "silver": 160,
       "silverDate": "2026-12-30"
     },
@@ -250,14 +242,6 @@
       "silver": 160,
       "silverDate": "2026-12-28"
     },
-    "thiruvananthapuram": {
-      "date": "2026-12-28",
-      "gold24": null,
-      "gold22": 11545,
-      "gold18": 9445,
-      "silver": 160,
-      "indicative": true
-    },
     "pune": {
       "date": "2026-12-30",
       "gold24": 12529,
@@ -265,6 +249,14 @@
       "gold18": 9397,
       "silver": 160,
       "silverDate": "2026-12-30"
+    },
+    "thiruvananthapuram": {
+      "date": "2026-12-28",
+      "gold24": null,
+      "gold22": 11545,
+      "gold18": 9445,
+      "silver": 160,
+      "indicative": true
     },
     "imphal": {
       "date": "2026-12-28",
@@ -282,7 +274,7 @@
       "silver": 160,
       "indicative": true
     },
-    "aizawl": {
+    "tura": {
       "date": "2026-12-28",
       "gold24": 12595,
       "gold22": 11545,
@@ -290,7 +282,23 @@
       "silver": 160,
       "indicative": true
     },
-    "tura": {
+    "kochi": {
+      "date": "2026-12-30",
+      "gold24": 12529,
+      "gold22": 11485,
+      "gold18": 9397,
+      "silver": 160,
+      "silverDate": "2026-12-30"
+    },
+    "bhubaneswar": {
+      "date": "2026-12-30",
+      "gold24": 12529,
+      "gold22": 11485,
+      "gold18": 9397,
+      "silver": 160,
+      "silverDate": "2026-12-30"
+    },
+    "aizawl": {
       "date": "2026-12-28",
       "gold24": 12595,
       "gold22": 11545,
@@ -314,13 +322,13 @@
       "silver": 160,
       "indicative": true
     },
-    "bhubaneswar": {
-      "date": "2026-12-28",
-      "gold24": 12595,
-      "gold22": 11545,
-      "gold18": 9446,
+    "jaipur": {
+      "date": "2026-12-30",
+      "gold24": 12545,
+      "gold22": 11500,
+      "gold18": 9412,
       "silver": 160,
-      "silverDate": "2026-12-30"
+      "silverDate": "2026-12-28"
     },
     "cuttack": {
       "date": "2026-12-25",
@@ -330,7 +338,7 @@
       "silver": 160,
       "indicative": true
     },
-    "ludhiana": {
+    "amritsar": {
       "date": "2026-12-30",
       "gold24": 12545,
       "gold22": 11500,
@@ -338,7 +346,7 @@
       "silver": 160,
       "silverDate": "2026-12-30"
     },
-    "amritsar": {
+    "ludhiana": {
       "date": "2026-12-30",
       "gold24": 12545,
       "gold22": 11500,
@@ -354,19 +362,11 @@
       "silver": 160,
       "silverDate": "2026-12-30"
     },
-    "jodhpur": {
-      "date": "2026-12-28",
-      "gold24": 12610,
-      "gold22": 11560,
-      "gold18": 9461,
-      "silver": 160,
-      "indicative": true
-    },
     "hyderabad": {
-      "date": "2026-12-28",
-      "gold24": 12595,
-      "gold22": 11545,
-      "gold18": 9446,
+      "date": "2026-12-30",
+      "gold24": 12529,
+      "gold22": 11485,
+      "gold18": 9397,
       "silver": 160,
       "silverDate": "2026-12-30"
     },
@@ -386,21 +386,37 @@
       "silver": 160,
       "indicative": true
     },
-    "jaipur": {
+    "jodhpur": {
       "date": "2026-12-28",
       "gold24": 12610,
       "gold22": 11560,
       "gold18": 9461,
       "silver": 160,
-      "silverDate": "2026-12-28"
+      "indicative": true
+    },
+    "lucknow": {
+      "date": "2026-12-30",
+      "gold24": 12545,
+      "gold22": 11500,
+      "gold18": 9412,
+      "silver": 160,
+      "silverDate": "2026-12-30"
     },
     "warangal": {
-      "date": "2026-12-28",
-      "gold24": 12595,
-      "gold22": 11545,
-      "gold18": 9446,
+      "date": "2026-12-30",
+      "gold24": 12529,
+      "gold22": 11485,
+      "gold18": 9397,
       "silver": 165,
       "silverDate": "2026-12-25"
+    },
+    "kolkata": {
+      "date": "2026-12-30",
+      "gold24": 12529,
+      "gold22": 11485,
+      "gold18": 9397,
+      "silver": 160,
+      "silverDate": "2026-12-30"
     },
     "agartala": {
       "date": "2026-12-28",
@@ -410,27 +426,11 @@
       "silver": 160,
       "indicative": true
     },
-    "noida": {
-      "date": "2026-12-28",
-      "gold24": 12610,
-      "gold22": 11560,
-      "gold18": 9461,
-      "silver": 160,
-      "silverDate": "2026-12-30"
-    },
-    "lucknow": {
-      "date": "2026-12-28",
-      "gold24": 12610,
-      "gold22": 11560,
-      "gold18": 9461,
-      "silver": 160,
-      "silverDate": "2026-12-30"
-    },
     "delhi": {
-      "date": "2026-12-28",
-      "gold24": 12610,
-      "gold22": 11560,
-      "gold18": 9461,
+      "date": "2026-12-30",
+      "gold24": 12545,
+      "gold22": 11500,
+      "gold18": 9412,
       "silver": 160,
       "silverDate": "2026-12-30"
     },
@@ -442,11 +442,11 @@
       "silver": 160,
       "indicative": true
     },
-    "kolkata": {
-      "date": "2026-12-28",
-      "gold24": 12595,
-      "gold22": 11545,
-      "gold18": 9446,
+    "noida": {
+      "date": "2026-12-30",
+      "gold24": 12545,
+      "gold22": 11500,
+      "gold18": 9412,
       "silver": 160,
       "silverDate": "2026-12-30"
     }
@@ -548,6 +548,118 @@
         "gold18": 9540,
         "silver": 160,
         "silverDate": "2026-12-30"
+      },
+      "guwahati": {
+        "date": "2026-12-29",
+        "gold24": 12715,
+        "gold22": 11655,
+        "gold18": 9536,
+        "silver": 160,
+        "silverDate": "2026-12-30"
+      },
+      "visakhapatnam": {
+        "date": "2026-12-29",
+        "gold24": 12715,
+        "gold22": 11655,
+        "gold18": 9536,
+        "silver": 165,
+        "silverDate": "2026-12-27"
+      },
+      "raipur": {
+        "date": "2026-12-29",
+        "gold24": 12715,
+        "gold22": 11655,
+        "gold18": 9536,
+        "silver": 160,
+        "silverDate": "2026-12-30"
+      },
+      "ahmedabad": {
+        "date": "2026-12-29",
+        "gold24": 12720,
+        "gold22": 11660,
+        "gold18": 9541,
+        "silver": 160,
+        "silverDate": "2026-12-28"
+      },
+      "gurgaon": {
+        "date": "2026-12-29",
+        "gold24": 12730,
+        "gold22": 11670,
+        "gold18": 9551,
+        "silver": 165,
+        "silverDate": "2026-12-27"
+      },
+      "bangalore": {
+        "date": "2026-12-29",
+        "gold24": 12715,
+        "gold22": 11655,
+        "gold18": 9536,
+        "silver": 160,
+        "silverDate": "2026-12-30"
+      },
+      "bhubaneswar": {
+        "date": "2026-12-29",
+        "gold24": 12715,
+        "gold22": 11655,
+        "gold18": 9536,
+        "silver": 160,
+        "silverDate": "2026-12-30"
+      },
+      "jaipur": {
+        "date": "2026-12-29",
+        "gold24": 12730,
+        "gold22": 11670,
+        "gold18": 9551,
+        "silver": 160,
+        "silverDate": "2026-12-28"
+      },
+      "hyderabad": {
+        "date": "2026-12-29",
+        "gold24": 12715,
+        "gold22": 11655,
+        "gold18": 9536,
+        "silver": 160,
+        "silverDate": "2026-12-30"
+      },
+      "lucknow": {
+        "date": "2026-12-29",
+        "gold24": 12730,
+        "gold22": 11670,
+        "gold18": 9551,
+        "silver": 160,
+        "silverDate": "2026-12-30"
+      },
+      "warangal": {
+        "date": "2026-12-29",
+        "gold24": 12715,
+        "gold22": 11655,
+        "gold18": 9536,
+        "silver": 165,
+        "silverDate": "2026-12-25"
+      },
+      "kolkata": {
+        "date": "2026-12-29",
+        "gold24": 12715,
+        "gold22": 11655,
+        "gold18": 9536,
+        "silver": 160,
+        "silverDate": "2026-12-30"
+      },
+      "delhi": {
+        "date": "2026-12-29",
+        "gold24": 12730,
+        "gold22": 11670,
+        "gold18": 9551,
+        "silver": 160,
+        "silverDate": "2026-12-30"
+      },
+      "noida": {
+        "date": "2026-12-29",
+        "gold24": 12730,
+        "gold22": 11670,
+        "gold18": 9551,
+        "silver": 160,
+        "silverDate": "2026-12-30"
       }
     },
     "silver": {
@@ -560,18 +672,18 @@
         "silverDate": "2026-12-29"
       },
       "guwahati": {
-        "date": "2026-12-28",
-        "gold24": 12595,
-        "gold22": 11545,
-        "gold18": 9446,
+        "date": "2026-12-30",
+        "gold24": 12529,
+        "gold22": 11485,
+        "gold18": 9397,
         "silver": 165,
         "silverDate": "2026-12-29"
       },
       "raipur": {
-        "date": "2026-12-28",
-        "gold24": 12595,
-        "gold22": 11545,
-        "gold18": 9446,
+        "date": "2026-12-30",
+        "gold24": 12529,
+        "gold22": 11485,
+        "gold18": 9397,
         "silver": 165,
         "silverDate": "2026-12-29"
       },
@@ -584,10 +696,10 @@
         "silverDate": "2026-12-29"
       },
       "bangalore": {
-        "date": "2026-12-28",
-        "gold24": 12595,
-        "gold22": 11545,
-        "gold18": 9446,
+        "date": "2026-12-30",
+        "gold24": 12529,
+        "gold22": 11485,
+        "gold18": 9397,
         "silver": 165,
         "silverDate": "2026-12-29"
       },
@@ -632,10 +744,10 @@
         "silverDate": "2026-12-29"
       },
       "bhubaneswar": {
-        "date": "2026-12-28",
-        "gold24": 12595,
-        "gold22": 11545,
-        "gold18": 9446,
+        "date": "2026-12-30",
+        "gold24": 12529,
+        "gold22": 11485,
+        "gold18": 9397,
         "silver": 165,
         "silverDate": "2026-12-29"
       },
@@ -672,42 +784,42 @@
         "silverDate": "2026-12-29"
       },
       "hyderabad": {
-        "date": "2026-12-28",
-        "gold24": 12595,
-        "gold22": 11545,
-        "gold18": 9446,
+        "date": "2026-12-30",
+        "gold24": 12529,
+        "gold22": 11485,
+        "gold18": 9397,
         "silver": 165,
         "silverDate": "2026-12-29"
       },
       "lucknow": {
-        "date": "2026-12-28",
-        "gold24": 12610,
-        "gold22": 11560,
-        "gold18": 9461,
+        "date": "2026-12-30",
+        "gold24": 12545,
+        "gold22": 11500,
+        "gold18": 9412,
         "silver": 165,
         "silverDate": "2026-12-29"
       },
       "noida": {
-        "date": "2026-12-28",
-        "gold24": 12610,
-        "gold22": 11560,
-        "gold18": 9461,
+        "date": "2026-12-30",
+        "gold24": 12545,
+        "gold22": 11500,
+        "gold18": 9412,
         "silver": 165,
         "silverDate": "2026-12-29"
       },
       "kolkata": {
-        "date": "2026-12-28",
-        "gold24": 12595,
-        "gold22": 11545,
-        "gold18": 9446,
+        "date": "2026-12-30",
+        "gold24": 12529,
+        "gold22": 11485,
+        "gold18": 9397,
         "silver": 165,
         "silverDate": "2026-12-29"
       },
       "delhi": {
-        "date": "2026-12-28",
-        "gold24": 12610,
-        "gold22": 11560,
-        "gold18": 9461,
+        "date": "2026-12-30",
+        "gold24": 12545,
+        "gold22": 11500,
+        "gold18": 9412,
         "silver": 165,
         "silverDate": "2026-12-29"
       }
@@ -718,10 +830,10 @@
     "startDate": "2026-10-02",
     "timezone": "Asia/Kolkata",
     "mode": "manual",
-    "startedAt": "2026-12-30T07:59:22.896Z",
+    "startedAt": "2026-12-30T08:04:46.335Z",
     "targetAt": "2026-12-30T02:30:00.000Z",
     "scheduledSlotAt": null,
     "delayFromPrimaryMinutes": null,
-    "completedAt": "2026-12-30T07:59:29.563Z"
+    "completedAt": "2026-12-30T08:04:52.928Z"
   }
 }
