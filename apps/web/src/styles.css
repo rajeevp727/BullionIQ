@@ -197,5 +197,3 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
 .chart-tooltip{position:absolute;top:0;left:clamp(66px,var(--tooltip-position),calc(100% - 66px));transform:translateX(-50%);width:132px;max-width:100%;display:grid;gap:4px;background:var(--raised);color:var(--ink);border:1px solid var(--border);border-radius:9px;padding:8px;pointer-events:none;text-align:center;font-size:11px;z-index:1}
 .chart-tooltip span{color:var(--muted)}
 .chart-tooltip strong{font-size:13px;white-space:nowrap}
-
-[aria-label="Prices page"] > .metal-selector{margin-bottom:20px}
