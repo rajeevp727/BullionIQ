@@ -8,7 +8,7 @@ import { useCapturePolicy } from './capture-policy.js';
 import { isAndroidWorkspace } from './native-export.js';
 import { useEffect, useRef, useState, useMemo, useCallback, lazy, Suspense, Component } from 'react';
 import { buildOAuthLoginUrl, exchangeAuthCode, logoutAuthSession, startOAuthCallbackAttempt, recordOAuthIntent, consumeOAuthIntent, requestEmailOtp, signInWithEmailOtp, validateAuthSession } from './auth-client.js';
-import { readTheme, persistTheme, nextTheme, installDialogKeyboard, workspacePageFromHash } from './workspace-ui.js';
+import { readTheme, persistTheme, nextTheme, installDialogKeyboard, workspacePageFromHash, installTabSwipe } from './workspace-ui.js';
 
 class WorkspaceBoundary extends Component {
   state = { failed: false };
@@ -150,6 +150,7 @@ export default function App() {
     if (section === 'portfolio') setPurchaseVisited(true);
     window.scrollTo(0, 0);
   }, [section]);
+  useEffect(() => installTabSwipe(document.querySelector('.shell'), () => window.location.hash, page => { window.location.hash = page; }), []);
   useEffect(() => { document.documentElement.dataset.theme = theme; persistTheme(window, theme); }, [theme]);
   const [period, setPeriod] = useState('1M');
   const [report, setReport] = useState(null);
@@ -629,13 +630,13 @@ export default function App() {
     <aside className="sidebar">
       <Brand />
       <div className="nav-label">WORKSPACE</div>
-      <nav className="workspace-nav" aria-label="Workspace navigation">{workspacePages.map(([id, label, Icon]) =>
+      <nav className="workspace-nav" aria-label="Workspace navigation" style={{touchAction:'pan-y pinch-zoom'}}>{workspacePages.map(([id, label, Icon]) =>
         <a key={id} href={`#${id}`} aria-label={label} aria-current={section === id ? 'page' : undefined} className={`nav-item ${section === id ? 'active' : ''}`}><Icon size={21} aria-hidden="true"/><span>{label}</span></a>
       )}</nav>
       <div className="sidebar-bottom"><div className="secure"><ShieldCheck size={16}/><span>Private workspace<br/><small>Your buying data stays yours</small></span></div></div>
     </aside>
     <main className="main" id="workspace-content" tabIndex={-1}>
-      <header className="header">
+      <header className="header" style={{touchAction:'pan-y pinch-zoom'}}>
         <div className="market-heading"><Brand /><span className="eyebrow">INDIA / INR</span></div>
         <div className="header-actions">
           <button className="icon-button theme-toggle" aria-label={`Switch to ${nextTheme(theme)} theme`} onClick={()=>setTheme(nextTheme(theme))}>

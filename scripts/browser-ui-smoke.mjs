@@ -259,6 +259,29 @@ try{
     await waitFor('!document.querySelector(".auth-modal")','sign-in closed');
     await navigate('Settings');
     await waitFor(visible('[aria-label="Settings page"]')+' && '+visible('#settings-title')+` && !document.querySelector('[role="dialog"]')`,'inline settings '+mode);
+    if(mode==='mobile'){
+      await call('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});
+      const swipeTab=async (right,name)=>{
+        const {x,y,width}=await evaluate(`(()=>{const r=document.querySelector('.page-title').getBoundingClientRect();return {x:r.x,y:r.y+r.height/2,width:r.width}})()`);
+        const start=Math.round(right?x+8:x+width-8),end=Math.round(right?x+width-8:x+8);
+        await call('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:start,y:Math.round(y)}]});
+        await call('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:Math.round((start+end)/2),y:Math.round(y)}]});
+        await call('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:end,y:Math.round(y)}]});
+        await call('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+        await waitFor(`document.querySelector('.workspace-nav [aria-label="${name}"]')?.getAttribute('aria-current')==='page'`,'swipe to '+name);
+      };
+      await swipeTab(false,'Home');
+      await swipeTab(true,'Settings');
+      await swipeTab(true,'Alerts');
+      await swipeTab(true,'Portfolio');
+      await swipeTab(true,'Prices');
+      await swipeTab(true,'Home');
+      await swipeTab(false,'Prices');
+      await swipeTab(false,'Portfolio');
+      await swipeTab(false,'Alerts');
+      await swipeTab(false,'Settings');
+      await call('Emulation.setTouchEmulationEnabled',{enabled:false});
+    }
     if(!live){
       await evaluate(`(()=>{const form=document.querySelector('[aria-labelledby="settings-title"] form');const inputs=form.querySelectorAll('input');
         for(const [i,value] of [[0,'Synthetic JSON profile'],[1,'2000-02-29'],[2,'0'],[3,'225.5']]){

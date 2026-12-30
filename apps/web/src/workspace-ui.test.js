@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readTheme,persistTheme,nextTheme,installDialogKeyboard,workspacePageFromHash} from './workspace-ui.js';
+import {readTheme,persistTheme,nextTheme,installDialogKeyboard,workspacePageFromHash,installTabSwipe} from './workspace-ui.js';
 test('theme preference overrides system and invalid values fall back',()=>{
  const env={localStorage:{getItem:()=> 'dark'},matchMedia:()=>({matches:true})};
  assert.equal(readTheme(env),'dark');
@@ -36,4 +36,21 @@ test('all five workspace routes and old bookmarks resolve to safe pages',()=>{
   for (const name of ['home','prices','portfolio','alerts','settings']) assert.equal(workspacePageFromHash('#'+name),name);
   for (const [old,next] of Object.entries({overview:'home',market:'prices',history:'prices',purchases:'portfolio',more:'settings'})) assert.equal(workspacePageFromHash('#'+old),next);
   for (const invalid of ['', '#unknown', '#constructor', '#__proto__', '#workspace-content', null]) assert.equal(workspacePageFromHash(invalid),'home');
+});
+
+test('touch navigation wraps all tabs, ignores vertical, short and cancelled gestures, and respects local controls',()=>{
+ const listeners={}, pages=['home','prices','portfolio','alerts','settings'];let hash='home', blocked=false, modal=false;
+ const root={addEventListener:(type,fn)=>listeners[type]=fn,removeEventListener:type=>delete listeners[type],querySelector:()=>modal?{}:null};
+ const dispose=installTabSwipe(root,()=>hash,page=>hash=page);
+ const target={closest:s=>s==='.main, .workspace-nav'?{}:blocked?{}:null};
+ const touch=(x,y)=>({identifier:1,clientX:x,clientY:y});
+ const swipe=(x,y)=>{listeners.touchstart({target,touches:[touch(100,100)]});listeners.touchmove({touches:[touch(x,y)]});listeners.touchend({touches:[],changedTouches:[touch(x,y)]});};
+ for(const page of [...pages.slice(1),'home']){swipe(10,100);assert.equal(hash,page);}
+ for(const page of [...pages].reverse()){swipe(190,100);assert.equal(hash,page);}
+ swipe(110,220);swipe(120,100);assert.equal(hash,'home');
+ blocked=true;swipe(10,100);assert.equal(hash,'home');blocked=false;
+ modal=true;swipe(10,100);assert.equal(hash,'home');modal=false;
+ listeners.touchstart({target,touches:[touch(100,100)]});listeners.touchcancel();listeners.touchend({touches:[],changedTouches:[touch(10,100)]});assert.equal(hash,'home');
+ listeners.touchstart({target,touches:[touch(100,100)]});listeners.touchmove({touches:[touch(10,100),touch(20,100)]});listeners.touchend({touches:[],changedTouches:[touch(10,100)]});assert.equal(hash,'home');
+ dispose();assert.deepEqual(listeners,{});
 });

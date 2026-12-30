@@ -31,9 +31,43 @@ export function installDialogKeyboard(doc, close) {
 }
 
 // Keep previously shared workspace links working after the bottom-tab redesign.
+const workspaceTabs = ['home', 'prices', 'portfolio', 'alerts', 'settings'];
 export function workspacePageFromHash(hash) {
   const id = String(hash || '').replace(/^#/, '');
   const legacy = { overview: 'home', market: 'prices', history: 'prices', purchases: 'portfolio', more: 'settings' };
   if (Object.hasOwn(legacy, id)) return legacy[id];
-  return ['home', 'prices', 'portfolio', 'alerts', 'settings'].includes(id) ? id : 'home';
+  return workspaceTabs.includes(id) ? id : 'home';
+}
+
+/** Touch-only circular navigation; opt out of controls with their own gestures. */
+export function installTabSwipe(root, getHash, navigate) {
+  let start;
+  const clear = () => { start = null; };
+  const listeners = {
+    touchstart(e) {
+      clear();
+      if (e.touches.length !== 1 || !e.target.closest('.main, .workspace-nav') ||
+          e.target.closest('button,input,select,textarea,label,[contenteditable],a:not(.nav-item),[role="dialog"],.purchase-overlay,.city-rate-viewport,.chart-explorer,.purchase-table') ||
+          root.querySelector('[role="dialog"],.purchase-overlay')) return;
+      const t = e.touches[0];
+      start = { id:t.identifier, x:t.clientX, y:t.clientY, page:workspacePageFromHash(getHash()) };
+    },
+    touchmove(e) {
+      if (!start) return;
+      const t = e.touches[0];
+      if (e.touches.length !== 1 || t.identifier !== start.id ||
+          Math.abs(t.clientY-start.y) > 20 && Math.abs(t.clientY-start.y) >= Math.abs(t.clientX-start.x)) clear();
+    },
+    touchend(e) {
+      if (!start) return;
+      const s = start, t = e.changedTouches[0]; clear();
+      if (!t || t.identifier !== s.id || e.touches.length || s.page !== workspacePageFromHash(getHash())) return;
+      const dx=t.clientX-s.x, dy=t.clientY-s.y;
+      if (Math.abs(dx) >= 64 && Math.abs(dx) > Math.abs(dy)*1.5)
+        navigate(workspaceTabs[(workspaceTabs.indexOf(s.page)+(dx<0?1:4))%5]);
+    },
+    touchcancel:clear
+  };
+  for (const [type, fn] of Object.entries(listeners)) root.addEventListener(type, fn, {passive:true});
+  return () => { for (const [type, fn] of Object.entries(listeners)) root.removeEventListener(type, fn); };
 }
