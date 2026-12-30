@@ -39,17 +39,19 @@ test('all five workspace routes and old bookmarks resolve to safe pages',()=>{
 });
 
 test('touch navigation wraps all tabs, ignores vertical, short and cancelled gestures, and respects local controls',()=>{
- const listeners={}, pages=['home','prices','portfolio','alerts','settings'];let hash='home', blocked=false, modal=false;
- const root={addEventListener:(type,fn)=>listeners[type]=fn,removeEventListener:type=>delete listeners[type],querySelector:()=>modal?{}:null};
+ const listeners={}, pages=['home','prices','portfolio','alerts','settings'];let hash='home', blocked=false, modal=false, hidden=false, prevented=0;
+ const root={addEventListener:(type,fn)=>listeners[type]=fn,removeEventListener:type=>delete listeners[type],querySelectorAll:()=>modal?[{getClientRects:()=>hidden?[]:[1],closest:()=>hidden?{}:null}]:[]};
  const dispose=installTabSwipe(root,()=>hash,page=>hash=page);
  const target={closest:s=>s==='.main, .workspace-nav'?{}:blocked?{}:null};
  const touch=(x,y)=>({identifier:1,clientX:x,clientY:y});
- const swipe=(x,y)=>{listeners.touchstart({target,touches:[touch(100,100)]});listeners.touchmove({touches:[touch(x,y)]});listeners.touchend({touches:[],changedTouches:[touch(x,y)]});};
+ const swipe=(x,y)=>{listeners.touchstart({target,touches:[touch(100,100)]});listeners.touchmove({touches:[touch(x,y)],cancelable:true,preventDefault:()=>prevented++});listeners.touchend({touches:[],changedTouches:[touch(x,y)],cancelable:true,preventDefault:()=>prevented++});};
  for(const page of [...pages.slice(1),'home']){swipe(10,100);assert.equal(hash,page);}
  for(const page of [...pages].reverse()){swipe(190,100);assert.equal(hash,page);}
  swipe(110,220);swipe(120,100);assert.equal(hash,'home');
  blocked=true;swipe(10,100);assert.equal(hash,'home');blocked=false;
- modal=true;swipe(10,100);assert.equal(hash,'home');modal=false;
+ modal=true;swipe(10,100);assert.equal(hash,'home');
+ hidden=true;swipe(10,100);assert.equal(hash,'prices');swipe(190,100);assert.equal(hash,'home');modal=false;
+ assert.ok(prevented>=4,'recognized swipes suppress browser click / pan');
  listeners.touchstart({target,touches:[touch(100,100)]});listeners.touchcancel();listeners.touchend({touches:[],changedTouches:[touch(10,100)]});assert.equal(hash,'home');
  listeners.touchstart({target,touches:[touch(100,100)]});listeners.touchmove({touches:[touch(10,100),touch(20,100)]});listeners.touchend({touches:[],changedTouches:[touch(10,100)]});assert.equal(hash,'home');
  dispose();assert.deepEqual(listeners,{});
