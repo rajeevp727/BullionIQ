@@ -131,7 +131,7 @@ const workspacePages = [
   ['home', 'Home', LayoutDashboard, 'Your bullion dashboard'],
   ['prices', 'Prices', TrendingUp, 'Benchmarks and price history'],
   ['portfolio', 'Portfolio', Wallet, 'Your purchase ledger'],
-  ['alerts', 'Alerts', Bell, 'Buying notifications'],
+  ['alerts', 'Alerts', Bell, 'Alerts'],
   ['settings', 'Settings', Settings, 'Account, backups and preferences'],
 ];
 const returnHome = () => { window.location.hash = 'home'; };
@@ -140,6 +140,7 @@ const enqueueAccountSync = createAccountSyncQueue({ locks: globalThis.navigator?
 export default function App() {
   const [theme, setTheme] = useState(() => readTheme(window));
   const [section, setSection] = useState(sectionFromHash);
+  const alertOrigin = useRef('home');
   const [purchaseVisited, setPurchaseVisited] = useState(() => sectionFromHash() === 'portfolio');
   useEffect(() => {
     const navigate = () => setSection(sectionFromHash());
@@ -639,7 +640,7 @@ export default function App() {
       <header className="header" style={{touchAction:'pan-y pinch-zoom'}}>
         <div className="market-heading"><Brand /><span className="eyebrow">INDIA / INR</span></div>
         <div className="header-actions">
-          {section !== 'alerts' && <button className="icon-button alerts-toggle" aria-label="Alerts" onClick={()=>{window.location.hash='alerts';}}><Bell size={21} aria-hidden="true"/></button>}
+          {section === 'alerts' ? <button className="icon-button alerts-close" aria-label="Close alerts" onClick={()=>window.location.replace('#'+alertOrigin.current)}><X size={21} aria-hidden="true"/></button> : <button className="icon-button alerts-toggle" aria-label="Alerts" onClick={()=>{alertOrigin.current=section;window.location.hash='alerts';}}><Bell size={21} aria-hidden="true"/></button>}
           <button className="icon-button theme-toggle" aria-label={`Switch to ${nextTheme(theme)} theme`} onClick={()=>setTheme(nextTheme(theme))}>
             <span aria-hidden="true">{theme === 'dark' ? '☀' : '☾'}</span>
           </button>

@@ -124,11 +124,12 @@ try{
     await call('Page.navigate',{url:web+'/?smoke='+mode});
     await waitFor('location.search === '+JSON.stringify('?smoke='+mode)+' && document.readyState !== "loading"','fresh '+mode+' navigation');
     async function checkHeader(name) {
-      const expected = ['Home','Prices'].includes(name) ? 3 : name==='Alerts'?1:2;
+      const expected = ['Home','Prices'].includes(name) ? 3 : 2;
       const ok = await evaluate(`document.querySelectorAll('.workspace-nav a[href="#settings"]').length === 1 &&
         document.querySelectorAll('.workspace-nav a').length === 4 &&
         !document.querySelector('.workspace-nav a[href="#alerts"]') &&
         Boolean(document.querySelector('.header .alerts-toggle')) === ${name!=='Alerts'} &&
+        Boolean(document.querySelector('.header .alerts-close')) === ${name==='Alerts'} &&
         document.querySelectorAll('.header button, .header a').length === ${expected} &&
         !document.querySelector('.header [aria-label*="settings" i],.header .lucide-settings') &&
         document.querySelector('.header h1')?.textContent === ${JSON.stringify(name)} &&
@@ -260,6 +261,13 @@ try{
     await waitFor(visible('#auth-title')+' && !!document.querySelector("#auth-email") && [...document.querySelectorAll(".auth-modal button")].some(b=>b.textContent.includes("Send verification code")&&!b.disabled)','alert sign-in '+mode);
     await click('(() => {const b=document.querySelector(".auth-modal .modal-close");if(!b)return false;b.click();return true})()');
     await waitFor('!document.querySelector(".auth-modal")','sign-in closed');
+    for(const origin of ['Home','Prices','Portfolio','Settings']){
+      await navigate(origin);
+      await navigate('Alerts');
+      await click('(()=>{const close=document.querySelector(".alerts-close");if(!close)return false;close.click();return true})()');
+      await waitFor(`document.querySelector('.header h1')?.textContent===${JSON.stringify(origin)}`,'close Alerts returns to '+origin+' '+mode);
+      await checkHeader(origin);
+    }
     await navigate('Settings');
     await waitFor(visible('[aria-label="Settings page"]')+' && '+visible('#settings-title')+` && !document.querySelector('[role="dialog"]')`,'inline settings '+mode);
     if(mode==='mobile'){
