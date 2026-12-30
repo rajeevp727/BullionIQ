@@ -635,7 +635,7 @@ export default function App() {
       )}</nav>
       <div className="sidebar-bottom"><div className="secure"><ShieldCheck size={16}/><span>Private workspace<br/><small>Your buying data stays yours</small></span></div></div>
     </aside>
-    <main className="main" id="workspace-content" tabIndex={-1}>
+    <main className="main" id="workspace-content" tabIndex={-1} style={{touchAction:'pan-y pinch-zoom'}}>
       <header className="header" style={{touchAction:'pan-y pinch-zoom'}}>
         <div className="market-heading"><Brand /><span className="eyebrow">INDIA / INR</span></div>
         <div className="header-actions">

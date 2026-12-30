@@ -261,8 +261,8 @@ try{
     await waitFor(visible('[aria-label="Settings page"]')+' && '+visible('#settings-title')+` && !document.querySelector('[role="dialog"]')`,'inline settings '+mode);
     if(mode==='mobile'){
       await call('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});
-      const swipeTab=async (right,name)=>{
-        const {x,y,width}=await evaluate(`(()=>{const r=document.querySelector('.page-title').getBoundingClientRect();return {x:r.x,y:r.y+r.height/2,width:r.width}})()`);
+      const swipeTab=async (right,name,selector='.page-title')=>{
+        const {x,y,width}=await evaluate(`(()=>{const r=document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();return {x:r.x,y:r.y+r.height/2,width:r.width}})()`);
         const start=Math.round(right?x+8:x+width-8),end=Math.round(right?x+width-8:x+8);
         await call('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:start,y:Math.round(y)}]});
         await call('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:Math.round((start+end)/2),y:Math.round(y)}]});
@@ -273,13 +273,17 @@ try{
       await swipeTab(false,'Home');
       await swipeTab(true,'Settings');
       await swipeTab(true,'Alerts');
-      await swipeTab(true,'Portfolio');
+      await swipeTab(true,'Portfolio','[aria-label="Alerts page"] .primary-button');
       await swipeTab(true,'Prices');
       await swipeTab(true,'Home');
       await swipeTab(false,'Prices');
       await swipeTab(false,'Portfolio');
-      await swipeTab(false,'Alerts');
-      await swipeTab(false,'Settings');
+      await swipeTab(false,'Alerts','.workspace-nav');
+      await swipeTab(false,'Settings','[aria-label="Alerts page"] .primary-button');
+      await swipeTab(true,'Alerts','.workspace-nav');
+      await swipeTab(true,'Portfolio','[aria-label="Alerts page"] .mini-panel');
+      await swipeTab(false,'Alerts','.workspace-nav');
+      await swipeTab(false,'Settings','.workspace-nav');
       await call('Emulation.setTouchEmulationEnabled',{enabled:false});
     }
     if(!live){
@@ -356,6 +360,18 @@ try{
       if(await evaluate('window.captureRequests.some(v=>v.startsWith("capture:private:"))'))throw Error('Unlocked route blocked screenshots');
     }
     await waitFor(visible('#settings-title'),'Android settings');
+    // Test touch navigation with the native Android bridge and a previously mounted Portfolio.
+    await call('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});
+    for(const [right,page] of [[false,'home'],[false,'prices'],[false,'portfolio'],[false,'alerts'],[false,'settings'],[true,'alerts'],[true,'portfolio'],[true,'prices'],[true,'home'],[true,'settings']]){
+      const r=await evaluate(`(()=>{const r=document.querySelector('.workspace-nav').getBoundingClientRect();return {left:r.left,right:r.right,y:r.top+r.height/2}})()`);
+      const start=Math.round(right?r.left+16:r.right-16),end=Math.round(right?r.right-16:r.left+16),y=Math.round(r.y);
+      await call('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:start,y}]});
+      await call('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:Math.round((start+end)/2),y}]});
+      await call('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:end,y}]});
+      await call('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+      await waitFor(visible('[aria-label="'+page[0].toUpperCase()+page.slice(1)+' page"]'),'Android swipe '+page);
+    }
+    await call('Emulation.setTouchEmulationEnabled',{enabled:false});
     await click(`(()=>{[...document.querySelectorAll('button')].find(b=>b.textContent==='Check for updates').click();return true})()`);
     await waitFor('document.body.innerText.includes("Web app is up to date.") && document.body.innerText.includes("No verified APK release published.")','independent web and APK version check');
     await evaluate('window.mockWebUpdate=true;true');
