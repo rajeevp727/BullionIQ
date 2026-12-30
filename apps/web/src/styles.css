@@ -160,8 +160,8 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
 .insights meter{flex:1;min-width:50px}
 .city-rates{margin-bottom:18px}
 .city-rates h2{font:800 19px/1.35 Manrope;margin:0 0 16px;letter-spacing:-.35px}
-.city-rates .periods{background:var(--field);border-radius:12px;padding:4px}
-.city-rates .periods button{flex:1;font-size:14px;font-weight:700;min-height:42px;border-radius:9px;color:var(--muted)}.city-rates .periods button.selected{color:var(--accent);box-shadow:0 1px 4px #0002}
+.metal-selector{background:var(--field);border-radius:12px;padding:4px}
+.metal-selector button{flex:1;font-size:14px;font-weight:700;min-height:42px;border-radius:9px;color:var(--muted)}.metal-selector button.selected{box-shadow:0 1px 4px #0002}
 .city-rates .target-row strong{font:800 20px Manrope}
 .single-rate{grid-template-columns:minmax(0,1fr)}
  .city-rates select{width:100%;min-height:48px;border:1px solid var(--border);border-radius:12px;background:var(--field);color:var(--ink);padding:0 12px;margin-bottom:10px;font:inherit}
