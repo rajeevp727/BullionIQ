@@ -8,7 +8,7 @@ import { useCapturePolicy } from './capture-policy.js';
 import { isAndroidWorkspace } from './native-export.js';
 import { useEffect, useRef, useState, useMemo, useCallback, lazy, Suspense, Component } from 'react';
 import { buildOAuthLoginUrl, exchangeAuthCode, logoutAuthSession, startOAuthCallbackAttempt, recordOAuthIntent, consumeOAuthIntent, requestEmailOtp, signInWithEmailOtp, validateAuthSession } from './auth-client.js';
-import { readTheme, persistTheme, nextTheme, installDialogKeyboard, workspacePageFromHash } from './workspace-ui.js';
+import { readTheme, persistTheme, nextTheme, installDialogKeyboard, workspacePageFromHash, installTabSwipe } from './workspace-ui.js';
 
 class WorkspaceBoundary extends Component {
   state = { failed: false };
@@ -150,6 +150,7 @@ export default function App() {
     if (section === 'portfolio') setPurchaseVisited(true);
     window.scrollTo(0, 0);
   }, [section]);
+  useEffect(() => installTabSwipe(document.querySelector('.shell'), () => window.location.hash, page => { window.location.hash = page; }), []);
   useEffect(() => { document.documentElement.dataset.theme = theme; persistTheme(window, theme); }, [theme]);
   const [period, setPeriod] = useState('1M');
   const [report, setReport] = useState(null);
