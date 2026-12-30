@@ -29,7 +29,7 @@ const MarketInsights=lazy(()=>import("./MarketInsights.jsx"));
 import { isIsoDate, marketReportView, sourceLabel } from './market-metadata.js';
 import { applyPurchaseOperation, applyPurchaseChanges, createAccountSyncQueue, DEFAULT_USER_DATA, loadAnonymousUserData, assertAnonymousWritable, saveAnonymousUserData } from './cloud-data.js';
 import { initializeAccount, transactAccount, changeLedger, restoreLedger, changeAlerts, alertView, collectLocalAlerts, indiaToday, downloadAccount, readAccountRaw, downloadRawAccount, combineImportedAccount } from './account-json.js';
-import { Activity, Bell, Coins, LayoutDashboard, RefreshCw, Settings, ShieldCheck, TrendingUp, X, UserRound, Chrome, Building2, Wallet } from 'lucide-react';
+import { Activity, Bell, BellOff, Coins, LayoutDashboard, RefreshCw, Settings, ShieldCheck, TrendingUp, X, UserRound, Chrome, Building2, Wallet } from 'lucide-react';
 
 const currencyFormatter = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 });
 const formatINR = value => value == null ? '—' : currencyFormatter.format(value);
@@ -640,7 +640,7 @@ export default function App() {
       <header className="header" style={{touchAction:'pan-y pinch-zoom'}}>
         <div className="market-heading"><Brand /><span className="eyebrow">INDIA / INR</span></div>
         <div className="header-actions">
-          {section === 'alerts' ? <button className="icon-button alerts-close" aria-label="Close alerts" onClick={()=>window.location.replace('#'+alertOrigin.current)}><X size={21} aria-hidden="true"/></button> : <button className="icon-button alerts-toggle" aria-label="Alerts" onClick={()=>{alertOrigin.current=section;window.location.hash='alerts';}}><Bell size={21} aria-hidden="true"/></button>}
+          {section === 'alerts' ? <button className="icon-button alerts-close" aria-label="Close alerts" onClick={()=>window.location.replace('#'+alertOrigin.current)}><BellOff size={21} aria-hidden="true"/></button> : <button className="icon-button alerts-toggle" aria-label="Alerts" onClick={()=>{alertOrigin.current=section;window.location.hash='alerts';}}><Bell size={21} aria-hidden="true"/></button>}
           <button className="icon-button theme-toggle" aria-label={`Switch to ${nextTheme(theme)} theme`} onClick={()=>setTheme(nextTheme(theme))}>
             <span aria-hidden="true">{theme === 'dark' ? '☀' : '☾'}</span>
           </button>
