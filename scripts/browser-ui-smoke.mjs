@@ -124,8 +124,11 @@ try{
     await call('Page.navigate',{url:web+'/?smoke='+mode});
     await waitFor('location.search === '+JSON.stringify('?smoke='+mode)+' && document.readyState !== "loading"','fresh '+mode+' navigation');
     async function checkHeader(name) {
-      const expected = ['Home','Prices'].includes(name) ? 2 : 1;
+      const expected = ['Home','Prices'].includes(name) ? 3 : name==='Alerts'?1:2;
       const ok = await evaluate(`document.querySelectorAll('.workspace-nav a[href="#settings"]').length === 1 &&
+        document.querySelectorAll('.workspace-nav a').length === 4 &&
+        !document.querySelector('.workspace-nav a[href="#alerts"]') &&
+        Boolean(document.querySelector('.header .alerts-toggle')) === ${name!=='Alerts'} &&
         document.querySelectorAll('.header button, .header a').length === ${expected} &&
         !document.querySelector('.header [aria-label*="settings" i],.header .lucide-settings') &&
         document.querySelector('.header h1')?.textContent === ${JSON.stringify(name)} &&
@@ -133,9 +136,9 @@ try{
       if (!ok) throw new Error('Unexpected header controls on '+name+' '+mode);
     }
     const navigate=async name=>{
-      const selector=JSON.stringify('.workspace-nav [aria-label="'+name+'"]');
+      const selector=JSON.stringify(name==='Alerts'?'.header .alerts-toggle':'.workspace-nav [aria-label="'+name+'"]');
       await click(`(() => {const a=document.querySelector(${selector});if(!a)return false;a.click();return true})()`);
-      await waitFor(`document.querySelector(${selector})?.getAttribute('aria-current')==='page'`,name+' selected');
+      await waitFor(`document.querySelector('.header h1')?.textContent===${JSON.stringify(name)}`,name+' selected');
       await checkHeader(name);
     };
     await waitFor(visible('[aria-label="Home page"]'),'overview '+mode);
@@ -272,17 +275,17 @@ try{
       };
       await swipeTab(false,'Home');
       await swipeTab(true,'Settings');
-      await swipeTab(true,'Alerts');
-      await swipeTab(true,'Portfolio','[aria-label="Alerts page"] .primary-button');
+      await swipeTab(true,'Portfolio');
       await swipeTab(true,'Prices');
       await swipeTab(true,'Home');
       await swipeTab(false,'Prices');
       await swipeTab(false,'Portfolio');
-      await swipeTab(false,'Alerts','.workspace-nav');
+      await swipeTab(false,'Settings','.workspace-nav');
+      await navigate('Alerts');
       await swipeTab(false,'Settings','[aria-label="Alerts page"] .primary-button');
-      await swipeTab(true,'Alerts','.workspace-nav');
+      await navigate('Alerts');
       await swipeTab(true,'Portfolio','[aria-label="Alerts page"] .mini-panel');
-      await swipeTab(false,'Alerts','.workspace-nav');
+      await navigate('Alerts');
       await swipeTab(false,'Settings','.workspace-nav');
       await call('Emulation.setTouchEmulationEnabled',{enabled:false});
     }
@@ -355,14 +358,14 @@ try{
     await evaluate('window.BullionIQFiles.onmessage({data:window.captureRequests.at(-1)}); true');
     await waitFor(visible('[aria-label="Portfolio page"]')+' && '+visible('.overview-targets'),'capture-ready portfolio and targets');
     for(const page of ['alerts','settings','home','prices','settings']){
-      await click(`(()=>{[...document.querySelectorAll(".workspace-nav a")].find(a=>a.hash==="#${page}").click();return true})()`);
+      await click(`(()=>{const control=${JSON.stringify(page)}==='alerts'?document.querySelector('.alerts-toggle'):[...document.querySelectorAll(".workspace-nav a")].find(a=>a.hash==="#${page}");control.click();return true})()`);
       await waitFor(visible('[aria-label="'+page[0].toUpperCase()+page.slice(1)+' page"]'),'capture-ready '+page);
       if(await evaluate('window.captureRequests.some(v=>v.startsWith("capture:private:"))'))throw Error('Unlocked route blocked screenshots');
     }
     await waitFor(visible('#settings-title'),'Android settings');
     // Test touch navigation with the native Android bridge and a previously mounted Portfolio.
     await call('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});
-    for(const [right,page] of [[false,'home'],[false,'prices'],[false,'portfolio'],[false,'alerts'],[false,'settings'],[true,'alerts'],[true,'portfolio'],[true,'prices'],[true,'home'],[true,'settings']]){
+    for(const [right,page] of [[false,'home'],[false,'prices'],[false,'portfolio'],[false,'settings'],[true,'portfolio'],[true,'prices'],[true,'home'],[true,'settings']]){
       const r=await evaluate(`(()=>{const r=document.querySelector('.workspace-nav').getBoundingClientRect();return {left:r.left,right:r.right,y:r.top+r.height/2}})()`);
       const start=Math.round(right?r.left+16:r.right-16),end=Math.round(right?r.right-16:r.left+16),y=Math.round(r.y);
       await call('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:start,y}]});

@@ -39,7 +39,7 @@ test('all five workspace routes and old bookmarks resolve to safe pages',()=>{
 });
 
 test('touch navigation wraps all tabs, ignores vertical, short and cancelled gestures, and respects local controls',()=>{
- const listeners={}, pages=['home','prices','portfolio','alerts','settings'];let hash='home', blocked=false, modal=false, hidden=false, prevented=0;
+ const listeners={}, pages=['home','prices','portfolio','settings'];let hash='home', blocked=false, modal=false, hidden=false, prevented=0;
  const root={addEventListener:(type,fn)=>listeners[type]=fn,removeEventListener:type=>delete listeners[type],querySelectorAll:()=>modal?[{getClientRects:()=>hidden?[]:[1],closest:()=>hidden?{}:null}]:[]};
  const dispose=installTabSwipe(root,()=>hash,page=>hash=page);
  const target={closest:s=>s==='.main, .workspace-nav'?{}:blocked?{}:null};
@@ -47,6 +47,7 @@ test('touch navigation wraps all tabs, ignores vertical, short and cancelled ges
  const swipe=(x,y)=>{listeners.touchstart({target,touches:[touch(100,100)]});listeners.touchmove({touches:[touch(x,y)],cancelable:true,preventDefault:()=>prevented++});listeners.touchend({touches:[],changedTouches:[touch(x,y)],cancelable:true,preventDefault:()=>prevented++});};
  for(const page of [...pages.slice(1),'home']){swipe(10,100);assert.equal(hash,page);}
  for(const page of [...pages].reverse()){swipe(190,100);assert.equal(hash,page);}
+ hash='alerts';swipe(10,100);assert.equal(hash,'settings');hash='alerts';swipe(190,100);assert.equal(hash,'portfolio');hash='home';
  swipe(110,220);swipe(120,100);assert.equal(hash,'home');
  blocked=true;swipe(10,100);assert.equal(hash,'home');blocked=false;
  modal=true;swipe(10,100);assert.equal(hash,'home');
