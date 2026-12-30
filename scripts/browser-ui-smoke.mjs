@@ -129,7 +129,7 @@ try{
         document.querySelectorAll('.workspace-nav a').length === 4 &&
         !document.querySelector('.workspace-nav a[href="#alerts"]') &&
         Boolean(document.querySelector('.header .alerts-toggle')) === ${name!=='Alerts'} &&
-        Boolean(document.querySelector('.header .alerts-close')) === ${name==='Alerts'} &&
+        Boolean(document.querySelector('.header .alerts-close .lucide-bell-off')) === ${name==='Alerts'} &&
         document.querySelectorAll('.header button, .header a').length === ${expected} &&
         !document.querySelector('.header [aria-label*="settings" i],.header .lucide-settings') &&
         document.querySelector('.header h1')?.textContent === ${JSON.stringify(name)} &&
