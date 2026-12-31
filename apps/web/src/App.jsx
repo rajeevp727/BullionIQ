@@ -495,7 +495,7 @@ export default function App() {
       const snapshot = response.headers.get('X-BullionIQ-Offline')==='true'
         ? {...next,offline:true,gold:{...next.gold,status:'STALE_DATA'},silver:{...next.silver,status:'STALE_DATA'}}
         : next;
-      if (!latestReport.current || isNewerMarketReport(latestReport.current,snapshot)) {
+      if (snapshot.offline || isNewerMarketReport(latestReport.current,snapshot)) {
         latestReport.current=snapshot;
         setReport(snapshot);
         setObservations(null);
@@ -616,7 +616,6 @@ export default function App() {
       </optgroup>)}
     </select>
     {metalSelector}
-    {validCity && !current && <p className="hint" role="status">Today's rate is awaiting a verified update. Showing {formatDate(quoteDate)} rates.</p>}
     {(lower.size>0 || higher.size>0) && <p className="hint">{lower.size>0 && '(less) = lowest'}{lower.size>0 && higher.size>0 && '; '}{higher.size>0 && '(more) = highest'} {gold ? "24K gold" : "silver"} price per gram among listed cities in that state today.</p>}
     <div className="city-rate-viewport" onPointerDown={startMetalSwipe} onPointerMove={moveMetalSwipe} onPointerUp={finishMetalSwipe} onPointerCancel={cancelMetalSwipe} onLostPointerCapture={cancelMetalSwipe}>
       <div className={'city-rate-track'+(metalDrag!==null?' dragging':'')} style={{transform:`translateX(calc(${gold?0:-100}% + ${metalDrag??0}px))`}}>
