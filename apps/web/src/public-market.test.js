@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {dailySnapshot} from './public-market.js';
+import {isNewerMarketReport} from './market-metadata.js';
 const fixture=name=>JSON.parse(readFileSync(new URL('../public/data/'+name+'.json',import.meta.url)));
 const report=fixture('report'), rows=fixture('observations');
 function mock(data, market=report) {
@@ -31,4 +32,15 @@ test('validated previous city quotes survive public refresh and invalid history 
   const result=await dailySnapshot(day,null,mock(rows,{...report,previousCityRates}));
   assert.deepEqual(result.report.previousCityRates,previousCityRates);
   await assert.rejects(dailySnapshot(day,null,mock(rows,{...report,previousCityRates:{gold:{unknown:quote},silver:{}}})),/Invalid previous city rates/);
+});
+
+test('refresh accepts same-day corrections and never rolls back a newer report',()=>{
+  const older={asOfDate:'2026-12-31',generatedAt:'2026-12-31T03:00:00Z'};
+  const corrected={...older,generatedAt:'2026-12-31T05:00:00Z'};
+  const newYear={asOfDate:'2027-01-01',generatedAt:'2027-01-01T03:00:00Z'};
+  assert.equal(isNewerMarketReport(older,corrected),true);
+  assert.equal(isNewerMarketReport(corrected,older),false);
+  assert.equal(isNewerMarketReport(corrected,corrected),false);
+  assert.equal(isNewerMarketReport(corrected,newYear),true);
+  assert.equal(isNewerMarketReport(newYear,corrected),false);
 });

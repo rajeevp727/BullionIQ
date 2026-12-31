@@ -43,7 +43,7 @@ try{
           const previous=new Date(Date.parse(day)-86400000).toISOString().slice(0,10);
           const quote={date:previous,gold24:12595,gold22:11545,gold18:9446,silver:160};
           const current={date:day,gold24:12720,gold22:11540,gold18:9446,silver:157};
-          bytes=Buffer.from(JSON.stringify({...data,asOfDate:day,cities:{hyderabad:current,warangal:{...quote,date:day}},
+          bytes=Buffer.from(JSON.stringify({...data,asOfDate:day,generatedAt:new Date().toISOString(),cities:{hyderabad:current,warangal:{...quote,date:day}},
             previousCityRates:{gold:{hyderabad:quote},silver:{hyderabad:quote}}}));
         }
         for(const [name,value] of Object.entries(config.globalHeaders))res.setHeader(name,value);
@@ -186,7 +186,11 @@ try{
       await evaluate(`(()=>{const c=document.querySelector('.city-rates select');c.value='hyderabad';c.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
       movementFixture=false;
       await evaluate('document.querySelector(".header .refresh").click();true');
-      await waitFor('!document.querySelector(".header .refresh").disabled','restore real market report '+mode);
+      await waitFor('!document.querySelector(".header .refresh").disabled','refresh after newer snapshot '+mode);
+      if(!await evaluate('document.querySelector(".city-rate-data .daily-movement")?.textContent==="▲ ₹125.00"')) throw Error('Refresh reverted newer snapshot '+mode);
+      // Reload to start a new independent fixture scenario using the real report.
+      await call('Page.navigate',{url:web+'/?smoke='+mode+'-restore'});
+      await waitFor('location.search === '+JSON.stringify('?smoke='+mode+'-restore')+' && '+visible('.city-rates select')+' && !document.querySelector(".header .refresh").disabled','restore real market report '+mode);
     }
     await evaluate(`(()=>{const c=document.querySelector('.city-rates select'); c.value='delhi'; c.dispatchEvent(new Event('change',{bubbles:true})); document.querySelector('.city-rates button:last-child').click();return true})()`);
     await waitFor(`document.querySelector('.city-rates h2').textContent.includes('Delhi') && document.querySelector('.city-rates button:last-child').getAttribute('aria-pressed')==='true'`,'switch city and metal '+mode);

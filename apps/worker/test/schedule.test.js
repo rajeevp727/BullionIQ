@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { collectionPlan, completeCollection, shouldSkipCollection, PRIMARY_CRON, RECOVERY_CRON } from '../src/collection-schedule.js';
+import { cities } from '../src/cities.js';
 const workflow = readFileSync(new URL('../../../.github/workflows/daily-bullion.yml', import.meta.url), 'utf8');
 const slot = (value, trigger = 'schedule', cron = PRIMARY_CRON, startDate = '2026-10-02') =>
   collectionPlan({ now: new Date(value), trigger, cron, startDate });
@@ -71,7 +72,10 @@ test('early scheduled runs and unknown or malformed trigger/window fail closed; 
 
 function successfulReport(mode = 'schedule', cron = PRIMARY_CRON, start = '2026-12-21T02:30:00Z', date = '2026-12-21') {
   const previous = slot(start, mode, cron);
-  return { asOfDate: date, generatedAt: new Date(Date.parse(start) + 1000).toISOString(),
+  const quote = {date, gold24:12000,gold22:11000,gold18:9000,silver:180};
+  const prior = {...quote,date:new Date(Date.parse(date)-86400000).toISOString().slice(0,10)};
+  const all = row => Object.fromEntries(Object.keys(cities).map(id=>[id,row]));
+  return { cities:all(quote), previousCityRates:{gold:all(prior),silver:all(prior)}, asOfDate: date, generatedAt: new Date(Date.parse(start) + 1000).toISOString(),
     collection: completeCollection(previous, new Date(Date.parse(start) + 2000)),
     gold: { metal: 'gold', status: 'OK', asOf: date, priceInrPerGram: 12000 },
     silver: { metal: 'silver', status: 'OK', asOf: date, priceInrPerGram: 180 } };
@@ -102,4 +106,12 @@ test('legacy, stale, partial, future, invalid and early reports do not suppress 
   ]) assert.equal(shouldSkipCollection(recovery, report), false);
   assert.equal(shouldSkipCollection(recovery, { ...valid, silver: { ...valid.silver, asOf: '2026-12-17' } }), true);
   assert.throws(() => completeCollection(recovery, new Date('2026-12-21T02:59:00Z')));
+});
+
+test('same-day benchmark success without complete city day changes cannot suppress recovery', () => {
+  const recovery = slot('2026-12-21T03:00:00Z', 'schedule', RECOVERY_CRON);
+  const report=successfulReport();
+  assert.equal(shouldSkipCollection(recovery, {...report, cities:{}}), false);
+  assert.equal(shouldSkipCollection(recovery, {...report, previousCityRates:{...report.previousCityRates, silver:{}}}), false);
+  assert.equal(shouldSkipCollection(recovery,{...report,cities:{...report.cities,hyderabad:{...report.cities.hyderabad,silverDate:'2026-12-20'}}}),false);
 });
