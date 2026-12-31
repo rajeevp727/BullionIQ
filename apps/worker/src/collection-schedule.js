@@ -1,3 +1,5 @@
+import { cityDailyDifference } from './city-history.js';
+import { cities } from './cities.js';
 // Explicit India calendar policy: 08:00 IST primary, 08:30 IST recovery.
 // These are requested start times, not guarantees of runner availability.
 export const TIMEZONE = 'Asia/Kolkata';
@@ -54,6 +56,11 @@ export function shouldSkipCollection(plan, report) {
   const started = Date.parse(marker.startedAt), finished = Date.parse(marker.completedAt), generated = Date.parse(report.generatedAt);
   if (started < Date.parse(plan.targetAt) || finished < started || generated < started ||
       generated > finished || finished > Date.parse(plan.startedAt) || dateOnly(new Date(finished)) !== plan.today) return false;
+  // A fresh benchmark alone does not establish complete city comparisons.
+  // Retry partial snapshots, even if benchmark collection succeeded.
+  if (!Object.keys(cities).every(id => ['gold22','gold18','silver'].every(field =>
+      cityDailyDifference(report, plan.today, id, field) !== null) &&
+      (report.cities?.[id]?.gold24 === null || cityDailyDifference(report, plan.today, id, 'gold24') !== null))) return false;
   return ['gold', 'silver'].every(metal => {
     const row = report[metal];
     return row?.metal === metal && row.status === 'OK' && validDay(row.asOf) && row.asOf <= plan.today &&

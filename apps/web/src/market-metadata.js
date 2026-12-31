@@ -49,3 +49,12 @@ export function marketReportView(report, today) {
   }
   return view;
 }
+
+// Compare publication timestamps as well as India calendar dates: a same-day
+// recovery can fill previously missing city data. Never regress to an older build.
+export function isNewerMarketReport(current, incoming) {
+  if (!incoming || !isIsoDate(incoming.asOfDate) || !Number.isFinite(Date.parse(incoming.generatedAt))) return false;
+  if (!current || current.offline || !isIsoDate(current.asOfDate)) return true;
+  if (incoming.asOfDate !== current.asOfDate) return incoming.asOfDate > current.asOfDate;
+  return !Number.isFinite(Date.parse(current.generatedAt)) || Date.parse(incoming.generatedAt) > Date.parse(current.generatedAt);
+}

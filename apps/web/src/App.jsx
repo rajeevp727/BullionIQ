@@ -26,7 +26,7 @@ const PurchaseTracker = lazy(() => import('./PurchaseTracker.jsx'));
 import { watchIdle, watchSync } from './session-lifecycle.js';
 const PriceHistoryChart=lazy(()=>import('./PriceHistoryChart.jsx'));
 const MarketInsights=lazy(()=>import("./MarketInsights.jsx"));
-import { isIsoDate, marketReportView, sourceLabel } from './market-metadata.js';
+import { isIsoDate, marketReportView, sourceLabel, isNewerMarketReport } from './market-metadata.js';
 import { applyPurchaseOperation, applyPurchaseChanges, createAccountSyncQueue, DEFAULT_USER_DATA, loadAnonymousUserData, assertAnonymousWritable, saveAnonymousUserData } from './cloud-data.js';
 import { initializeAccount, transactAccount, changeLedger, restoreLedger, changeAlerts, alertView, collectLocalAlerts, indiaToday, downloadAccount, readAccountRaw, downloadRawAccount, combineImportedAccount } from './account-json.js';
 import { Activity, Bell, BellOff, Coins, LayoutDashboard, RefreshCw, Settings, ShieldCheck, TrendingUp, X, UserRound, Chrome, Building2, Wallet } from 'lucide-react';
@@ -479,27 +479,31 @@ export default function App() {
     }
   }
   const reportRequest = useRef(null);
+  const latestReport = useRef(null);
   async function loadData() {
     reportRequest.current?.abort();
     const request = new AbortController();
     reportRequest.current = request;
     setLoading(true);
     setError('');
-    setObservations(null);
     setHistoryFailed(false);
     try {
       const response = await fetch('./data/report.json', { cache: 'no-store', signal: request.signal });
       if (!response.ok) throw new Error();
       const next = await response.json();
       if (request.signal.aborted) return;
-      setReport(response.headers.get('X-BullionIQ-Offline')==='true'
+      const snapshot = response.headers.get('X-BullionIQ-Offline')==='true'
         ? {...next,offline:true,gold:{...next.gold,status:'STALE_DATA'},silver:{...next.silver,status:'STALE_DATA'}}
-        : next);
-      setObservations(null);
+        : next;
+      if (!latestReport.current || isNewerMarketReport(latestReport.current,snapshot)) {
+        latestReport.current=snapshot;
+        setReport(snapshot);
+        setObservations(null);
+      }
     } catch {
       if (request.signal.aborted) return;
       setError('Daily market data is unavailable. Please retry.');
-      setReport(null);
+      if (!latestReport.current) setReport(null);
     } finally {
       if (!request.signal.aborted) setLoading(false);
     }
@@ -510,7 +514,7 @@ export default function App() {
   }, []);
   // The scheduled collector publishes data to main, independently of app releases.
   useEffect(() => {
-    if (loading || (report?.asOfDate === marketDay && !report.offline) || !import.meta.env.PROD ||
+    if (loading || !import.meta.env.PROD ||
         location.hostname !== 'zealous-glacier-0da209200.4.azurestaticapps.net') return;
     let active=true, pending=false;
     const controller=new AbortController();
@@ -520,7 +524,8 @@ export default function App() {
       try {
         const {dailySnapshot}=await import('./public-market.js');
         const result=await dailySnapshot(marketDay,controller.signal);
-        if (active && result && marketDay===indiaToday()) {
+        if (active && result && marketDay===indiaToday() && isNewerMarketReport(latestReport.current,result.report)) {
+          latestReport.current=result.report;
           setReport(result.report);
           setObservations(result.rows);
           setHistoryFailed(false);
@@ -536,7 +541,7 @@ export default function App() {
     return ()=>{active=false;controller.abort();clearInterval(timer);
       window.removeEventListener('online',refreshMarket);
       document.removeEventListener('visibilitychange',refreshMarket);};
-  }, [loading,report,marketDay]);
+  }, [loading,marketDay]);
   useEffect(() => {
     if (!showHistory || loading || !report || observations || historyFailed) return;
     const request = new AbortController();
@@ -611,6 +616,7 @@ export default function App() {
       </optgroup>)}
     </select>
     {metalSelector}
+    {validCity && !current && <p className="hint" role="status">Today's rate is awaiting a verified update. Showing {formatDate(quoteDate)} rates.</p>}
     {(lower.size>0 || higher.size>0) && <p className="hint">{lower.size>0 && '(less) = lowest'}{lower.size>0 && higher.size>0 && '; '}{higher.size>0 && '(more) = highest'} {gold ? "24K gold" : "silver"} price per gram among listed cities in that state today.</p>}
     <div className="city-rate-viewport" onPointerDown={startMetalSwipe} onPointerMove={moveMetalSwipe} onPointerUp={finishMetalSwipe} onPointerCancel={cancelMetalSwipe} onLostPointerCapture={cancelMetalSwipe}>
       <div className={'city-rate-track'+(metalDrag!==null?' dragging':'')} style={{transform:`translateX(calc(${gold?0:-100}% + ${metalDrag??0}px))`}}>
