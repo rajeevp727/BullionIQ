@@ -25,6 +25,7 @@ const BackupPanel = lazy(() => import('./BackupPanel.jsx'));
 const PurchaseTracker = lazy(() => import('./PurchaseTracker.jsx'));
 import { watchIdle, watchSync } from './session-lifecycle.js';
 const PriceHistoryChart=lazy(()=>import('./PriceHistoryChart.jsx'));
+const HomePriceOutlook=lazy(()=>import('./HomePriceOutlook.jsx'));
 const MarketInsights=lazy(()=>import("./MarketInsights.jsx"));
 import { isIsoDate, marketReportView, sourceLabel, isNewerMarketReport } from './market-metadata.js';
 import { applyPurchaseOperation, applyPurchaseChanges, createAccountSyncQueue, DEFAULT_USER_DATA, loadAnonymousUserData, assertAnonymousWritable, saveAnonymousUserData } from './cloud-data.js';
@@ -218,7 +219,7 @@ export default function App() {
   const marketView = useMemo(() => marketReportView(report, marketDay), [report, marketDay]);
   const [observations, setObservations] = useState(null);
   const [historyFailed, setHistoryFailed] = useState(false);
-  const showHistory = section === 'prices';
+  const showHistory = section === 'prices' || section === 'home';
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [panel, setPanel] = useState('');
@@ -667,6 +668,14 @@ export default function App() {
       {privateReady && authSession && refreshError && <p role="status" className="notice">{refreshError}<button className="text-button" onClick={()=>retrySync(n=>n+1)}>Retry sync</button></p>}
       {section === 'home' && <section aria-label="Home page">
         {rates}
+        <section className="analysis-panel" aria-label="Home price chart and buying opportunities">
+          <div className="section-heading"><h2>{gold?'Gold':'Silver'} price trends</h2></div>
+          <p className="hint" style={{marginTop:0,fontSize:12}}>India benchmark · INR per gram</p>
+          {error ? <div className="dashboard-state">Price history unavailable.<button className="refresh" onClick={loadData}>Retry</button></div>
+            : historyFailed ? <div className="dashboard-state" role="alert">History unavailable.<button className="refresh" onClick={()=>setHistoryFailed(false)}>Retry history</button></div>
+            : loading || !observations ? <div className="dashboard-state" role="status">Loading price history…</div>
+            : <Suspense fallback={<p role="status">Loading chart…</p>}><HomePriceOutlook metal={metal} observations={observations} market={marketView} today={marketDay}/></Suspense>}
+        </section>
 
         {!captureEnabled && <article className="mini-panel overview-targets"><div className="eyebrow">MONTHLY TARGETS</div><div className="target-row"><span>Gold</span><strong>{userData.targets.gold} g / month</strong></div><div className="target-row"><span>Silver</span><strong>{userData.targets.silver} g / month</strong></div></article>}
       </section>}
