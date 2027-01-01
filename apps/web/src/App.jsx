@@ -185,12 +185,14 @@ export default function App() {
     metalSwipe.current=null;setMetalDrag(null);
   }
   function startMetalSwipe(event) {
-    if(event.pointerType!=='touch'||!event.isPrimary)return;
+    if(event.pointerType!=='touch')return;
+    if(!event.isPrimary||(window.visualViewport?.scale??1)>1.01){cancelMetalSwipe();return;}
     metalSwipe.current={id:event.pointerId,x:event.clientX,y:event.clientY,axis:null,width:event.currentTarget.clientWidth};
   }
   function moveMetalSwipe(event) {
     const start=metalSwipe.current;
     if(!start||start.id!==event.pointerId)return;
+    if((window.visualViewport?.scale??1)>1.01){cancelMetalSwipe();return;}
     const dx=event.clientX-start.x,dy=event.clientY-start.y;
     if(!start.axis && Math.max(Math.abs(dx),Math.abs(dy))>=8)start.axis=Math.abs(dx)>Math.abs(dy)*1.4?'x':'y';
     if(start.axis!=='x')return;

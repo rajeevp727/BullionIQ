@@ -106,6 +106,10 @@ public class LauncherInstrumentedTest {
                 assertEquals(android.media.AudioManager.STREAM_MUSIC, activity.getVolumeControlStream());
                 assertTrue(view.getSettings().getJavaScriptEnabled());
                 assertTrue(view.getSettings().getDomStorageEnabled());
+                assertTrue(view.getSettings().supportZoom());
+                assertTrue(view.getSettings().getBuiltInZoomControls());
+                assertTrue(view.getSettings().getUseWideViewPort());
+                assertFalse(view.getSettings().getDisplayZoomControls());
                 assertFalse(view.getSettings().getAllowFileAccess());
                 assertFalse(view.getSettings().getAllowContentAccess());
                 assertFalse(view.getSettings().getAllowUniversalAccessFromFileURLs());
@@ -132,6 +136,29 @@ public class LauncherInstrumentedTest {
             awaitExpression(scenario, "!document.querySelector('#auth-email')", 10_000);
             assertEquals("true", js(scenario, "(()=>{const b=document.querySelector('.workspace-nav [aria-label=\"Portfolio\"]')||document.querySelector('.workspace-nav [aria-label=\"Purchase tracker\"]')||[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Purchase tracker'));if(!b)return false;b.click();return true;})()"));
             awaitExpression(scenario, "Boolean(document.querySelector('.purchase-workspace, .purchase-overlay'))", 20_000);
+        }
+    }
+
+    @Test public void workspaceZoomIsAvailableAcrossTabs() throws Exception {
+        markExistingLaunch();
+        if (!SiteUrl.isValid(BuildConfig.SITE_URL)) return;
+        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+            awaitDashboard(scenario);
+            for (String page : new String[]{"home", "prices", "portfolio", "settings"}) {
+                js(scenario, "location.hash='" + page + "'");
+                awaitExpression(scenario, "location.hash==='#" + page + "' && !!document.querySelector('.main')", 10_000);
+                String initial = js(scenario, "window.visualViewport.scale");
+                scenario.onActivity(activity -> {
+                    WebView view = activity.findViewById(R.id.bullion_workspace);
+                    view.zoomBy(1.5f);
+                });
+                awaitExpression(scenario, "window.visualViewport.scale > (" + initial + " * 1.1)", 10_000);
+                scenario.onActivity(activity -> {
+                    WebView view = activity.findViewById(R.id.bullion_workspace);
+                    view.zoomBy(1f / 1.5f);
+                });
+                awaitExpression(scenario, "window.visualViewport.scale < (" + initial + " * 1.1)", 10_000);
+            }
         }
     }
 

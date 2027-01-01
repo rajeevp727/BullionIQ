@@ -57,3 +57,15 @@ test('touch navigation wraps all tabs, ignores vertical, short and cancelled ges
  listeners.touchstart({target,touches:[touch(100,100)]});listeners.touchmove({touches:[touch(10,100),touch(20,100)]});listeners.touchend({touches:[],changedTouches:[touch(10,100)]});assert.equal(hash,'home');
  dispose();assert.deepEqual(listeners,{});
 });
+
+test('zoomed viewport suppresses tab swipe and restores navigation at normal scale',()=>{
+ const listeners={}, events={}; let hash='home', zoomed=false;
+ const root={addEventListener:(t,f)=>listeners[t]=f,removeEventListener:t=>delete listeners[t],querySelectorAll:()=>[],classList:{toggle:(_,on)=>zoomed=on,remove:()=>zoomed=false}};
+ const viewport={scale:1,addEventListener:(t,f)=>events[t]=f,removeEventListener:t=>delete events[t]};
+ const dispose=installTabSwipe(root,()=>hash,p=>hash=p,viewport);
+ const target={closest:s=>s==='.main, .workspace-nav'?{}:null};
+ const swipe=()=>{listeners.touchstart({target,touches:[{identifier:1,clientX:100,clientY:100}]});listeners.touchend({changedTouches:[{identifier:1,clientX:10,clientY:100}],touches:[]});};
+ viewport.scale=1.5;events.resize();assert.equal(zoomed,true);swipe();assert.equal(hash,'home');
+ viewport.scale=1;events.resize();assert.equal(zoomed,false);swipe();assert.equal(hash,'prices');
+ dispose();assert.deepEqual(events,{});
+});
