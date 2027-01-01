@@ -121,6 +121,7 @@ try{
   for(const [width,height,mode] of [[1280,800,'desktop'],[390,844,'mobile']]){
     await call('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:mode==='mobile'});
     historyRequests = 0;
+    failNextHistory = !live;
     await call('Page.navigate',{url:web+'/?smoke='+mode});
     await waitFor('location.search === '+JSON.stringify('?smoke='+mode)+' && document.readyState !== "loading"','fresh '+mode+' navigation');
     async function checkHeader(name) {
@@ -147,7 +148,20 @@ try{
     if(mode==='mobile' && !await evaluate('(()=>{const bar=document.querySelector(".sidebar"), r=bar.getBoundingClientRect();return getComputedStyle(bar).position==="fixed" && r.bottom===innerHeight && r.width===innerWidth && document.documentElement.scrollWidth<=innerWidth})()'))throw new Error('Mobile bottom navigation is not fixed and full width');
     await checkHeader('Home');
     await waitFor('!document.querySelector(".header .refresh").disabled','home report '+mode);
-    if (!live && historyRequests !== 0) throw new Error('Home fetched price history');
+    const homeChart='[aria-label="Home price chart and buying opportunities"]';
+    await waitFor(visible(homeChart),'home trends '+mode);
+    if (!live) {
+      await waitFor(visible(homeChart+' button.refresh'),'home chart retry '+mode);
+      if (!await evaluate(visible('.city-rates'))) throw Error('History failure hid city rates');
+      await evaluate(`document.querySelector('${homeChart} button.refresh').click()`);
+    }
+    await waitFor(visible(homeChart+' .price-chart-card'),'home chart '+mode);
+    if(!await evaluate(`(()=>{const e=document.querySelector('${homeChart}'),r=document.querySelector('.city-rates');return r.nextElementSibling===e&&e.getBoundingClientRect().top>=r.getBoundingClientRect().bottom&&e.textContent.includes('This week')&&e.textContent.includes('This month')&&e.textContent.includes('India benchmark')})()`))throw Error('Home chart placement or buying opportunity missing');
+    for(const [label,range] of [['1 month','1M'],['3 months','3M'],['1 week','7D']]){
+      await click(`(()=>{const b=[...document.querySelectorAll('[aria-label="Home chart range"] button')].find(b=>b.textContent===${JSON.stringify(label)});if(!b)return false;b.click();return true})()`);
+      await waitFor(`document.querySelector('${homeChart} .history-change')?.getAttribute('aria-label').startsWith('${range} change')`,'home range '+range);
+    }
+    if(!live && historyRequests!==2)throw Error('Home history retry request count mismatch');
     await waitFor(visible(".city-rates select")+` && !document.querySelector('[aria-label="Recorded portfolio"]')`,"city panel "+mode);
     if (!await evaluate(`document.querySelectorAll(".city-rates option").length===51 && document.querySelectorAll(".city-rates optgroup").length===29 && !document.querySelector("footer,.page-link") && document.body.innerText.includes("Your bullion dashboard")`)) throw Error("Home city groups or copy mismatch");
     // Desktop and mobile share a browser profile. A manual city survives a reload.
@@ -194,16 +208,12 @@ try{
     }
     await evaluate(`(()=>{const c=document.querySelector('.city-rates select'); c.value='delhi'; c.dispatchEvent(new Event('change',{bubbles:true})); document.querySelector('.city-rates button:last-child').click();return true})()`);
     await waitFor(`document.querySelector('.city-rates h2').textContent.includes('Delhi') && document.querySelector('.city-rates button:last-child').getAttribute('aria-pressed')==='true'`,'switch city and metal '+mode);
-    failNextHistory = !live;
+    await waitFor(visible(homeChart+' .silver-chart'),'Home uses selected metal '+mode);
+    const beforePrices=historyRequests;
     await navigate('Prices');
     await waitFor(visible('#market-details')+' && '+visible('#history-details')+' && !document.querySelector(".city-rates") && '+visible('[aria-label="Select metal"]'),'prices and history '+mode);
     await waitFor(visible('.metal-grid'),'market prices loaded '+mode);
     if(await evaluate('!!document.querySelector("[aria-label=\\"Prices page\\"] .notice-icon")'))throw Error('Benchmark notice not removed');
-    if (!live) {
-      await waitFor(visible('#history-details button.refresh'),'history retry '+mode);
-      if (!await evaluate(visible('.metal-grid'))) throw new Error('History failure hid the price cards');
-      await evaluate('document.querySelector("#history-details button.refresh").click()');
-    }
     await waitFor(visible('.price-chart-grid'),'price charts '+mode);
     await waitFor(visible('.silver-chart')+' && document.querySelector(".metal-selector button:last-child").getAttribute("aria-pressed")==="true"','retain metal '+mode);
     const rangeSelector='[aria-label="History range"]';
@@ -253,7 +263,7 @@ try{
     await waitFor(visible('.city-rates select')+' && document.querySelector(".city-rates select").value==="delhi"','retain city on Home '+mode);
     await navigate('Prices');
     await waitFor(visible('.silver-chart')+' && !document.querySelector(".city-rates")','Prices stays free of duplicate city rates '+mode);
-    if (!live && historyRequests !== 2) throw new Error('Unexpected number of history requests');
+    if (!live && historyRequests !== beforePrices) throw new Error('History was unnecessarily refetched between Home and Prices');
     const snapshotDate=await evaluate(`document.querySelector('[aria-label="Prices page"]').dataset.reportDate`);
     const today=await evaluate(`(()=>{const p=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());const get=k=>p.find(x=>x.type===k).value;return get('year')+'-'+get('month')+'-'+get('day')})()`);
     if(snapshotDate!==today){
