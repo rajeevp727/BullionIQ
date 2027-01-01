@@ -5,6 +5,7 @@ import { cities } from './cities.js';
 export const TIMEZONE = 'Asia/Kolkata';
 export const PRIMARY_CRON = '30 2 * * *';
 export const RECOVERY_CRON = '0 3 * * *';
+export const EXTRA_RECOVERY_SLOTS = {'30 4 * * *':'10:00','30 6 * * *':'12:00','30 9 * * *':'15:00'};
 
 const dateFormatter = new Intl.DateTimeFormat('en-CA', {
   timeZone: TIMEZONE, year: 'numeric', month: '2-digit', day: '2-digit'
@@ -24,11 +25,12 @@ export function collectionPlan({ now = new Date(), trigger = 'local', cron = '',
   if (trigger === 'local' && !cron) mode = 'local';
   else if (trigger === 'workflow_dispatch' && !cron) mode = 'manual';
   else if (trigger === 'schedule' && cron === PRIMARY_CRON) mode = 'scheduled-primary';
-  else if (trigger === 'schedule' && cron === RECOVERY_CRON) mode = 'scheduled-recovery';
+  else if (trigger === 'schedule' && (cron === RECOVERY_CRON || Object.hasOwn(EXTRA_RECOVERY_SLOTS,cron))) mode = 'scheduled-recovery';
   else throw new Error('Invalid collection trigger or schedule');
 
   const target = new Date(today + 'T08:00:00+05:30');
-  const slot = new Date(today + (mode === 'scheduled-recovery' ? 'T08:30:00+05:30' : 'T08:00:00+05:30'));
+  const slotTime = mode === 'scheduled-recovery' ? EXTRA_RECOVERY_SLOTS[cron] || '08:30' : '08:00';
+  const slot = new Date(today + 'T' + slotTime + ':00+05:30');
   const scheduled = mode.startsWith('scheduled-');
   if (scheduled && now < slot) throw new Error('Scheduled invocation arrived before its India-time slot; use manual recovery if needed');
   return {

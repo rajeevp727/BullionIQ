@@ -17,6 +17,9 @@ on:
   schedule:
     - cron: '30 2 * * *' # Primary: 08:00 Asia/Kolkata
     - cron: '0 3 * * *' # Recovery only: 08:30 Asia/Kolkata
+    - cron: '30 4 * * *' # Recovery only: 10:00 Asia/Kolkata
+    - cron: '30 6 * * *' # Recovery only: 12:00 Asia/Kolkata
+    - cron: '30 9 * * *' # Recovery only: 15:00 Asia/Kolkata
 
 permissions:
   contents: read

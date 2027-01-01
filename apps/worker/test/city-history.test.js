@@ -49,3 +49,26 @@ test('independent previous silver date and strict public history schema',()=>{
   assert.ok(!validPreviousCityRates({gold:{hyderabad:{...row,extra:'private'}},silver:{}},today));
   assert.ok(!validPreviousCityRates({gold:{hyderabad:current},silver:{}},today));
 });
+
+import {collectComparisonRates,validComparisonRates,displayedCityComparison} from '../src/city-history.js';
+test('late or offline daily collection retains exact last published comparison with dates',()=>{
+  const next='2026-12-29';
+  assert.deepEqual(displayedCityComparison(report,next,'hyderabad','gold24'),{difference:125,date:today,previousDate:priorDay,current:false});
+  assert.equal(displayedCityComparison(report,today,'hyderabad','silver',1000).difference,-3000);
+  const partial={asOfDate:next,cities:{hyderabad:current},previousCityRates:collectPreviousCityRates(report,next)};
+  partial.cityComparisonRates=collectComparisonRates(report,partial.cities,partial.previousCityRates,next);
+  assert.ok(validComparisonRates(partial.cityComparisonRates,partial));
+  assert.equal(displayedCityComparison(partial,next,'hyderabad','gold24').difference,125);
+  assert.equal(displayedCityComparison(partial,next,'hyderabad','silver').difference,-3);
+  assert.equal(cityDailyDifference(partial,next,'hyderabad','gold24'),null);
+  assert.equal(displayedCityComparison({...report,offline:true},today,'hyderabad','gold24').current,false);
+  assert.equal(displayedCityComparison(report,next,'warangal','gold24'),null);
+});
+test('actual new year snapshot has per-metal dates and never shows fabricated zero',()=>{
+  const dec31={...current,date:'2026-12-31'};
+  const jan1={...dec31,date:'2027-01-01',silverDate:'2026-12-31',gold24:current.gold24+10};
+  const oldReport={asOfDate:'2026-12-31',cities:{hyderabad:dec31}};
+  const newReport={asOfDate:'2027-01-01',cities:{hyderabad:jan1},previousCityRates:collectPreviousCityRates(oldReport,'2027-01-01')};
+  assert.equal(displayedCityComparison(newReport,'2027-01-01','hyderabad','gold24').difference,10);
+  assert.equal(displayedCityComparison(newReport,'2027-01-01','hyderabad','silver'),null);
+});

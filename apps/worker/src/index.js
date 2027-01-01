@@ -1,4 +1,5 @@
 import { collectCitySnapshots } from './city-provider.js';
+import { collectComparisonRates } from './city-history.js';
 import { cities } from './cities.js';
 import { randomUUID } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
@@ -34,6 +35,7 @@ try {
   const citySnapshots = await collectCitySnapshots(today,prior);
   report.cities = citySnapshots.cities;
   report.previousCityRates = citySnapshots.previousCityRates;
+  report.cityComparisonRates = collectComparisonRates(prior,report.cities,report.previousCityRates,today);
   const missing = Object.keys(cities).filter(city=>!report.cities[city]);
   if (missing.length) event('city_rates_unavailable',{missing},'warn');
   report.collection = completeCollection(plan);

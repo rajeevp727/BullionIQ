@@ -180,9 +180,9 @@ try{
       if (!await evaluate(`document.querySelector('option[value="hyderabad"]').textContent==='Hyderabad (less)' && document.querySelector('option[value="warangal"]').textContent==='Warangal'`)) throw new Error('Two-city silver labels mismatch');
       if(!await evaluate('[...document.querySelectorAll(".city-rate-data .daily-movement")].map(e=>e.textContent).join("|")==="▼ ₹3.00|▼ ₹3,000.00"')) throw new Error('Silver kilogram movement mismatch');
       await evaluate(`(()=>{const c=document.querySelector('.city-rates select');c.value='warangal';c.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
-      await waitFor('[...document.querySelectorAll(".city-rate-data .daily-movement")].length===2 && [...document.querySelectorAll(".city-rate-data .daily-movement")].every(el=>el.textContent==="N/A")','missing silver comparison');
+      await waitFor('[...document.querySelectorAll(".city-rate-data .daily-movement")].length===2 && [...document.querySelectorAll(".city-rate-data .daily-movement")].every(el=>el.textContent==="Pending")','missing silver comparison');
       await swipeRateCard(100,5);
-      await waitFor('[...document.querySelectorAll(".city-rate-data .daily-movement")].length===3 && [...document.querySelectorAll(".city-rate-data .daily-movement")].every(el=>el.textContent==="N/A")','missing gold comparison');
+      await waitFor('[...document.querySelectorAll(".city-rate-data .daily-movement")].length===3 && [...document.querySelectorAll(".city-rate-data .daily-movement")].every(el=>el.textContent==="Pending")','missing gold comparison');
       await evaluate(`(()=>{const c=document.querySelector('.city-rates select');c.value='hyderabad';c.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
       movementFixture=false;
       await evaluate('document.querySelector(".header .refresh").click();true');

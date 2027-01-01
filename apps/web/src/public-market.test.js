@@ -44,3 +44,10 @@ test('refresh accepts same-day corrections and never rolls back a newer report',
   assert.equal(isNewerMarketReport(corrected,newYear),true);
   assert.equal(isNewerMarketReport(newYear,corrected),false);
 });
+
+test('late refresh can recover newest verified historical snapshot but never future data',async()=>{
+ const next=new Date(Date.parse(report.asOfDate)+86400000).toISOString().slice(0,10);
+ const previous=new Date(Date.parse(report.asOfDate)-86400000).toISOString().slice(0,10);
+ assert.equal((await dailySnapshot(next,null,mock(rows),true)).report.asOfDate,report.asOfDate);
+ assert.equal(await dailySnapshot(previous,null,mock(rows),true),null);
+});

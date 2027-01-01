@@ -1,6 +1,6 @@
 import {rateExtremes} from './lower-rates.js';
 import {defaultCity, storedCity, rememberCity} from './market-city.js';
-import {cityDailyDifference} from '../../worker/src/city-history.js';
+import {displayedCityComparison} from '../../worker/src/city-history.js';
 import {cities,groups,validRate} from '../../worker/src/cities.js';
 import { openBackup } from './account-crypto.js';
 import { repositoryModeRequired, requireRepositoryMode } from './repository-mode.js';
@@ -36,11 +36,13 @@ const formatINR = value => value == null ? '—' : currencyFormatter.format(valu
 const dateFormatter = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeZone: 'Asia/Kolkata' });
 const formatDate = value => isIsoDate(value) ? dateFormatter.format(new Date(`${value}T00:00:00+05:30`)) : 'No verified observation';
 
-function DailyMovement({difference}) {
-  if (difference === null) return <span className="daily-movement unavailable" aria-label="Yesterday’s rate unavailable" title="Yesterday’s rate unavailable">N/A</span>;
+function DailyMovement({comparison}) {
+  if (!comparison) return <span className="daily-movement unavailable" aria-label="Previous verified rate pending" title="Waiting for a verified previous-day rate">Pending</span>;
+  const {difference,date,previousDate,current}=comparison;
+  const period=current?'from yesterday':formatDate(date)+' vs '+formatDate(previousDate);
   const value = formatINR(Math.abs(difference));
-  if (difference === 0) return <span className="daily-movement" aria-label="No change from yesterday"><span className="rate-up" aria-hidden="true">▲</span><span className="rate-down" aria-hidden="true">▼</span>{' '}{value}</span>;
-  return <span className={'daily-movement '+(difference>0?'rate-up':'rate-down')} aria-label={`${difference>0?'Increase':'Decrease'} of ${value} from yesterday`}>{difference>0?'▲':'▼'} {value}</span>;
+  if (difference === 0) return <span className="daily-movement" aria-label={`No change ${period}`} title={period}><span className="rate-up" aria-hidden="true">▲</span><span className="rate-down" aria-hidden="true">▼</span>{' '}{value}</span>;
+  return <span className={'daily-movement '+(difference>0?'rate-up':'rate-down')} aria-label={`${difference>0?'Increase':'Decrease'} of ${value} ${period}`} title={period}>{difference>0?'▲':'▼'} {value}</span>;
 }
 
 function MetalCard({ name, purity, unit, data, source, icon: Icon }) {
@@ -523,7 +525,7 @@ export default function App() {
       pending=true;
       try {
         const {dailySnapshot}=await import('./public-market.js');
-        const result=await dailySnapshot(marketDay,controller.signal);
+        const result=await dailySnapshot(marketDay,controller.signal,fetch,true);
         if (active && result && marketDay===indiaToday() && isNewerMarketReport(latestReport.current,result.report)) {
           latestReport.current=result.report;
           setReport(result.report);
@@ -624,8 +626,9 @@ export default function App() {
           const fresh=validCity&&date===marketDay&&!report.offline;
           const label=validCity?`${fresh?'':report.offline?'Offline · ':'Historical rates · '}${formatDate(date)} · ${city.indicative?'JustGoldRates · Indicative regional rates':'Goodreturns'}`:`${kind} rates`;
           return <div key={kind} className={'city-rate-card'+(active?' city-rate-data':'')} data-metal={kind} aria-hidden={!active} aria-live={active?'polite':undefined} role={active?'region':undefined} aria-label={active?label:undefined} title={validCity?label:undefined}>
+            {!loading && validCity && !fresh && <p className="market-historical" role="status">Latest verified rates · {formatDate(date)}. Today’s update pending; changes are for {formatDate(date)} vs {formatDate(new Date(Date.parse(date)-86400000).toISOString().slice(0,10))}.</p>}
             {loading?'Loading rates…':validCity?(isGold?[['24K / g','gold24',1],['22K / g','gold22',1],['18K / g','gold18',1]]:[['Silver / g','silver',1],['Silver / kg','silver',1000]]).filter(([,field])=>city[field]!=null).map(([unit,field,multiplier])=>
-              <div className="target-row" key={unit}><span>{unit}</span><div className="rate-value"><strong>{formatINR(city[field]*multiplier)}</strong><DailyMovement difference={cityDailyDifference(report,marketDay,place,field,multiplier)}/></div></div>):<p>Rates unavailable for {cities[place]}.</p>}
+              <div className="target-row" key={unit}><span>{unit}</span><div className="rate-value"><strong>{formatINR(city[field]*multiplier)}</strong><DailyMovement comparison={displayedCityComparison(report,marketDay,place,field,multiplier)}/></div></div>):<p>Rates unavailable for {cities[place]}.</p>}
           </div>;
         })}
       </div>
