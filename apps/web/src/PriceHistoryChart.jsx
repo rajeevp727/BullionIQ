@@ -24,7 +24,7 @@ export default function PriceHistoryChart({ metal, observations, period, asOfDat
     if(selected>=0)setActiveIndex(selected);
   }
   function pointerDown(event) {
-    if(!event.isPrimary || (event.pointerType==='mouse' && event.button!==0))return;
+    if(!event.isPrimary || (event.pointerType==='mouse' && event.button!==0) || (event.pointerType==='touch'&&(window.visualViewport?.scale??1)>1.01))return;
     drag.current=event.pointerId;
     event.currentTarget.setPointerCapture(event.pointerId);
     selectAt(event);

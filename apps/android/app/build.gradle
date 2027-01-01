@@ -38,7 +38,7 @@ tasks.register('verifySiteUrlPolicy') {
 }
 // Release builds never fall back to a runner's disposable debug key.
 def signingPath = System.getenv('BULLION_KEYSTORE')
-def releaseNumber = providers.gradleProperty('releaseNumber').orElse('10').get().toInteger()
+def releaseNumber = providers.gradleProperty('releaseNumber').orElse('11').get().toInteger()
 android {
     namespace 'in.rajeevstech.bullioniq'
     compileSdk 35

@@ -40,14 +40,18 @@ export function workspacePageFromHash(hash) {
 }
 
 /** Touch-only circular navigation; opt out of controls with their own gestures. */
-export function installTabSwipe(root, getHash, navigate) {
+export function installTabSwipe(root, getHash, navigate, viewport = globalThis.visualViewport) {
   let start;
   const clear = () => { start = null; };
+  const zoomed = () => (viewport?.scale ?? 1) > 1.01;
+  const syncZoom = () => { if (zoomed()) clear(); root.classList?.toggle('zoomed',zoomed()); };
+  viewport?.addEventListener('resize',syncZoom);
+  syncZoom();
   const modalOpen = () => [...root.querySelectorAll('[role="dialog"],.purchase-overlay')].some(el=>el.getClientRects().length && !el.closest('[hidden]'));
   const listeners = {
     touchstart(e) {
       clear();
-      if (e.touches.length !== 1 || !e.target.closest('.main, .workspace-nav') ||
+      if (zoomed() || e.touches.length !== 1 || !e.target.closest('.main, .workspace-nav') ||
           e.target.closest('input:focus,select,textarea,[contenteditable],[role="dialog"],.purchase-overlay,.city-rate-viewport,.chart-explorer,.purchase-table-wrap') ||
           modalOpen()) return;
       const t = e.touches[0];
@@ -56,7 +60,7 @@ export function installTabSwipe(root, getHash, navigate) {
     touchmove(e) {
       if (!start) return;
       const t = e.touches[0];
-      if (e.touches.length !== 1 || t.identifier !== start.id) { clear(); return; }
+      if (zoomed() || e.touches.length !== 1 || t.identifier !== start.id) { clear(); return; }
       const x=Math.abs(t.clientX-start.x), y=Math.abs(t.clientY-start.y);
       if (y > 20 && y >= x) { clear(); return; }
       if (x > 12 && x > y*1.5 && e.cancelable) e.preventDefault();
@@ -64,7 +68,7 @@ export function installTabSwipe(root, getHash, navigate) {
     touchend(e) {
       if (!start) return;
       const s = start, t = e.changedTouches[0]; clear();
-      if (!t || t.identifier !== s.id || e.touches.length || s.page !== workspacePageFromHash(getHash()) || modalOpen()) return;
+      if (zoomed() || !t || t.identifier !== s.id || e.touches.length || s.page !== workspacePageFromHash(getHash()) || modalOpen()) return;
       const dx=t.clientX-s.x, dy=t.clientY-s.y;
       if (Math.abs(dx) >= 48 && Math.abs(dx) > Math.abs(dy)*1.3) {
         if (e.cancelable) e.preventDefault();
@@ -74,5 +78,5 @@ export function installTabSwipe(root, getHash, navigate) {
     touchcancel:clear
   };
   for (const [type, fn] of Object.entries(listeners)) root.addEventListener(type, fn, {passive:type!=='touchmove' && type!=='touchend'});
-  return () => { for (const [type, fn] of Object.entries(listeners)) root.removeEventListener(type, fn); };
+  return () => { viewport?.removeEventListener('resize',syncZoom); root.classList?.remove('zoomed'); for (const [type, fn] of Object.entries(listeners)) root.removeEventListener(type, fn); };
 }
