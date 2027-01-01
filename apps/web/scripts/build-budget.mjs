@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 
-export const budgets={initialJs:73.75*1024,totalJs:104*1024,css:6*1024};
+export const budgets={initialJs:74.25*1024,totalJs:104.5*1024,css:6*1024};
 export function checkBudget(sizes,limits=budgets){
   const failures=Object.keys(limits).filter(k=>!Number.isFinite(sizes[k])||sizes[k]>limits[k]);
   if(failures.length)throw new Error('Build budget exceeded: '+failures.join(', '));

@@ -1,12 +1,12 @@
 import { cities, validRate } from '../apps/worker/src/cities.js';
-import { validPreviousCityRates } from '../apps/worker/src/city-history.js';
+import { validPreviousCityRates, validComparisonRates } from '../apps/worker/src/city-history.js';
 import { lstat,readdir,readFile } from 'node:fs/promises';
 import { join,resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { buildReport } from '../apps/worker/src/analysis.js';
-import { collectionPlan,completeCollection,PRIMARY_CRON,RECOVERY_CRON } from '../apps/worker/src/collection-schedule.js';
+import { collectionPlan,completeCollection,PRIMARY_CRON,RECOVERY_CRON,EXTRA_RECOVERY_SLOTS } from '../apps/worker/src/collection-schedule.js';
 import { measureBuild,checkBudget } from '../apps/web/scripts/build-budget.mjs';
 import { validFullCsp } from './verify-deployment.mjs';
 
@@ -34,7 +34,9 @@ export function validateMarketSnapshot(observations,report,now=new Date()){
   const c=report.collection;
   require(c&&instant(c.startedAt)&&instant(c.completedAt)&&['local','manual','scheduled-primary','scheduled-recovery'].includes(c.mode),'MARKET_COLLECTION_INVALID');
   const scheduled=c.mode.startsWith('scheduled-');
-  const plan=collectionPlan({now:new Date(c.startedAt),trigger:scheduled?'schedule':c.mode==='manual'?'workflow_dispatch':'local',cron:scheduled?(c.mode==='scheduled-primary'?PRIMARY_CRON:RECOVERY_CRON):'',startDate:c.startDate});
+  const recoveryCron=Object.entries(EXTRA_RECOVERY_SLOTS).find(([,time])=>
+    c.scheduledSlotAt===new Date(report.asOfDate+'T'+time+':00+05:30').toISOString())?.[0] || RECOVERY_CRON;
+  const plan=collectionPlan({now:new Date(c.startedAt),trigger:scheduled?'schedule':c.mode==='manual'?'workflow_dispatch':'local',cron:scheduled?(c.mode==='scheduled-primary'?PRIMARY_CRON:recoveryCron):'',startDate:c.startDate});
   const completed=completeCollection(plan,new Date(c.completedAt));
   require(plan.today===report.asOfDate&&Date.parse(c.startedAt)<=Date.parse(report.generatedAt)&&Date.parse(report.generatedAt)<=Date.parse(c.completedAt)&&Date.parse(c.completedAt)<=now.getTime()&&isDeepStrictEqual(c,completed),'MARKET_COLLECTION_INVALID');
   const expected=buildReport(observations,report.asOfDate);
@@ -46,6 +48,10 @@ export function validateMarketSnapshot(observations,report,now=new Date()){
   if (Object.hasOwn(report,'previousCityRates')) {
     require(validPreviousCityRates(report.previousCityRates,report.asOfDate),'PREVIOUS_CITY_RATE_INVALID');
     expected.previousCityRates=report.previousCityRates;
+  }
+  if (Object.hasOwn(report,'cityComparisonRates')) {
+    require(validComparisonRates(report.cityComparisonRates,report),'CITY_COMPARISON_INVALID');
+    expected.cityComparisonRates=report.cityComparisonRates;
   }
   require(isDeepStrictEqual(expected,report),'MARKET_REPORT_MISMATCH');
   return {reportDate:report.asOfDate,checkedIndiaDate:today,reportCurrent:report.asOfDate===today,observationCount:observations.length,goldStatus:report.gold.status,silverStatus:report.silver.status,collectionMode:c.mode,delayFromPrimaryMinutes:c.delayFromPrimaryMinutes};

@@ -1,15 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { collectionPlan, completeCollection, shouldSkipCollection, PRIMARY_CRON, RECOVERY_CRON } from '../src/collection-schedule.js';
+import { collectionPlan, completeCollection, shouldSkipCollection, PRIMARY_CRON, RECOVERY_CRON, EXTRA_RECOVERY_SLOTS } from '../src/collection-schedule.js';
 import { cities } from '../src/cities.js';
 const workflow = readFileSync(new URL('../../../.github/workflows/daily-bullion.yml', import.meta.url), 'utf8');
 const slot = (value, trigger = 'schedule', cron = PRIMARY_CRON, startDate = '2026-10-02') =>
   collectionPlan({ now: new Date(value), trigger, cron, startDate });
 
-test('daily primary is configured at 08:00 IST and only one recovery at 08:30 IST', () => {
+test('daily primary is configured at 08:00 IST and bounded recoveries after 08:00 IST', () => {
   const crons = [...workflow.matchAll(/- cron: '([^']+)'/g)].map(m => m[1]);
-  assert.deepEqual(crons, [PRIMARY_CRON, RECOVERY_CRON]);
+  assert.deepEqual(crons, [PRIMARY_CRON, RECOVERY_CRON, ...Object.keys(EXTRA_RECOVERY_SLOTS)]);
   assert.equal(PRIMARY_CRON, '30 2 * * *');
   assert.equal(RECOVERY_CRON, '0 3 * * *');
   const time = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
@@ -114,4 +114,13 @@ test('same-day benchmark success without complete city day changes cannot suppre
   assert.equal(shouldSkipCollection(recovery, {...report, cities:{}}), false);
   assert.equal(shouldSkipCollection(recovery, {...report, previousCityRates:{...report.previousCityRates, silver:{}}}), false);
   assert.equal(shouldSkipCollection(recovery,{...report,cities:{...report.cities,hyderabad:{...report.cities.hyderabad,silverDate:'2026-12-20'}}}),false);
+});
+
+test('additional recovery slots retry partial reports without bypassing timing',()=>{
+  const plan=slot('2027-01-01T04:30:00Z','schedule','30 4 * * *');
+  assert.equal(plan.today,'2027-01-01');
+  assert.equal(plan.mode,'scheduled-recovery');
+  assert.equal(plan.delayFromPrimaryMinutes,120);
+  assert.equal(shouldSkipCollection(plan,null),false);
+  assert.throws(()=>slot('2027-01-01T04:29:59Z','schedule','30 4 * * *'));
 });
